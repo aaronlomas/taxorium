@@ -1,7 +1,7 @@
 use crate::emit;
-use crate::models::afectaciones::{DESTINO_AFECTACION_COMPRAS, TIPOS_AFECTACION_VENTAS};
+use crate::models::tax_types::{DESTINO_AFECTACION_COMPRAS, TIPOS_AFECTACION_VENTAS};
 use crate::models::branch::SEDES;
-use crate::models::catalogos::{TIPOS_COMPROBANTE, TIPOS_OPERACION, TIPOS_PAGO};
+use crate::models::catalogs::{TIPOS_COMPROBANTE, TIPOS_OPERACION, TIPOS_PAGO};
 use crate::models::currency::TIPO_MONEDA;
 use crate::models::series::SERIES_DEFECTO;
 use crate::models::units::UNITS;
@@ -10,7 +10,7 @@ use rusqlite_migration::{Migrations, M};
 use std::fs;
 use tauri::{AppHandle, Manager};
 
-fn obtener_migraciones() -> Migrations<'static> {
+pub(crate) fn obtener_migraciones() -> Migrations<'static> {
     Migrations::new(vec![
         M::up(include_str!("../migrations/01_esquema_inicial.sql")),
         // Migración 2: Amplía el CHECK constraint de estado_validez para incluir
@@ -69,6 +69,250 @@ fn obtener_migraciones() -> Migrations<'static> {
              );
              CREATE INDEX IF NOT EXISTS idx_anulaciones_comprobante ON anulaciones(comprobante_id);
              CREATE INDEX IF NOT EXISTS idx_anulaciones_ticket ON anulaciones(ticket);",
+        ),
+        // Migración 4: cobranza (cuotas y abonos) y estado de pago 'parcial'.
+        //
+        // La migración 2 recrea `comprobantes` con el patrón rename→create→copy→drop.
+        // SQLite reescribe las FK de las tablas hijas hacia `_comprobantes_old`, por
+        // lo que aquí se reparan `comprobantes_detalles` y se recrean `cuotas`/`pagos`
+        // (creadas por el esquema inicial) apuntando ya a la tabla definitiva.
+        //
+        // Para no volver a romper las FK de `anulaciones`, `comprobantes` se sustituye
+        // con una tabla nueva + DROP + RENAME (no se renombra la tabla original). Las
+        // claves foráneas se desactivan desde `run_migrations` antes de ejecutar las
+        // migraciones, porque un PRAGMA dentro de la transacción no tendría efecto.
+        M::up(
+            r#"DROP TRIGGER IF EXISTS trg_pagos_comprobante_ai;
+               DROP TRIGGER IF EXISTS trg_pagos_comprobante_au_old;
+               DROP TRIGGER IF EXISTS trg_pagos_comprobante_au_new;
+               DROP TRIGGER IF EXISTS trg_pagos_comprobante_ad;
+               DROP TRIGGER IF EXISTS trg_pagos_cuota_ai;
+               DROP TRIGGER IF EXISTS trg_pagos_cuota_au_old;
+               DROP TRIGGER IF EXISTS trg_pagos_cuota_au_new;
+               DROP TRIGGER IF EXISTS trg_pagos_cuota_ad;
+
+               CREATE TABLE comprobantes_nuevo (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   fecha_de_emision TEXT NOT NULL,
+                   cliente TEXT NOT NULL,
+                   numero_comprobante TEXT NOT NULL UNIQUE,
+                   estado_validez TEXT NOT NULL DEFAULT 'registrado'
+                       CHECK (estado_validez IN ('registrado', 'rechazado', 'aceptado', 'anulado')),
+                   estado_pago TEXT NOT NULL DEFAULT 'pendiente'
+                       CHECK (estado_pago IN ('pendiente', 'parcial', 'pagado')),
+                   xml_firmado TEXT,
+                   moneda TEXT NOT NULL DEFAULT 'PEN',
+                   tipo_cambio REAL,
+                   gravado REAL NOT NULL DEFAULT 0,
+                   igv REAL NOT NULL DEFAULT 0,
+                   total REAL NOT NULL DEFAULT 0,
+                   forma_pago TEXT NOT NULL DEFAULT 'Contado' REFERENCES tipos_pago(codigo),
+                   monto_neto_pendiente REAL,
+                   fecha_vencimiento TEXT,
+                   estado BOOLEAN NOT NULL DEFAULT 1,
+                   hash_cpe TEXT,
+                   estado_sunat INTEGER NOT NULL DEFAULT 0,
+                   codigo_cdr TEXT,
+                   descripcion_cdr TEXT,
+                   xml_cdr TEXT
+               );
+               INSERT INTO comprobantes_nuevo (
+                   id, fecha_de_emision, cliente, numero_comprobante, estado_validez,
+                   estado_pago, xml_firmado, moneda, tipo_cambio, gravado, igv, total,
+                   forma_pago, monto_neto_pendiente, fecha_vencimiento, estado, hash_cpe,
+                   estado_sunat, codigo_cdr, descripcion_cdr, xml_cdr
+               )
+               SELECT
+                   id, fecha_de_emision, cliente, numero_comprobante, estado_validez,
+                   estado_pago, xml_firmado, moneda, tipo_cambio, gravado, igv, total,
+                   forma_pago, monto_neto_pendiente, fecha_vencimiento, estado, hash_cpe,
+                   estado_sunat, codigo_cdr, descripcion_cdr, xml_cdr
+               FROM comprobantes;
+               DROP TABLE comprobantes;
+               ALTER TABLE comprobantes_nuevo RENAME TO comprobantes;
+               CREATE INDEX IF NOT EXISTS idx_comprobantes_numero ON comprobantes(numero_comprobante);
+               CREATE INDEX IF NOT EXISTS idx_comprobantes_estado_validez ON comprobantes(estado_validez);
+
+               -- Reparar la FK de comprobantes_detalles (quedó apuntando a _comprobantes_old).
+               CREATE TABLE comprobantes_detalles_nuevo (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   comprobante_id INTEGER NOT NULL,
+                   producto_id INTEGER NOT NULL,
+                   cantidad REAL NOT NULL CHECK (cantidad > 0),
+                   precio_unitario REAL NOT NULL,
+                   afectacion_venta TEXT NOT NULL,
+                   igv REAL NOT NULL DEFAULT 0,
+                   total REAL NOT NULL DEFAULT 0,
+                   FOREIGN KEY(comprobante_id) REFERENCES comprobantes(id),
+                   FOREIGN KEY(producto_id) REFERENCES productos(id),
+                   FOREIGN KEY(afectacion_venta) REFERENCES afectaciones_venta(codigo)
+               );
+               INSERT INTO comprobantes_detalles_nuevo (
+                   id, comprobante_id, producto_id, cantidad, precio_unitario,
+                   afectacion_venta, igv, total
+               )
+               SELECT
+                   id, comprobante_id, producto_id, cantidad, precio_unitario,
+                   afectacion_venta, igv, total
+               FROM comprobantes_detalles;
+               DROP TABLE comprobantes_detalles;
+               ALTER TABLE comprobantes_detalles_nuevo RENAME TO comprobantes_detalles;
+
+               -- Recrear cobranza apuntando a la tabla comprobantes definitiva.
+               DROP TABLE IF EXISTS pagos;
+               DROP TABLE IF EXISTS cuotas;
+
+               CREATE TABLE cuotas (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   comprobante_id INTEGER NOT NULL REFERENCES comprobantes(id),
+                   numero INTEGER NOT NULL DEFAULT 1,
+                   monto REAL NOT NULL CHECK (monto > 0),
+                   fecha_vencimiento TEXT NOT NULL,
+                   estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'pagado')),
+                   UNIQUE (comprobante_id, numero)
+               );
+
+               CREATE TABLE pagos (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   comprobante_id INTEGER NOT NULL REFERENCES comprobantes(id),
+                   cuota_id INTEGER REFERENCES cuotas(id) ON DELETE SET NULL,
+                   monto REAL NOT NULL CHECK (monto > 0),
+                   fecha_pago TEXT NOT NULL DEFAULT (datetime('now')),
+                   metodo_pago TEXT NOT NULL CHECK (length(trim(metodo_pago)) > 0),
+                   referencia TEXT,
+                   nota TEXT
+               );
+
+               CREATE INDEX IF NOT EXISTS idx_cuotas_comprobante ON cuotas(comprobante_id);
+               CREATE INDEX IF NOT EXISTS idx_cuotas_vencimiento ON cuotas(fecha_vencimiento, estado);
+               CREATE INDEX IF NOT EXISTS idx_pagos_comprobante ON pagos(comprobante_id);
+               CREATE INDEX IF NOT EXISTS idx_pagos_cuota ON pagos(cuota_id);
+               CREATE INDEX IF NOT EXISTS idx_pagos_fecha ON pagos(fecha_pago);
+
+               CREATE TRIGGER IF NOT EXISTS trg_pagos_comprobante_ai
+               AFTER INSERT ON pagos
+               BEGIN
+                   UPDATE comprobantes
+                      SET monto_neto_pendiente = MAX(
+                              0,
+                              total - (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = NEW.comprobante_id)
+                          ),
+                          estado_pago = CASE
+                              WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = NEW.comprobante_id) >= total
+                                  THEN 'pagado'
+                              WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = NEW.comprobante_id) > 0
+                                  THEN 'parcial'
+                              ELSE 'pendiente'
+                          END
+                    WHERE id = NEW.comprobante_id;
+               END;
+
+               CREATE TRIGGER IF NOT EXISTS trg_pagos_comprobante_au_old
+               AFTER UPDATE ON pagos
+               WHEN OLD.comprobante_id <> NEW.comprobante_id
+               BEGIN
+                   UPDATE comprobantes
+                      SET monto_neto_pendiente = MAX(
+                              0,
+                              total - (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = OLD.comprobante_id)
+                          ),
+                          estado_pago = CASE
+                              WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = OLD.comprobante_id) >= total
+                                  THEN 'pagado'
+                              WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = OLD.comprobante_id) > 0
+                                  THEN 'parcial'
+                              ELSE 'pendiente'
+                          END
+                    WHERE id = OLD.comprobante_id;
+               END;
+
+               CREATE TRIGGER IF NOT EXISTS trg_pagos_comprobante_au_new
+               AFTER UPDATE ON pagos
+               BEGIN
+                   UPDATE comprobantes
+                      SET monto_neto_pendiente = MAX(
+                              0,
+                              total - (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = NEW.comprobante_id)
+                          ),
+                          estado_pago = CASE
+                              WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = NEW.comprobante_id) >= total
+                                  THEN 'pagado'
+                              WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = NEW.comprobante_id) > 0
+                                  THEN 'parcial'
+                              ELSE 'pendiente'
+                          END
+                    WHERE id = NEW.comprobante_id;
+               END;
+
+               CREATE TRIGGER IF NOT EXISTS trg_pagos_comprobante_ad
+               AFTER DELETE ON pagos
+               BEGIN
+                   UPDATE comprobantes
+                      SET monto_neto_pendiente = MAX(
+                              0,
+                              total - (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = OLD.comprobante_id)
+                          ),
+                          estado_pago = CASE
+                              WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = OLD.comprobante_id) >= total
+                                  THEN 'pagado'
+                              WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = OLD.comprobante_id) > 0
+                                  THEN 'parcial'
+                              ELSE 'pendiente'
+                          END
+                    WHERE id = OLD.comprobante_id;
+               END;
+
+               CREATE TRIGGER IF NOT EXISTS trg_pagos_cuota_ai
+               AFTER INSERT ON pagos
+               WHEN NEW.cuota_id IS NOT NULL
+               BEGIN
+                   UPDATE cuotas
+                      SET estado = CASE
+                              WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE cuota_id = NEW.cuota_id) >= monto
+                                  THEN 'pagado'
+                              ELSE 'pendiente'
+                          END
+                    WHERE id = NEW.cuota_id;
+               END;
+
+               CREATE TRIGGER IF NOT EXISTS trg_pagos_cuota_au_old
+               AFTER UPDATE ON pagos
+               WHEN OLD.cuota_id IS NOT NULL AND OLD.cuota_id IS NOT NEW.cuota_id
+               BEGIN
+                   UPDATE cuotas
+                      SET estado = CASE
+                              WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE cuota_id = OLD.cuota_id) >= monto
+                                  THEN 'pagado'
+                              ELSE 'pendiente'
+                          END
+                    WHERE id = OLD.cuota_id;
+               END;
+
+               CREATE TRIGGER IF NOT EXISTS trg_pagos_cuota_au_new
+               AFTER UPDATE ON pagos
+               WHEN NEW.cuota_id IS NOT NULL
+               BEGIN
+                   UPDATE cuotas
+                      SET estado = CASE
+                              WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE cuota_id = NEW.cuota_id) >= monto
+                                  THEN 'pagado'
+                              ELSE 'pendiente'
+                          END
+                    WHERE id = NEW.cuota_id;
+               END;
+
+               CREATE TRIGGER IF NOT EXISTS trg_pagos_cuota_ad
+               AFTER DELETE ON pagos
+               WHEN OLD.cuota_id IS NOT NULL
+               BEGIN
+                   UPDATE cuotas
+                      SET estado = CASE
+                              WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE cuota_id = OLD.cuota_id) >= monto
+                                  THEN 'pagado'
+                              ELSE 'pendiente'
+                          END
+                    WHERE id = OLD.cuota_id;
+               END;"#,
         ),
     ])
 }
@@ -136,6 +380,124 @@ mod tests {
         assert_eq!(ticket.as_deref(), Some("1234567890"));
         assert_eq!(codigo_cdr.as_deref(), Some("0"));
     }
+
+    #[test]
+    fn migracion_repara_fk_de_detalles() {
+        let migraciones = obtener_migraciones();
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        migraciones.to_latest(&mut conn).unwrap();
+
+        let tabla_padre: String = conn
+            .query_row(
+                "SELECT \"table\" FROM pragma_foreign_key_list('comprobantes_detalles')
+                 WHERE \"from\" = 'comprobante_id'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        assert_eq!(tabla_padre, "comprobantes");
+    }
+
+    #[test]
+    fn cobranza_actualiza_estado_y_saldo() {
+        let migraciones = obtener_migraciones();
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        migraciones.to_latest(&mut conn).unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+
+        conn.execute(
+            "INSERT INTO tipos_pago (codigo, descripcion) VALUES ('Credito', 'Pago al crédito')",
+            [],
+        )
+        .unwrap();
+
+        conn.execute(
+            "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, estado_pago, total, forma_pago)
+             VALUES ('2026-10-28', 'CLIENTE DE PRUEBA', 'F001-00000001', 'pendiente', 100.0, 'Credito')",
+            [],
+        )
+        .unwrap();
+        let comprobante_id = conn.last_insert_rowid();
+
+        conn.execute(
+            "INSERT INTO cuotas (comprobante_id, numero, monto, fecha_vencimiento)
+             VALUES (?1, 1, 100.0, '2026-11-28')",
+            rusqlite::params![comprobante_id],
+        )
+        .unwrap();
+        let cuota_id = conn.last_insert_rowid();
+
+        // Abono parcial: el total no cambia, el saldo y el estado sí.
+        conn.execute(
+            "INSERT INTO pagos (comprobante_id, cuota_id, monto, metodo_pago)
+             VALUES (?1, ?2, 30.0, 'Efectivo')",
+            rusqlite::params![comprobante_id, cuota_id],
+        )
+        .unwrap();
+
+        let (estado, saldo): (String, f64) = conn
+            .query_row(
+                "SELECT estado_pago, monto_neto_pendiente FROM comprobantes WHERE id = ?1",
+                rusqlite::params![comprobante_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(estado, "parcial");
+        assert!((saldo - 70.0).abs() < f64::EPSILON);
+
+        // Segundo abono imputado a la cuota: se completa la venta y la cuota.
+        conn.execute(
+            "INSERT INTO pagos (comprobante_id, cuota_id, monto, metodo_pago)
+             VALUES (?1, ?2, 70.0, 'Yape')",
+            rusqlite::params![comprobante_id, cuota_id],
+        )
+        .unwrap();
+
+        let (estado, saldo): (String, f64) = conn
+            .query_row(
+                "SELECT estado_pago, monto_neto_pendiente FROM comprobantes WHERE id = ?1",
+                rusqlite::params![comprobante_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        let estado_cuota: String = conn
+            .query_row(
+                "SELECT estado FROM cuotas WHERE id = ?1",
+                rusqlite::params![cuota_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        assert_eq!(estado, "pagado");
+        assert!(saldo.abs() < f64::EPSILON);
+        assert_eq!(estado_cuota, "pagado");
+
+        // Al eliminar el último abono, ambos estados se recalculan.
+        conn.execute(
+            "DELETE FROM pagos WHERE comprobante_id = ?1 AND monto = 70.0",
+            rusqlite::params![comprobante_id],
+        )
+        .unwrap();
+
+        let estado: String = conn
+            .query_row(
+                "SELECT estado_pago FROM comprobantes WHERE id = ?1",
+                rusqlite::params![comprobante_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let estado_cuota: String = conn
+            .query_row(
+                "SELECT estado FROM cuotas WHERE id = ?1",
+                rusqlite::params![cuota_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        assert_eq!(estado, "parcial");
+        assert_eq!(estado_cuota, "pendiente");
+    }
 }
 
 pub fn init_db(app: &AppHandle, password: &str) -> Result<Connection, String> {
@@ -182,7 +544,20 @@ pub fn init_db(app: &AppHandle, password: &str) -> Result<Connection, String> {
 
 fn run_migrations(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
     let migraciones = obtener_migraciones();
-    migraciones.to_latest(conn).map_err(|e| {
+
+    // Las migraciones recrean tablas (rename/create/copy/drop). Con las FK activas,
+    // SQLite rechaza el DROP de una tabla padre que aún tiene filas hijas. El
+    // `PRAGMA foreign_keys` dentro de una migración no tiene efecto porque cada
+    // migración corre en su propia transacción, así que se desactiva aquí.
+    conn.execute_batch("PRAGMA foreign_keys = OFF;")
+        .map_err(|e| e.to_string())?;
+
+    let resultado = migraciones.to_latest(conn);
+
+    conn.execute_batch("PRAGMA foreign_keys = ON;")
+        .map_err(|e| e.to_string())?;
+
+    resultado.map_err(|e| {
         let msg = format!("Error ejecutando migraciones iniciales: {e}");
         emit::error(app, "db", &msg);
         msg

@@ -140,7 +140,10 @@
 									<IconCheck size={14} stroke={2.5} />
 								</div>
 							{:else}
-								<IconSquare size={16} class="text-brand-text-secondary hover:text-brand-text-primary" />
+								<IconSquare
+									size={16}
+									class="text-brand-text-secondary hover:text-brand-text-primary"
+								/>
 							{/if}
 						</div>
 					</button>

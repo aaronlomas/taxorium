@@ -6,8 +6,8 @@ import ReportsView from '../features/reports/ReportControls.svelte';
 import CustomersView from '../features/customers/CustomersView.svelte';
 
 import PanelSalesView from '../features/sales/panel/SalesView.svelte';
-import SalesReceiptView from '../features/sales/vouchers/components/SalesReceiptView.svelte';
-import InvoiceView from '../features/sales/vouchers/components/InvoiceView.svelte';
+import SalesReceiptView from '../features/vouchers/components/SalesReceiptView.svelte';
+import InvoiceView from '../features/vouchers/components/InvoiceView.svelte';
 import SalesSummaryView from '../features/sales/summary/SalesSummary.svelte';
 import PanelPurchaseView from '../features/purchase/panel/PurchaseView.svelte';
 
@@ -27,13 +27,14 @@ export const viewRoutes: Record<string, Component<any>> = {
 	Reportes: ReportsView,
 	Clientes: CustomersView,
 	Proveedores: VendorsView,
-	'Diseñador de PDF': DesignerPreviewView,
+	'Editar Plantillas': DesignerPreviewView,
 	//---------------------------------------
 	/*SUB-MENUS*/
 	//ventas
 	'Boleta de Venta': SalesReceiptView,
 	Factura: InvoiceView,
 	'Envíos SUNAT': SalesSummaryView,
+	Anulaciones: SalesSummaryView,
 	//---------------------------------------
 	//compras
 	Panel: PanelPurchaseView,

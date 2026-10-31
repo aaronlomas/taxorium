@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import InvoiceTemplate from '$lib/components/ui/features/print/InvoiceTemplate.svelte';
 	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoiceTypes';
-	import type { PrintWindowPayload } from '$lib/components/ui/features/sales/vouchers/services/pdfGenerator';
+	import type { PrintWindowPayload } from '$lib/components/ui/features/vouchers/services/pdfGenerator';
 	import { voucherClient } from '$lib/features/vouchers';
 	import { readFile } from '@tauri-apps/plugin-fs';
 	import { emit } from '@tauri-apps/api/event';
@@ -74,6 +74,8 @@
 				moneda: registration.moneda,
 				tipo_cambio: registration.tipo_cambio,
 				estado_pago: registration.estado_pago,
+				pago_inicial: registration.pago_inicial,
+				metodo_pago: registration.metodo_pago,
 				forma_pago: registration.forma_pago,
 				fecha_vencimiento: registration.fecha_vencimiento,
 				emisor_ruc: registration.emisor_ruc,
@@ -86,7 +88,8 @@
 				p12_bytes,
 				p12_password: registration.p12_password,
 				tasa_icbper: registration.tasa_icbper,
-				items: registration.items
+				items: registration.items,
+				cuotas: registration.cuotas
 			});
 
 			confirmState = 'exito';

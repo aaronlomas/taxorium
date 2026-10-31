@@ -24,9 +24,7 @@
 	});
 
 	// Sin pestañas iniciales: el usuario elige qué módulo abrir desde el sidebar.
-	let pestanas = $state<
-		{ id: string; titulo: string; icono: any; activo: boolean }[]
-	>([]);
+	let pestanas = $state<{ id: string; titulo: string; icono: any; activo: boolean }[]>([]);
 
 	function seleccionarPestana(id: string) {
 		pestanas = pestanas.map((p) => ({ ...p, activo: p.id === id }));
@@ -88,7 +86,7 @@
 	<PosLogin />
 {:else}
 	<div
-		class="grid h-full w-full grid-cols-[auto_1fr] grid-rows-[1fr_24px] overflow-hidden font-sans text-neutral-300 bg-brand-bg-primary"
+		class="grid h-full w-full grid-cols-[auto_1fr] bg-brand-bg-primary font-sans text-neutral-300"
 	>
 		<Sidebar onSeleccionarOpcion={manejarSeleccionSidebar} />
 
@@ -106,27 +104,27 @@
 			</TabBar>
 
 			<!-- El área de contenido renderiza dinámicamente según el registro de vistas -->
-			<div class="min-h-0 flex-1 overflow-hidden bg-brand-bg-secondary px-1">
+			<div class="min-h-0 flex-1 overflow-y-scroll bg-brand-bg-secondary px-1">
 				{#if pestanas.length === 0}
-					<div class="flex h-full items-center justify-center text-sm text-neutral-500">
+					<div class="flex h-full items-center justify-center text-sm text-brand-text-secondary">
 						Selecciona una opción para comenzar
 					</div>
 				{:else if VistaActiva}
 					<VistaActiva />
 				{:else}
 					{@const Icon = pestanaActiva?.icono}
-					<div class="flex h-full flex-col items-center justify-center gap-3 text-neutral-500">
+					<div class="flex h-full flex-col items-center justify-center gap-3 text-brand-text-secondary">
 						{#if Icon}
-							<Icon size={48} stroke={1.5} class="text-neutral-700" />
+							<Icon size={48} stroke={1.5} class="text-brand-text-secondary" />
 						{/if}
 						<p class="text-sm">
-							El módulo <span class="font-medium text-neutral-400">{pestanaActiva?.titulo}</span> está
-							en desarrollo.
+							El módulo <span class="font-medium text-brand-text-secondary"
+								>{pestanaActiva?.titulo}</span
+							> está en desarrollo.
 						</p>
 					</div>
 				{/if}
 			</div>
 		</div>
-		<Log />
 	</div>
 {/if}

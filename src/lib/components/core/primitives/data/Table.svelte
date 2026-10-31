@@ -46,7 +46,7 @@
 {/snippet}
 
 <!-- Contenedor -->
-<div class="rounded-md overflow-auto border border-brand-border {sm ? 'max-h-65' : ''}">
+<div class="overflow-auto rounded-md border border-brand-border {sm ? 'max-h-65' : ''}">
 	<table class="w-full bg-brand-bg-primary text-center">
 		<thead class="border-b border-brand-border text-brand-text-secondary">
 			{@render head?.()}

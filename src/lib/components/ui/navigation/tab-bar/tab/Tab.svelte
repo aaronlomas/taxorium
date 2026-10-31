@@ -22,7 +22,7 @@
 </script>
 
 <div
-	class="group flex max-w-48 min-w-24 cursor-pointer items-center gap-2 border-t border-r border-brand-border px-3 py-1 last:border-r-0 outline-none focus:outline-none"
+	class="group flex max-w-48 min-w-24 cursor-pointer items-center gap-2 border-t border-r border-brand-border px-3 py-1 outline-none last:border-r-0 focus:outline-none"
 	class:bg-brand-bg-primary={active}
 	class:border-t-blue-500={active}
 	class:text-brand-text-primary={active}
@@ -37,10 +37,14 @@
 >
 	{#if icon}
 		{@const Icon = icon}
-		<Icon size={16} class="{active ? 'text-brand-text-sky' : 'text-brand-text-secondary'} shrink-0" />
+		<Icon
+			size={16}
+			class="{active ? 'text-brand-text-sky' : 'text-brand-text-secondary'} shrink-0"
+		/>
 	{/if}
 
-	<span class="flex w-full justify-center truncate text-sm">{title}</span>
+	<span class="block w-full max-w-full text-center truncate text-sm">{title}</span>
+
 
 	<button
 		type="button"

@@ -23,6 +23,8 @@ pub struct CreateSeriePayload {
 pub const SERIES_DEFECTO: &[(&str, &str)] = &[
     ("F001", "01"), // Factura
     ("B001", "03"), // Boleta
+    ("FC01", "07"), // Nota de Crédito Factura
+    ("BC01", "07"), // Nota de Crédito Boleta
 ];
 
 /// Valida la serie según las reglas de SUNAT (ver apoyo/seriesDeComprobantes.png)
@@ -35,6 +37,8 @@ pub fn is_valid_serie(codigo: &str, tipo_documento: &str) -> bool {
     match tipo_documento {
         "01" => codigo.starts_with('F') || codigo == "E001", // Factura
         "03" => codigo.starts_with('B') || codigo == "EB01", // Boleta de Venta
+        "07" => codigo.starts_with('F') || codigo.starts_with('B'), // Nota de Crédito
+        "08" => codigo.starts_with('F') || codigo.starts_with('B'), // Nota de Débito
         "09" => codigo.starts_with('T') || codigo == "EG07", // Guía Remitente
         "31" => codigo.starts_with('V') || codigo == "EG03", // Guía Transportista
         _ => {
@@ -48,6 +52,12 @@ pub fn is_valid_serie(codigo: &str, tipo_documento: &str) -> bool {
 }
 
 pub fn core_get_series(db: &Connection) -> Result<Vec<Serie>, String> {
+    // Asegurar que las series de Notas de Crédito por defecto existan
+    let _ = db.execute(
+        "INSERT OR IGNORE INTO series (codigo, tipo_documento, numero_actual, activo) VALUES ('BC01', '07', 1, 1), ('FC01', '07', 1, 1)",
+        [],
+    );
+
     let mut stmt = db
         .prepare("SELECT id, codigo, tipo_documento, numero_actual, activo FROM series WHERE activo = 1 ORDER BY id DESC")
         .map_err(|e| e.to_string())?;

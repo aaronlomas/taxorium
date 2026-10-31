@@ -31,9 +31,15 @@ class SellerClient extends ApiClient {
 	}
 
 	async getSellerPassword(id: number): Promise<string> {
-		return this.request<string>(`api/sellers/${id}/password`, 'get_seller_password', { method: 'GET' }, undefined, {
-			id
-		});
+		return this.request<string>(
+			`api/sellers/${id}/password`,
+			'get_seller_password',
+			{ method: 'GET' },
+			undefined,
+			{
+				id
+			}
+		);
 	}
 }
 

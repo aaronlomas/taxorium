@@ -60,8 +60,8 @@
 		if (!isDragging) return;
 
 		position = {
-			x: event.clientX - startCoords.x,
-			y: event.clientY - startCoords.y
+			x: Math.round(event.clientX - startCoords.x),
+			y: Math.round(event.clientY - startCoords.y)
 		};
 	}
 
@@ -85,13 +85,13 @@
 {#if isOpen}
 	<!-- Backdrop -->
 	<div
-		class="fixed inset-0 z-50 flex items-center justify-center transition-opacity"
+		class="modal fixed inset-0 z-50 flex items-center justify-center transition-opacity"
 		role="dialog"
 		aria-modal="true"
 	>
 		<!-- Contenedor principal del Modal -->
 		<div
-			class="relative flex size-auto flex-col border border-brand-border bg-brand-bg-primary text-slate-100 shadow-2xl transition-shadow rounded-md {variant ===
+			class="relative flex size-auto max-h-[90vh] flex-col rounded-md border border-brand-border bg-brand-bg-primary text-slate-100 shadow-2xl transition-shadow {variant ===
 			'fullscreen'
 				? 'max-w-2xl'
 				: 'max-w-4xl'}"
@@ -100,12 +100,12 @@
 			<!-- Barra Superior / Header para arrastrar -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
-				class="flex cursor-grab items-center justify-between border-b border-brand-border bg-brand-bg-secondary px-2 py-1 select-none active:cursor-grabbing"
+				class="flex shrink-0 cursor-grab items-center justify-between border-b border-brand-border bg-brand-bg-secondary px-2 py-1 select-none active:cursor-grabbing"
 				onpointerdown={handlePointerDown}
 				onpointermove={handlePointerMove}
 				onpointerup={handlePointerUp}
 			>
-				<span class="text-sm font-medium text-blue-400">{title}</span>
+				<span class="text-sm font-medium text-brand-text-sky">{title}</span>
 				{#if closable}
 					<button
 						type="button"
@@ -120,8 +120,21 @@
 			</div>
 
 			<!-- Contenido principal -->
-
-			{@render children?.()}
+			<Scroll orientation="vertical" class="min-h-0 flex-1">
+				{@render children?.()}
+			</Scroll>
 		</div>
 	</div>
 {/if}
+
+<style>
+	.modal {
+		will-change: transform;
+		transform: translateZ(0);
+		backface-visibility: hidden;
+		-webkit-backface-visibility: hidden;
+		-moz-backface-visibility: hidden;
+		-o-backface-visibility: hidden;
+		-ms-backface-visibility: hidden;
+	}
+</style>

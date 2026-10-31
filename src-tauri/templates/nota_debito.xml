@@ -38,11 +38,22 @@
     <cbc:ID>{{ serie }}-{{ correlativo }}</cbc:ID>
     <cbc:IssueDate>{{ fecha_emision }}</cbc:IssueDate>
     <cbc:IssueTime>{{ hora_emision }}</cbc:IssueTime>
-    <!-- Tipo de nota de débito (catálogo 10): 01=Intereses, 02=Aumento de precio, 03=Penalidades... -->
-    <cbc:DebitNoteTypeCode listID="0101" listAgencyName="PE:SUNAT" listName="Tipo de Nota de Debito" listURI="urn:pe:gob:sunat:cpe:see:gem:catalogos:catalogo10">{{ tipo_nota }}</cbc:DebitNoteTypeCode>
-    <!-- Descripción libre del motivo -->
-    <cbc:Note languageLocaleID="1000"><![CDATA[{{ motivo }}]]></cbc:Note>
     <cbc:DocumentCurrencyCode listID="ISO 4217 Alpha" listName="Currency" listAgencyName="United Nations Economic Commission for Europe">{{ moneda }}</cbc:DocumentCurrencyCode>
+
+    <!-- Motivo o sustento de la Nota de Débito (Catálogo 10) -->
+    <cac:DiscrepancyResponse>
+        <cbc:ReferenceID>{{ doc_referencia_numero }}</cbc:ReferenceID>
+        <cbc:ResponseCode>{{ tipo_nota }}</cbc:ResponseCode>
+        <cbc:Description><![CDATA[{{ motivo }}]]></cbc:Description>
+    </cac:DiscrepancyResponse>
+
+    <!-- Referencia al comprobante que se está afectando (serie-correlativo del original) -->
+    <cac:BillingReference>
+        <cac:InvoiceDocumentReference>
+            <cbc:ID>{{ doc_referencia_numero }}</cbc:ID>
+            <cbc:DocumentTypeCode listAgencyName="PE:SUNAT" listName="Tipo de Documento" listURI="urn:pe:gob:sunat:cpe:see:gem:catalogos:catalogo01">{{ doc_referencia_tipo }}</cbc:DocumentTypeCode>
+        </cac:InvoiceDocumentReference>
+    </cac:BillingReference>
     <cac:Signature>
         <cbc:ID>{{ emisor_ruc }}</cbc:ID>
         <cac:SignatoryParty>

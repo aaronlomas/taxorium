@@ -117,10 +117,7 @@
 </script>
 
 <div class="grid">
-	<form
-		onsubmit={handleSubmit}
-		class="grid grid-cols-2 gap-2 bg-brand-bg-primary p-2"
-	>
+	<form onsubmit={handleSubmit} class="grid grid-cols-2 gap-2 bg-brand-bg-primary p-2">
 		<div class="flex flex-col">
 			<Input label="Nombres" bind:value={nombres} />
 			<Input label="Apellidos" bind:value={apellidos} />

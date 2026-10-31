@@ -35,7 +35,7 @@
 	const esDolar = $derived($purchaseConfigStore.moneda === 'USD');
 </script>
 
-<div class="grid grid-cols-2 bg-brand-bg-primary text-sm overflow-auto">
+<div class="grid grid-cols-2 overflow-auto bg-brand-bg-primary text-sm">
 	<!-- COLUMNA 1 -->
 	<!-- configuraciones rápidas para la compra -->
 
@@ -120,8 +120,5 @@
 		</div>
 	</div>
 	<PurchaseModal bind:isOpen={isModalOpen} onClose={() => (isModalOpen = false)} />
-	<VendorsModal
-		bind:isOpen={isVendorsModalOpen}
-		onClose={() => (isVendorsModalOpen = false)}
-	/>
+	<VendorsModal bind:isOpen={isVendorsModalOpen} onClose={() => (isVendorsModalOpen = false)} />
 </div>

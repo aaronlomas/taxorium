@@ -25,6 +25,10 @@ pub fn generate_xml(payload: &FacturaPayload) -> Result<String, String> {
     let context = Context::from_serialize(para_render).map_err(|e| e.to_string())?;
     let template_name = if payload.tipo_comprobante == "03" {
         "boleta.xml"
+    } else if payload.tipo_comprobante == "07" {
+        "nota_credito.xml"
+    } else if payload.tipo_comprobante == "08" {
+        "nota_debito.xml"
     } else {
         "factura.xml"
     };

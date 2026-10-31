@@ -12,6 +12,9 @@
 	--bkg-p: theme(colors.neutral.900);
 	--bkg-h: theme(colors.neutral.700);
 	--bkg-blue: theme(colors.blue.400);
+	--bkg-emerald: theme(colors.emerald.600);
+  --bkg-scroll: theme(colors.neutral.500);
+  --txt-icon: theme(colors.white);
 	/* TEXT */
 	--txt-p: theme(colors.neutral.300);
 	--txt-s: theme(colors.neutral.400);
@@ -25,10 +28,13 @@
 /* MODO CLARO: la clase .dark no está presente en el elemento raíz */
 :root:not(.dark) {
 	/* BACKGROUND */
-	--bkg-p: #fff;
+	--bkg-p: theme(colors.white);
 	--bkg-s: #e6ebec;
 	--bkg-h: #cedde7;
 	--bkg-blue: theme(colors.blue.400);
+  --bkg-emerald: theme(colors.emerald.600);
+  --bkg-scroll: theme(colors.neutral.400);
+  --txt-icon: theme(colors.black);
 	/* TEXT */
 	--txt-p: #1a1a1a;
 	--txt-s: #666666;
@@ -38,6 +44,15 @@
 	--bordr-p: #dddddd;
 	--bordr-sky-p: theme(colors.blue.400);
 }
+/* VENTANA PRINCIPAL SIN BORDES
+   La ventana de Tauri es transparente (tauri.conf.json) para que el área
+   exterior al radius quede realmente transparente y no muestre el fondo
+   opaco del WebView. */
+html.window-transparent,
+html.window-transparent body {
+	background: transparent;
+}
+
 /* REGISTRO  */
 @theme {
 	/* BACKGROUND */
@@ -45,6 +60,9 @@
 	--color-brand-bg-secondary: var(--bkg-s);
 	--color-brand-bg-hover: var(--bkg-h);
 	--color-brand-bg-blue: var(--bkg-blue);
+	--color-brand-bg-emerald: var(--bkg-emerald);
+	--color-brand-bg-scroll: var(--bkg-scroll);
+	--color-brand-bg-icon: var(--txt-icon);
 	/* TEXT */
 	--color-brand-text-primary: var(--txt-p);
 	--color-brand-text-secondary: var(--txt-s);

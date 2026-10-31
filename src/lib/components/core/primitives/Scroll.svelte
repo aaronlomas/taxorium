@@ -65,6 +65,7 @@
 	// ── Estado de arrastre ────────────────────────────────────────────────────
 	let draggingH = $state(false);
 	let draggingV = $state(false);
+	let hovered = $state(false);
 	let dragStartX = $state(0);
 	let dragStartScrollLeft = $state(0);
 	let dragStartY = $state(0);
@@ -130,12 +131,18 @@
 			if (draggingH && thumbW < clientW) {
 				const dx = e.clientX - dragStartX;
 				const ratio = (scrollW - clientW) / (clientW - thumbW);
-				scrollEl.scrollLeft = Math.min(scrollW - clientW, Math.max(0, dragStartScrollLeft + dx * ratio));
+				scrollEl.scrollLeft = Math.min(
+					scrollW - clientW,
+					Math.max(0, dragStartScrollLeft + dx * ratio)
+				);
 			}
 			if (draggingV && thumbH < clientH) {
 				const dy = e.clientY - dragStartY;
 				const ratio = (scrollH - clientH) / (clientH - thumbH);
-				scrollEl.scrollTop = Math.min(scrollH - clientH, Math.max(0, dragStartScrollTop + dy * ratio));
+				scrollEl.scrollTop = Math.min(
+					scrollH - clientH,
+					Math.max(0, dragStartScrollTop + dy * ratio)
+				);
 			}
 		}
 
@@ -210,19 +217,11 @@
 
 	// ── Clases de overflow y recorte ─────────────────────────────────────────
 	const overflowClass = $derived(
-		({
+		{
 			vertical: 'overflow-y-auto overflow-x-hidden',
 			horizontal: 'overflow-x-auto overflow-y-hidden',
 			both: 'overflow-auto'
-		})[orientation]
-	);
-
-	const clipOffsetClass = $derived(
-		({
-			vertical: 'pr-3 -mr-3',
-			horizontal: 'pb-3 -mb-3',
-			both: 'pr-3 -mr-3 pb-3 -mb-3'
-		})[orientation]
+		}[orientation]
 	);
 
 	const style = $derived(
@@ -233,13 +232,16 @@
 </script>
 
 <div
-	class="relative flex flex-col overflow-hidden max-h-[inherit] max-w-[inherit] {className}"
+	class="relative flex h-full max-h-[inherit] max-w-[inherit] flex-col {className}"
 	style={style || undefined}
+	role="presentation"
+	onmouseenter={() => (hovered = true)}
+	onmouseleave={() => (hovered = false)}
 >
 	<div
 		bind:this={scrollEl}
 		id={scrollId}
-		class="no-scrollbar flex-1 min-h-0 min-w-0 w-full h-full max-h-[inherit] max-w-[inherit] {overflowClass} overscroll-contain {clipOffsetClass}"
+		class="no-scrollbar h-full max-h-[inherit] min-h-0 w-full max-w-[inherit] min-w-0 flex-1 {overflowClass} overscroll-contain"
 		onscroll={onScroll}
 		onwheel={onWheel}
 		role="region"
@@ -256,12 +258,16 @@
 	<!-- Barra horizontal personalizada -->
 	{#if showH}
 		<div
-			class="absolute bottom-0 left-0 right-0 h-1.5 cursor-pointer z-20 bg-transparent {showV ? 'right-1.5' : ''}"
+			class="absolute right-0 bottom-0 left-0 z-20 h-1.5 bg-transparent transition-opacity duration-150 {showV
+				? 'right-1.5'
+				: ''} {hovered || draggingH ? 'opacity-100' : 'opacity-0'}"
 			onclick={clickTrackH}
 			role="presentation"
 		>
 			<div
-				class="absolute bottom-px left-0 h-1 rounded-full cursor-grab select-none outline-none transition-colors duration-100 {draggingH ? 'bg-neutral-300/80 cursor-grabbing' : 'bg-neutral-500/40 hover:bg-neutral-400/60 focus-visible:bg-neutral-400/60'}"
+				class="absolute bottom-px left-0 h-1.5 transition-colors duration-100 outline-none select-none {draggingH
+					? 'bg-brand-bg-blue'
+					: 'bg-neutral-500/40 hover:bg-brand-bg-blue focus-visible:bg-brand-bg-blue'}"
 				style="width: {thumbW}px; transform: translateX({thumbX}px);"
 				onmousedown={startDragH}
 				onkeydown={onKeyDownH}
@@ -279,12 +285,14 @@
 	<!-- Barra vertical personalizada -->
 	{#if showV}
 		<div
-			class="absolute top-0 right-0 bottom-0 w-1.5 cursor-pointer z-20 bg-transparent {showH ? 'bottom-1.5' : ''}"
+			class="absolute top-0 right-0 bottom-0 z-20 w-1.5 bg-transparent transition-opacity duration-150 {hovered || draggingV ? 'opacity-100' : 'opacity-0'}"
 			onclick={clickTrackV}
 			role="presentation"
 		>
 			<div
-				class="absolute top-0 right-px w-1 rounded-full cursor-grab select-none outline-none transition-colors duration-100 {draggingV ? 'bg-neutral-300/80 cursor-grabbing' : 'bg-neutral-500/40 hover:bg-neutral-400/60 focus-visible:bg-neutral-400/60'}"
+				class="absolute top-0 w-1.5 transition-colors duration-100 outline-none select-none {draggingV
+					? 'bg-brand-bg-scroll'
+					: 'bg-brand-bg-scroll hover:bg-brand-bg-scroll focus-visible:bg-brand-bg-blue'}"
 				style="height: {thumbH}px; transform: translateY({thumbY}px);"
 				onmousedown={startDragV}
 				onkeydown={onKeyDownV}

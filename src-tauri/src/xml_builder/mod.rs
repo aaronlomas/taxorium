@@ -14,7 +14,7 @@ pub use firma::{
 };
 pub use items::{items_de_venta, FacturaItem, ItemVenta};
 pub use monto::{redondear, Monto};
-pub use payload::{FacturaPayload, SubtotalImpuesto};
+pub use payload::{FacturaCuota, FacturaPayload, SubtotalImpuesto};
 pub use render::{generate_xml, TERA};
 pub use totales::{totales_de, TotalesDocumento};
 pub use tributos::{es_afectacion_valida, tributo_de, Tributo};

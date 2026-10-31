@@ -170,7 +170,13 @@
 		</div>
 
 		<div class="grid grid-cols-2 gap-4">
-			<Input id="nombre" label="Razón Social / Nombre" required variant="simple" bind:value={nombre} />
+			<Input
+				id="nombre"
+				label="Razón Social / Nombre"
+				required
+				variant="simple"
+				bind:value={nombre}
+			/>
 			<Input
 				id="nombre_comercial"
 				label="Nombre comercial"
@@ -204,7 +210,12 @@
 
 		<div class="grid grid-cols-2 gap-4">
 			<Input id="contacto" label="Otro contacto" variant="simple" bind:value={contacto} />
-			<Input id="cuenta_bancaria" label="Cuenta Bancaria" variant="simple" bind:value={cuenta_bancaria} />
+			<Input
+				id="cuenta_bancaria"
+				label="Cuenta Bancaria"
+				variant="simple"
+				bind:value={cuenta_bancaria}
+			/>
 		</div>
 
 		<Input id="observaciones" label="Observaciones" variant="simple" bind:value={observaciones} />
@@ -224,4 +235,3 @@
 		</Button>
 	</div>
 </Modal>
-

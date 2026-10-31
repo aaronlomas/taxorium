@@ -19,7 +19,9 @@
 		disabled?: boolean;
 		/** Si es false (default), se comporta como Select fijo. Si es true, permite escribir libremente. */
 		editable?: boolean;
-		/** Si es true y editable es true, filtra las opciones según lo que escribe el usuario */
+		/** Si es true, permite buscar/filtrar opciones sin escribir un valor libre. */
+		search?: boolean;
+		/** Si es true y la búsqueda o edición está activa, filtra las opciones según lo que escribe el usuario */
 		filterOptions?: boolean;
 	}
 
@@ -35,10 +37,15 @@
 		required = false,
 		disabled = false,
 		editable = false,
+		search = false,
 		filterOptions = true
 	}: Props = $props();
 
 	let isOpen = $state(false);
+	let dropUp = $state(false);
+	let triggerEl: HTMLElement | undefined = $state();
+
+	const DROPDOWN_MAX_H = 240; // max-h-60 = 15rem ≈ 240px
 	let wrapperElement: HTMLDivElement | undefined = $state();
 	let searchInput = $state(''); // Captura lo que el usuario digita de forma independiente
 
@@ -52,16 +59,18 @@
 		})
 	);
 
+	const isSearchMode = $derived(search && !editable);
+
 	// Calcula dinámicamente qué mostrar en el input sin provocar bucles de efectos
 	let displayValue = $derived.by(() => {
-		if (editable && isOpen) return searchInput;
+		if ((editable || isSearchMode) && isOpen) return searchInput;
 		const matchedOption = normalizedOptions.find((opt) => opt.value === value);
 		return matchedOption ? matchedOption.label : String(value ?? '');
 	});
 
-	// Filtrar la lista si está en modo editable y el usuario está escribiendo usando el buscador reactivo
+	// Filtrar la lista si está en modo de búsqueda o edición y el usuario está escribiendo.
 	let filteredOptions = $derived(
-		editable && filterOptions && searchInput && isOpen
+		filterOptions && (editable || isSearchMode) && searchInput && isOpen
 			? normalizedOptions.filter((opt) =>
 					opt.label.toLowerCase().includes(searchInput.toLowerCase())
 				)
@@ -72,12 +81,20 @@
 		normalizedOptions.find((opt) => opt.value === value)?.label || placeholder
 	);
 
+	function computeDropDirection() {
+		if (!triggerEl) return;
+		const rect = triggerEl.getBoundingClientRect();
+		const spaceBelow = window.innerHeight - rect.bottom;
+		dropUp = spaceBelow < DROPDOWN_MAX_H && rect.top > DROPDOWN_MAX_H;
+	}
+
 	function toggle() {
 		if (disabled) return;
-		if (!isOpen && editable) {
+		if (!isOpen && (editable || isSearchMode)) {
 			const matched = normalizedOptions.find((opt) => opt.value === value);
 			searchInput = matched ? matched.label : String(value ?? '');
 		}
+		if (!isOpen) computeDropDirection();
 		isOpen = !isOpen;
 	}
 
@@ -88,11 +105,14 @@
 	}
 
 	function handleInput(event: Event) {
-		if (!editable) return;
+		if (!editable && !isSearchMode) return;
 		const target = event.target as HTMLInputElement;
-		// Forzar a mayúsculas por seguridad/estandarización en DB
-		searchInput = target.value.toUpperCase();
-		value = searchInput;
+		const nextValue = target.value;
+
+		searchInput = editable ? nextValue.toUpperCase() : nextValue;
+		if (editable) {
+			value = searchInput;
+		}
 		isOpen = true;
 	}
 
@@ -105,18 +125,21 @@
 
 <svelte:window onclick={handleWindowClick} />
 
-<div class="flex w-full flex-col text-brand-text-secondary {containerClass}" bind:this={wrapperElement}>
+<div
+	class="flex w-full flex-col text-brand-text-secondary {containerClass}"
+	bind:this={wrapperElement}
+>
 	{#if label}
 		<label for={id} class="block text-sm font-medium">
 			{label}{#if required}<span class="text-red-500"> *</span>{/if}
 		</label>
 	{/if}
 
-	<div class="relative w-full rounded-sm">
-		{#if editable}
-			<!-- MODO EDITABLE (Input + Botón desplegable) -->
+	<div class="relative w-full rounded-sm" bind:this={triggerEl}>
+		{#if editable || isSearchMode}
+			<!-- MODO EDITABLE O DE BÚSQUEDA (Input + Botón desplegable) -->
 			<div
-				class="flex h-8 w-full items-center justify-between rounded-sm border border-brand-border text-sm overflow-hidden focus-within:border-brand-border-sky {error
+				class="flex h-8 w-full items-center justify-between overflow-hidden rounded-sm border border-brand-border text-sm focus-within:border-brand-border-sky {error
 					? 'border-red-500 focus-within:border-red-500'
 					: ''} {className}"
 			>
@@ -128,6 +151,7 @@
 					oninput={handleInput}
 					onfocus={() => {
 						if (disabled) return;
+						computeDropDirection();
 						isOpen = true;
 						const matched = normalizedOptions.find((opt) => opt.value === value);
 						searchInput = matched ? matched.label : String(value ?? '');
@@ -142,7 +166,7 @@
 					tabindex="-1"
 					onclick={toggle}
 					aria-label="Abrir opciones"
-					class="px-2 text-brand-text-secondary bg-brand-bg-secondary h-full hover:text-brand-text-primary focus:outline-none {disabled
+					class="h-full bg-brand-bg-secondary px-2 text-brand-text-secondary hover:text-brand-text-primary focus:outline-none {disabled
 						? 'cursor-not-allowed opacity-50'
 						: ''}"
 				>
@@ -172,7 +196,8 @@
 		<!-- LISTA DESPLEGABLE (Compartida por ambas variantes) -->
 		{#if isOpen && filteredOptions.length > 0}
 			<ul
-				class="absolute z-10 max-h-60 w-full overflow-auto rounded-sm border border-brand-border bg-brand-bg-primary text-sm shadow-lg focus:outline-none"
+				class="absolute z-50 max-h-60 w-full overflow-auto rounded-sm border border-brand-border bg-brand-bg-primary text-sm shadow-lg focus:outline-none
+					{dropUp ? 'bottom-full mb-1' : 'top-full mt-1'}"
 			>
 				{#each filteredOptions as option}
 					<!-- svelte-ignore a11y_click_events_have_key_events -->

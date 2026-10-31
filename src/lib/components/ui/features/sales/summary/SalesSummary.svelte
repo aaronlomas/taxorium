@@ -15,7 +15,7 @@
 	import {
 		formatFecha,
 		parseFecha
-	} from '$lib/components/ui/features/sales/vouchers/state/voucherContext';
+	} from '$lib/components/ui/features/vouchers/state/voucherContext';
 	import { voucherClient, type Voucher } from '$lib/features/vouchers';
 	import { invoke } from '@tauri-apps/api/core';
 	import { save } from '@tauri-apps/plugin-dialog';

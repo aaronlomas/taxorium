@@ -9,7 +9,7 @@
 	let { actions, filters }: Props = $props();
 </script>
 
-<div class="grid grid-cols-[1fr_auto] bg-brand-bg-primary rounded-b-md p-2">
+<div class="grid grid-cols-[1fr_auto] rounded-b-md bg-brand-bg-primary p-2">
 	<div class="flex items-center gap-4 text-brand-text-secondary">
 		{@render actions?.()}
 	</div>

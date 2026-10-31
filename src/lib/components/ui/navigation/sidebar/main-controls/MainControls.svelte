@@ -1,6 +1,6 @@
 <script lang="ts">
 	import {
-		IconBook2,
+		IconBuildingStore,
 		IconUserCircle,
 		IconSettings,
 		IconLogin,
@@ -106,7 +106,7 @@
 			aria-label="Toggle Panel Registros"
 			onclick={() => cambiarSeccion('registros')}
 		>
-			<IconBook2
+			<IconBuildingStore
 				size={28}
 				class="pointer-events-none {seccionActiva === 'registros' ? 'text-brand-text-primary' : ''}"
 			/>

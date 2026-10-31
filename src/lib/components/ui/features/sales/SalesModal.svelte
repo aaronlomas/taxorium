@@ -108,6 +108,7 @@
 			<Select
 				label="Producto/Servicio"
 				options={productosOptions}
+				search
 				bind:value={productoSeleccionado}
 			/>
 			<Button variant="outline" size="md" onclick={handleNuevoProducto}>Nuevo</Button>

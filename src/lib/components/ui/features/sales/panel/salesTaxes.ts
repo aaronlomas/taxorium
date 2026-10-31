@@ -2,12 +2,7 @@ import type { SaleItem } from '$lib/features/sales';
 import type { Afectacion } from '$lib/features/catalogos';
 
 export type CategoriaAfectacion =
-	| 'gravado'
-	| 'exonerado'
-	| 'inafecto'
-	| 'gratuito'
-	| 'exportacion'
-	| 'otro';
+	'gravado' | 'exonerado' | 'inafecto' | 'gratuito' | 'exportacion' | 'otro';
 
 export interface AfectacionBreakdown {
 	codigo: string;

@@ -15,8 +15,7 @@
 
 	const CURRENCY_SYMBOL: Record<string, string> = {
 		PEN: 'S/.',
-		USD: '$',
-		EUR: '€'
+		USD: '$'
 	};
 
 	const moneda = $derived($purchaseStore[0]?.moneda ?? 'PEN');

@@ -45,6 +45,26 @@ pub struct FacturaPayload {
     pub total_igv: Monto,
     pub total_pagar: Monto,
     pub items: Vec<FacturaItem>,
+    /// Cronograma de cuotas para ventas al crédito.
+    #[serde(default)]
+    pub cuotas: Vec<FacturaCuota>,
+    /// Campos para Notas de Crédito / Débito (UBL 2.1)
+    #[serde(default)]
+    pub tipo_nota: Option<String>,
+    #[serde(default)]
+    pub motivo: Option<String>,
+    #[serde(default)]
+    pub doc_referencia_numero: Option<String>,
+    #[serde(default)]
+    pub doc_referencia_tipo: Option<String>,
+}
+
+/// Cuota de una venta al crédito para UBL 2.1 (cac:PaymentTerms).
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct FacturaCuota {
+    pub codigo: String,
+    pub monto: Monto,
+    pub fecha_vencimiento: String,
 }
 
 /// Un `cac:TaxSubtotal` del documento: los ítems con el mismo tributo se agrupan.

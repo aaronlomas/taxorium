@@ -9,6 +9,17 @@
 	let { children }: Props = $props();
 </script>
 
-<Scroll orientation="horizontal" class="bg-brand-bg-secondary select-none px-1" contentClass="flex items-center">
-	{@render children?.()}
-</Scroll>
+<!--
+	La barra de pestañas no debe ocupar el alto disponible (el Scroll mide h-full).
+	El wrapper con alto automático y shrink-0 la mantiene en su altura de contenido
+	y deja el resto del espacio para la vista activa.
+-->
+<div class="shrink-0">
+	<Scroll
+		orientation="horizontal"
+		class="bg-brand-bg-secondary px-1 select-none"
+		contentClass="flex items-center"
+	>
+		{@render children?.()}
+	</Scroll>
+</div>

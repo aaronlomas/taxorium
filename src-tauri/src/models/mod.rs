@@ -1,6 +1,7 @@
-pub mod afectaciones;
+pub mod tax_types;
 pub mod branch;
-pub mod catalogos;
+pub mod catalogs;
+pub mod payments;
 pub mod currency;
 pub mod customers;
 pub mod vendors;

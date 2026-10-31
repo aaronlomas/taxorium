@@ -5,8 +5,7 @@
 
 	const CURRENCY_SYMBOL: Record<string, string> = {
 		PEN: 'S/.',
-		USD: '$',
-		EUR: '€'
+		USD: '$'
 	};
 
 	function formatMoney(item: { moneda: string }, value: number): string {

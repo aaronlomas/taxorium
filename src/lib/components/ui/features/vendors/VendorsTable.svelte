@@ -81,7 +81,12 @@
 	}
 
 	async function handleExportFile(format: ExportFormat) {
-		const savedPath = await exportData(proveedoresFiltrados, columnasVisibles, 'proveedores', format);
+		const savedPath = await exportData(
+			proveedoresFiltrados,
+			columnasVisibles,
+			'proveedores',
+			format
+		);
 		if (savedPath) {
 			taxoLog.info(`Exportado exitosamente en: ${savedPath}`, 'proveedores');
 		}

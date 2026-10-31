@@ -6,7 +6,7 @@
 	import { icbperStore } from '$lib/features/settings';
 	import { catalogoStore } from '$lib/features/catalogos';
 	import { customersStore } from '$lib/features/customers';
-	import { voucherConfigStore } from '$lib/components/ui/features/sales/vouchers/state/voucherContext';
+	import { voucherConfigStore } from '$lib/components/ui/features/vouchers/state/voucherContext';
 	import { calculateSalesTaxes, clasificarAfectacion, type SalesTaxesSummary } from './salesTaxes';
 
 	interface Props {
@@ -29,8 +29,7 @@
 
 	const CURRENCY_SYMBOL: Record<string, string> = {
 		PEN: 'S/.',
-		USD: '$',
-		EUR: '€'
+		USD: '$'
 	};
 
 	const moneda = $derived($salesStore[0]?.moneda ?? $voucherConfigStore.moneda ?? 'PEN');
@@ -98,9 +97,7 @@
 		const lista = Array.from(map.values()).sort((a, b) => a.codigo.localeCompare(b.codigo));
 
 		return lista.map((af) => {
-			const itemsConEsta = $salesStore.filter(
-				(i) => (i.afectacion || '20') === af.codigo
-			);
+			const itemsConEsta = $salesStore.filter((i) => (i.afectacion || '20') === af.codigo);
 			const totalBruto = itemsConEsta.reduce((sum, i) => sum + i.total, 0);
 			const { categoria } = clasificarAfectacion(af.codigo, af.descripcion);
 
@@ -125,15 +122,15 @@
 </script>
 
 <Modal bind:isOpen {onClose} title="Detalles">
-	<div class="flex max-h-[75vh] w-125 overflow-y-auto flex-col gap-3 p-3 text-xs">
-		<div>
+	<div class="flex w-125 flex-col p-2 text-xs h-125">
+			<!-- Zona scrollable: solo la tabla -->
 			<table class="w-full border-collapse text-xs text-brand-text-secondary">
 				<tbody>
 					<!-- SECCIÓN: DATOS DE LA VENTA / COMPROBANTE -->
 					<tr class="border-b border-brand-border bg-brand-bg-secondary/70">
 						<th
 							colspan="2"
-							class="px-2 py-1 text-left font-semibold text-brand-text-sky uppercase text-[11px]"
+							class="px-2 py-1 text-left text-[11px] font-semibold text-brand-text-sky uppercase"
 						>
 							INFORMACIÓN DEL COMPROBANTE
 						</th>
@@ -146,7 +143,7 @@
 					</tr>
 					<tr class="border-b border-brand-border">
 						<td class="px-2 py-1 text-right font-medium">SERIE:</td>
-						<td class="pr-2 text-right text-brand-text-primary font-mono">
+						<td class="pr-2 text-right font-mono text-brand-text-primary">
 							{$voucherConfigStore.serie || '-'}
 						</td>
 					</tr>
@@ -154,14 +151,14 @@
 						<td class="px-2 py-1 text-right font-medium uppercase">
 							{cliente?.tipo_documento ? `${cliente.tipo_documento}:` : 'RUC:'}
 						</td>
-						<td class="pr-2 text-right text-brand-text-primary font-mono">
+						<td class="pr-2 text-right font-mono text-brand-text-primary">
 							{cliente?.numero_documento || '-'}
 						</td>
 					</tr>
 					<tr class="border-b border-brand-border">
 						<td class="px-2 py-1 text-right font-medium">CLIENTE:</td>
 						<td
-							class="pr-2 text-right text-brand-text-primary truncate"
+							class="truncate pr-2 text-right text-brand-text-primary"
 							title={cliente ? cliente.nombre : 'Clientes Varios'}
 						>
 							{cliente ? cliente.nombre : 'Clientes Varios'}
@@ -188,7 +185,7 @@
 					{#if moneda === 'USD' && Number($voucherConfigStore.tipoCambio) > 0}
 						<tr class="border-b border-brand-border">
 							<td class="px-2 py-1 text-right font-medium">TIPO DE CAMBIO:</td>
-							<td class="pr-2 text-right text-brand-text-primary font-mono">
+							<td class="pr-2 text-right font-mono text-brand-text-primary">
 								{Number($voucherConfigStore.tipoCambio).toFixed(2)}
 							</td>
 						</tr>
@@ -204,7 +201,7 @@
 					<tr class="border-b border-brand-border bg-brand-bg-secondary/70">
 						<th
 							colspan="2"
-							class="px-2 py-1 pt-2 text-left font-semibold text-brand-text-sky uppercase text-[11px]"
+							class="px-2 py-1 pt-2 text-left text-[11px] font-semibold text-brand-text-sky uppercase"
 						>
 							AFECTACIONES E IMPUESTOS
 						</th>
@@ -212,11 +209,15 @@
 
 					{#each todasAfectaciones as af (af.codigo)}
 						<tr class="border-b border-brand-border">
-							<td class="px-2 py-1 text-right uppercase text-[11px]" title="{af.codigo} - {af.descripcion}">
+							<td
+								class="px-2 py-1 text-right text-[11px] uppercase"
+								title="{af.codigo} - {af.descripcion}"
+							>
 								[{af.codigo}] {af.descripcion.toUpperCase()}:
 							</td>
 							<td class="pr-2 text-right font-mono text-brand-text-primary">
-								{symbol} {af.monto.toFixed(2)}
+								{symbol}
+								{af.monto.toFixed(2)}
 								{#if af.esGratuita && af.monto > 0}
 									<span class="text-[10px] text-brand-text-secondary">(REF)</span>
 								{/if}
@@ -229,7 +230,8 @@
 									IGV (18%):
 								</td>
 								<td class="pr-2 text-right font-mono text-brand-text-primary">
-									{symbol} {taxes.igv.toFixed(2)}
+									{symbol}
+									{taxes.igv.toFixed(2)}
 								</td>
 							</tr>
 						{/if}
@@ -237,13 +239,14 @@
 
 					<!-- I.C.B.P.E.R -->
 					<tr class="border-b border-brand-border">
-						<td class="px-2 py-1 text-right uppercase">
-							I.C.B.P.E.R:
-						</td>
+						<td class="px-2 py-1 text-right uppercase"> I.C.B.P.E.R: </td>
 						<td class="pr-2 text-right font-mono text-brand-text-primary">
-							{symbol} {taxes.icbper.toFixed(2)}
+							{symbol}
+							{taxes.icbper.toFixed(2)}
 							{#if taxes.bolsasIcbper > 0}
-								<span class="text-[10px] text-brand-text-secondary">({taxes.bolsasIcbper} bols.)</span>
+								<span class="text-[10px] text-brand-text-secondary"
+									>({taxes.bolsasIcbper} bols.)</span
+								>
 							{/if}
 						</td>
 					</tr>
@@ -252,7 +255,7 @@
 					<tr class="border-b border-brand-border bg-brand-bg-secondary/70">
 						<th
 							colspan="2"
-							class="px-2 py-1 pt-2 text-left font-semibold text-brand-text-sky uppercase text-[11px]"
+							class="px-2 py-1 pt-2 text-left text-[11px] font-semibold text-brand-text-sky uppercase"
 						>
 							TOTALES Y LIQUIDACIÓN
 						</th>
@@ -260,48 +263,53 @@
 					<tr class="border-b border-brand-border">
 						<td class="px-2 py-1 text-right font-medium uppercase">SUBTOTAL (VALOR VENTA):</td>
 						<td class="pr-2 text-right font-mono text-brand-text-primary">
-							{symbol} {taxes.baseImponibleTotal.toFixed(2)}
+							{symbol}
+							{taxes.baseImponibleTotal.toFixed(2)}
 						</td>
 					</tr>
 					<tr class="border-b border-brand-border">
 						<td class="px-2 py-1 text-right font-medium uppercase">TOTAL IMPUESTOS:</td>
 						<td class="pr-2 text-right font-mono text-brand-text-primary">
-							{symbol} {taxes.impuestosTotal.toFixed(2)}
+							{symbol}
+							{taxes.impuestosTotal.toFixed(2)}
 						</td>
 					</tr>
 					<tr class="border-b border-brand-border">
 						<th class="px-2 py-1 text-right text-brand-text-primary uppercase">TOTAL A PAGAR:</th>
 						<td class="pr-2 text-right font-mono font-bold text-brand-text-primary">
-							{symbol} {taxes.totalPagable.toFixed(2)}
+							{symbol}
+							{taxes.totalPagable.toFixed(2)}
 						</td>
 					</tr>
 					<tr class="border-b border-brand-border">
 						<th class="px-2 py-1 text-right text-brand-text-primary uppercase">TOTAL PAGADO:</th>
 						<td class="pr-2 text-right font-mono font-bold text-brand-text-primary">
-							{symbol} {montoRecibidoNum > 0 ? montoRecibidoNum.toFixed(2) : '0.00'}
+							{symbol}
+							{montoRecibidoNum > 0 ? montoRecibidoNum.toFixed(2) : '0.00'}
 						</td>
 					</tr>
 					<tr class="border-b border-brand-border">
 						<th class="px-2 py-1 text-right text-brand-text-primary uppercase">VUELTO:</th>
 						<td class="pr-2 text-right font-mono font-bold text-brand-text-primary">
-							{symbol} {vuelto.toFixed(2)}
+							{symbol}
+							{vuelto.toFixed(2)}
 						</td>
 					</tr>
 					{#if saldoPendiente > 0}
 						<tr class="border-b border-brand-border">
 							<th class="px-2 py-1 text-right text-amber-400 uppercase">SALDO PENDIENTE:</th>
 							<td class="pr-2 text-right font-mono font-bold text-amber-400">
-								{symbol} {saldoPendiente.toFixed(2)}
+								{symbol}
+								{saldoPendiente.toFixed(2)}
 							</td>
 						</tr>
 					{/if}
 				</tbody>
 			</table>
-		</div>
 
-		<!-- BOTÓN CERRAR -->
-		<div class="flex justify-end pt-2">
-			<Button variant="outline" size="sm" onclick={onClose}>Cerrar</Button>
+			<!-- BOTÓN CERRAR (footer fijo, siempre visible) -->
+			<div class="sticky bottom-0 flex shrink-0 justify-end border-t border-brand-border/40 bg-brand-bg-primary/95 px-2 py-2 backdrop-blur-xs">
+				<Button variant="outline" size="sm" onclick={onClose}>Cerrar</Button>
+			</div>
 		</div>
-	</div>
 </Modal>

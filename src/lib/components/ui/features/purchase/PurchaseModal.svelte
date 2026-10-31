@@ -119,7 +119,7 @@
 		</div>
 
 		<Number label="Cantidad (compra)" bind:value={cantidadCompra} min={0} />
-		<Select label="Unidad de Compra" options={$unidadesOptions} bind:value={unidadCompra} />
+		<Select label="Unidad de Compra" search options={$unidadesOptions} bind:value={unidadCompra} />
 
 		<Number label="Factor de Conversión" bind:value={factorConversion} min={0} step={0.01} />
 		<Select

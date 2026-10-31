@@ -11,3 +11,4 @@ export * from './sellerAuth';
 export * from './tenant';
 export * from './license';
 export * from './taxoLog';
+export * from './window';

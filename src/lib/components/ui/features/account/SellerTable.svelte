@@ -76,9 +76,7 @@
 		} catch (e: any) {
 			console.error('Error al obtener contraseña del vendedor:', e);
 			const msg =
-				typeof e === 'string'
-					? e
-					: e?.message ?? 'No se pudo obtener la contraseña del vendedor';
+				typeof e === 'string' ? e : (e?.message ?? 'No se pudo obtener la contraseña del vendedor');
 			alert(msg);
 			taxoLog.error(msg, 'vendedores');
 		} finally {
@@ -158,7 +156,9 @@
 										disabled={loadingKeys[seller.id]}
 									>
 										{#if loadingKeys[seller.id]}
-											<span class="inline-block h-3 w-3 animate-spin rounded-full border border-neutral-500 border-t-transparent"></span>
+											<span
+												class="inline-block h-3 w-3 animate-spin rounded-full border border-neutral-500 border-t-transparent"
+											></span>
 										{:else if visibleKeys[seller.id]}
 											<IconEyeOff size={16} />
 										{:else}
@@ -174,7 +174,9 @@
 										title="Ver contraseña"
 									>
 										{#if loadingKeys[seller.id]}
-											<span class="inline-block h-3 w-3 animate-spin rounded-full border border-neutral-400 border-t-transparent"></span>
+											<span
+												class="inline-block h-3 w-3 animate-spin rounded-full border border-neutral-400 border-t-transparent"
+											></span>
 											<span>Cargando...</span>
 										{:else}
 											<IconEye size={16} />
@@ -186,7 +188,8 @@
 						{@render cell({ class: 'px-2 py-2', children: cellPass })}
 						{#snippet cellDomain()}{seller.dominio ?? '—'}{/snippet}
 						{@render cell({ class: 'px-2 py-2', children: cellDomain })}
-						{#snippet cellAccess()}<span class="text-xs">{accessLabel(seller.accesos)}</span>{/snippet}
+						{#snippet cellAccess()}<span class="text-xs">{accessLabel(seller.accesos)}</span
+							>{/snippet}
 						{@render cell({ class: 'px-2 py-2', children: cellAccess })}
 						{#snippet cellStatus()}
 							<span class={seller.activo ? 'text-emerald-400' : 'text-neutral-500'}>

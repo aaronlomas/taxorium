@@ -11,13 +11,9 @@ class VendorClient extends ApiClient {
 	}
 
 	async updateVendor(id: number, payload: CreateVendorPayload): Promise<Vendor> {
-		return this.request<Vendor>(
-			`api/vendors/${id}`,
-			'update_vendor',
-			{ method: 'PUT' },
-			payload,
-			{ id }
-		);
+		return this.request<Vendor>(`api/vendors/${id}`, 'update_vendor', { method: 'PUT' }, payload, {
+			id
+		});
 	}
 
 	async deleteVendor(id: number): Promise<void> {

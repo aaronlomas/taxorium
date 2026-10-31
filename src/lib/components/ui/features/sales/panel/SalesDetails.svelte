@@ -1,27 +1,44 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import Select from '$lib/components/core/primitives/forms/Select.svelte';
-	import Number from '$lib/components/core/primitives/forms/Number.svelte';
+	import NumberInput from '$lib/components/core/primitives/forms/Number.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import { salesStore } from '$lib/features/sales';
 	import { icbperStore } from '$lib/features/settings';
 	import { catalogoStore } from '$lib/features/catalogos';
-	import VoucherModal from '$lib/components/ui/features/sales/vouchers/components/VoucherModal.svelte';
+	import VoucherModal from '$lib/components/ui/features/vouchers/components/VoucherModal.svelte';
 	import SalesDetailsModal from './SalesDetailsModal.svelte';
-	import { voucherConfigStore } from '$lib/components/ui/features/sales/vouchers/state/voucherContext';
+	import {
+		parseFecha,
+		voucherConfigStore,
+		type VoucherConfig
+	} from '$lib/components/ui/features/vouchers/state/voucherContext';
 	import { calculateSalesTaxes, type SalesTaxesSummary } from './salesTaxes';
-	import { IconWindowMaximize } from '@tabler/icons-svelte';
+	import { IconArrowUpRight } from '@tabler/icons-svelte';
 
 	const medioDePagoContado = [
 		{ value: '008', label: 'Efectivo' },
-		{ value: '006', label: 'Tarjeta Visa (Crédito)' },
-		{ value: '005', label: 'Tarjeta Visa (Débito)' },
+		{ value: '006', label: 'Trj. Visa (Crédito)' },
+		{ value: '005', label: 'Trj. Visa (Débito)' },
 		{ value: '003', label: 'Transferencia de Fondos (Yape/Plin)' }
 	];
+
+	const frecuenciaCuotasOptions = [
+		{ value: 'diaria', label: 'Diaria' },
+		{ value: 'semanal', label: 'Semanal' },
+		{ value: 'quincenal', label: 'Quincenal' },
+		{ value: 'mensual', label: 'Mensual' }
+	];
+
 	let medioSeleccionado = $state('008');
 	let montoRecibido = $state('0');
+	let numeroCuotas = $state<number | string>(1);
+	let frecuenciaCuotas = $state<'diaria' | 'semanal' | 'quincenal' | 'mensual'>('mensual');
+	let pagoInicialCredito = $state<number | string>('0');
 	let isVoucherModalOpen = $state(false);
 	let isDetailsModalOpen = $state(false);
+
+	const esCredito = $derived($voucherConfigStore.tipoPago === 'Credito');
 
 	onMount(() => {
 		catalogoStore.load();
@@ -30,20 +47,36 @@
 	const opcionMedio = $derived(medioDePagoContado.find((m) => m.value === medioSeleccionado));
 	const medioPagoLabel = $derived(opcionMedio?.label ?? medioSeleccionado);
 
-	$effect(() => voucherConfigStore.updateField('medioPago', medioSeleccionado));
-	$effect(() => voucherConfigStore.updateField('medioPagoLabel', medioPagoLabel));
-	$effect(() => voucherConfigStore.updateField('montoRecibido', montoRecibido));
+	function addDays(date: Date, days: number): Date {
+		const result = new Date(date);
+		result.setDate(result.getDate() + days);
+		return result;
+	}
+
+	function addMonths(date: Date, months: number): Date {
+		const result = new Date(date);
+		result.setMonth(result.getMonth() + months);
+		return result;
+	}
+
+	function formatFechaDate(date: Date): string {
+		const dd = String(date.getDate()).padStart(2, '0');
+		const mm = String(date.getMonth() + 1).padStart(2, '0');
+		const yyyy = date.getFullYear();
+		return `${dd}/${mm}/${yyyy}`;
+	}
 
 	const CURRENCY_SYMBOL: Record<string, string> = {
 		PEN: 'S/.',
-		USD: '$',
-		EUR: '€'
+		USD: '$'
 	};
 
 	const moneda = $derived($salesStore[0]?.moneda ?? 'PEN');
 	const symbol = $derived(CURRENCY_SYMBOL[moneda] ?? 'S/.');
 
 	// Cálculo unificado y dinámico de afectaciones según la tabla afectaciones_venta
+	// IMPORTANTE: taxes debe declararse ANTES de voucherPayload para que el $derived.by
+	// lo encuentre definido en su primera evaluación.
 	const taxes = $derived<SalesTaxesSummary>(
 		calculateSalesTaxes($salesStore, $catalogoStore.afectacionesVenta, $icbperStore)
 	);
@@ -55,25 +88,116 @@
 	const opGratuitas = $derived(taxes.opGratuitas);
 	const opExportacion = $derived(taxes.opExportacion);
 	const icbper = $derived(taxes.icbper);
-	const totalPagable = $derived(taxes.totalPagable);
 	const vuelto = $derived(
-		+montoRecibido > totalPagable ? Math.round((+montoRecibido - totalPagable) * 100) / 100 : 0
+		!esCredito && +montoRecibido > taxes.totalPagable
+			? Math.round((+montoRecibido - taxes.totalPagable) * 100) / 100
+			: 0
 	);
+
+	// Calcula el payload completo de forma pura (sin side-effects).
+	// Al ser $derived, no escribe en ningún store: solo computa valores.
+	const voucherPayload = $derived.by(() => {
+		const cred = esCredito;
+		const medio = medioSeleccionado;
+		const label = medioPagoLabel;
+		const recibido = montoRecibido;
+		const nCuotas = Math.max(1, Math.floor(Number(numeroCuotas) || 1));
+		const frec = frecuenciaCuotas;
+		const pInicial = Math.max(0, Number(pagoInicialCredito) || 0);
+		const total = Number(taxes.totalPagable) || 0;
+		const fechaEmisionStr = untrack(() => $voucherConfigStore.fechaEmision);
+
+		const updates: Partial<VoucherConfig> = {
+			medioPago: medio,
+			medioPagoLabel: label,
+			montoRecibido: String(recibido),
+			numeroCuotas: nCuotas,
+			frecuenciaCuotas: frec,
+			pagoInicialCredito: String(pInicial)
+		};
+
+		if (!cred) {
+			updates.cuotasCredito = [];
+			return updates;
+		}
+
+		const saldo = Math.max(total - pInicial, 0);
+		if (saldo <= 0) {
+			updates.cuotasCredito = [];
+			return updates;
+		}
+
+		const fechaBase = parseFecha(fechaEmisionStr) ?? new Date();
+		const montoCuota = Math.round((saldo / nCuotas) * 100) / 100;
+		let restante = saldo;
+
+		const cronograma: Array<{ numero: number; monto: number; fecha_vencimiento: string }> = [];
+		for (let i = 1; i <= nCuotas; i++) {
+			let fecha = new Date(fechaBase.getTime());
+			if (frec === 'diaria') fecha = addDays(fecha, i);
+			else if (frec === 'semanal') fecha = addDays(fecha, i * 7);
+			else if (frec === 'quincenal') fecha = addDays(fecha, i * 15);
+			else fecha = addMonths(fecha, i);
+
+			let monto = montoCuota;
+			if (i === nCuotas) {
+				monto = Math.round(restante * 100) / 100;
+			} else {
+				restante = Math.round((restante - montoCuota) * 100) / 100;
+			}
+
+			cronograma.push({
+				numero: i,
+				monto,
+				fecha_vencimiento: formatFechaDate(fecha)
+			});
+		}
+
+		updates.cuotasCredito = cronograma;
+		if (cronograma.length > 0) {
+			updates.fechaVencimiento = cronograma[cronograma.length - 1].fecha_vencimiento;
+		}
+
+		return updates;
+	});
+
+	// Único efecto: escribe el payload en el store. Todo dentro de untrack
+	// para que la escritura no retroalimente el ciclo reactivo.
+	$effect(() => {
+		const payload = voucherPayload;
+		untrack(() => {
+			voucherConfigStore.update((curr) => ({ ...curr, ...payload }));
+		});
+	});
 </script>
 
 <div
-	class="relative grid h-full grid-cols-[290px_1fr] rounded-md border border-t border-brand-border bg-brand-bg-primary p-2"
+	class="relative grid h-full grid-cols-[420px_1fr] rounded-md bg-brand-bg-primary p-2"
 >
 	<!-- Controles -->
-	<div class="grid grid-cols-2 grid-rows-[auto_auto] gap-2">
+
+	<div class="grid grid-cols-3 grid-rows-2 items-end gap-2">
 		<Select
 			id="medioDePago"
 			label="Medio de Pago"
 			options={medioDePagoContado}
 			bind:value={medioSeleccionado}
 		/>
-		<Number label="Monto Recibido" bind:value={montoRecibido} />
-		<Button onclick={() => (isVoucherModalOpen = true)}>Generar Venta</Button>
+		{#if esCredito}
+			<NumberInput label="N° de Cuotas" bind:value={numeroCuotas} min={1} />
+			<Select
+				id="frecuenciaCuotas"
+				label="Frecuencia"
+				options={frecuenciaCuotasOptions}
+				bind:value={frecuenciaCuotas}
+			/>
+			<NumberInput label="Pago Inicial" bind:value={pagoInicialCredito} />
+			<Button onclick={() => (isVoucherModalOpen = true)}>Generar Venta</Button>
+		{:else}
+			<NumberInput label="Monto Recibido" bind:value={montoRecibido} />
+			<Button onclick={() => (isVoucherModalOpen = true)}>Generar Venta</Button>
+		{/if}
+
 	</div>
 
 	<!-- Cálculos Dinámicos -->
@@ -135,12 +259,13 @@
 				<!-- TOTALES -->
 				<tr class="border-b border-brand-border">
 					<th class="px-2 text-right">TOTAL A PAGAR:</th>
-					<td class="pr-2 text-right">{symbol} {totalPagable.toFixed(2)}</td>
+					<td class="pr-2 text-right">{symbol} {taxes.totalPagable.toFixed(2)}</td>
 				</tr>
 				<tr class="border-b border-brand-border">
 					<th class="px-2 text-right">TOTAL PAGADO:</th>
 					<td class="pr-2 text-right"
-						>{symbol} {montoRecibido && +montoRecibido > 0 ? (+montoRecibido).toFixed(2) : '0.00'}</td
+						>{symbol}
+						{montoRecibido && +montoRecibido > 0 ? (+montoRecibido).toFixed(2) : '0.00'}</td
 					>
 				</tr>
 				<tr class="border-b border-brand-border">
@@ -154,10 +279,10 @@
 	<!-- Botón para ver desglose detallado de afectaciones e impuestos -->
 	<button
 		type="button"
-		class="absolute right-0 top-0 flex cursor-pointer items-center justify-center rounded text-brand-text-secondary hover:text-brand-text-primary"
+		class="absolute top-0 right-0 flex cursor-pointer items-center justify-center rounded text-brand-text-secondary hover:text-brand-text-primary"
 		onclick={() => (isDetailsModalOpen = true)}
 	>
-		<IconWindowMaximize size={18} />
+		<IconArrowUpRight size={18} />
 	</button>
 </div>
 
@@ -169,4 +294,3 @@
 	{montoRecibido}
 	{medioPagoLabel}
 />
-

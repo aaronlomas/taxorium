@@ -70,7 +70,7 @@
 			bind:value
 			{required}
 			{disabled}
-			class="border-none bg-transparent px-2 text-sm leading-none text-brand-text-primary outline-none focus:ring-0 {disabled
+			class="border-none bg-transparent px-2 text-sm leading-none text-brand-text-primary placeholder:text-brand-text-secondary outline-none focus:ring-0 {disabled
 				? 'cursor-not-allowed'
 				: ''}"
 			{...rest}
@@ -90,7 +90,7 @@
 </div>
 
 <style>
-	input{
+	input {
 		height: 30px;
 	}
 </style>

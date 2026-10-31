@@ -38,6 +38,11 @@ fn payload_prueba() -> FacturaPayload {
             afectacion: "10".to_string(),
             descripcion: "PRODUCTO X".to_string(),
         }],
+        cuotas: Vec::new(),
+        tipo_nota: None,
+        motivo: None,
+        doc_referencia_numero: None,
+        doc_referencia_tipo: None,
     }
 }
 
@@ -723,6 +728,81 @@ fn la_factura_al_credito_declara_monto_pendiente_y_cuotas() {
     assert!(xml.contains("<cbc:PaymentMeansID>Cuota001</cbc:PaymentMeansID>"), "{xml}");
     assert!(xml.contains("<cbc:PaymentDueDate>2023-11-24</cbc:PaymentDueDate>"), "{xml}");
     assert!(xml.contains("118.00"), "{xml}");
+}
+
+#[test]
+fn la_factura_al_credito_con_multiples_cuotas_declara_todas_las_cuotas() {
+    let mut payload = payload_prueba();
+    payload.forma_pago = "Credito".to_string();
+    payload.monto_neto_pendiente = Some(118.0.into());
+    payload.cuotas = vec![
+        FacturaCuota {
+            codigo: "Cuota001".to_string(),
+            monto: 59.0.into(),
+            fecha_vencimiento: "2023-11-24".to_string(),
+        },
+        FacturaCuota {
+            codigo: "Cuota002".to_string(),
+            monto: 59.0.into(),
+            fecha_vencimiento: "2023-12-24".to_string(),
+        },
+    ];
+
+    let xml = generate_xml(&payload).unwrap();
+    assert!(xml.contains("<cbc:PaymentMeansID>Credito</cbc:PaymentMeansID>"), "{xml}");
+    assert!(xml.contains("<cbc:PaymentMeansID>Cuota001</cbc:PaymentMeansID>"), "{xml}");
+    assert!(xml.contains("<cbc:PaymentMeansID>Cuota002</cbc:PaymentMeansID>"), "{xml}");
+    assert!(xml.contains("<cbc:PaymentDueDate>2023-11-24</cbc:PaymentDueDate>"), "{xml}");
+    assert!(xml.contains("<cbc:PaymentDueDate>2023-12-24</cbc:PaymentDueDate>"), "{xml}");
+    assert!(xml.contains("59.00"), "{xml}");
+}
+
+#[test]
+fn un_credito_totalmente_pagado_declara_saldo_cero() {
+    let mut payload = payload_prueba();
+    payload.forma_pago = "Credito".to_string();
+    payload.fecha_vencimiento = Some("2023-11-24".to_string());
+    payload.monto_neto_pendiente = Some(0.0.into());
+
+    let xml = generate_xml(&payload).unwrap();
+    assert!(
+        xml.contains("<cbc:Amount currencyID=\"PEN\">0.00</cbc:Amount>"),
+        "{xml}"
+    );
+}
+
+#[test]
+fn generate_xml_nota_credito_cumple_ubl21() {
+    let mut payload = payload_prueba();
+    payload.tipo_comprobante = "07".to_string();
+    payload.serie = "BC01".to_string();
+    payload.correlativo = "00000001".to_string();
+    payload.tipo_nota = Some("01".to_string());
+    payload.motivo = Some("ANULACION DE LA OPERACION".to_string());
+    payload.doc_referencia_numero = Some("B001-00000005".to_string());
+    payload.doc_referencia_tipo = Some("03".to_string());
+
+    let xml = generate_xml(&payload).unwrap();
+
+    // Raíz CreditNote
+    assert!(xml.contains("<CreditNote"), "debe ser CreditNote");
+    // ID de la nota
+    assert!(xml.contains("<cbc:ID>BC01-00000001</cbc:ID>"));
+    // NO debe contener CreditNoteTypeCode según especificación SUNAT UBL 2.1
+    assert!(!xml.contains("CreditNoteTypeCode"), "no debe contener CreditNoteTypeCode");
+    // cac:DiscrepancyResponse con motivo y referencia
+    assert!(xml.contains("<cac:DiscrepancyResponse>"), "falta cac:DiscrepancyResponse");
+    assert!(xml.contains("<cbc:ReferenceID>B001-00000005</cbc:ReferenceID>"));
+    assert!(xml.contains("<cbc:ResponseCode>01</cbc:ResponseCode>"));
+    assert!(xml.contains("ANULACION DE LA OPERACION"));
+    // cac:BillingReference con tipo y número
+    assert!(xml.contains("<cac:BillingReference>"), "falta cac:BillingReference");
+    assert!(xml.contains("<cbc:DocumentTypeCode"), "falta cbc:DocumentTypeCode");
+    assert!(xml.contains(">03<"), "tipo documento referenciado debe ser 03");
+    // DiscrepancyResponse debe ir ANTES de BillingReference en el XSD
+    let disc_pos = xml.find("<cac:DiscrepancyResponse>").unwrap();
+    let bill_pos = xml.find("<cac:BillingReference>").unwrap();
+    assert!(disc_pos < bill_pos, "DiscrepancyResponse debe preceder a BillingReference");
 }
 
 /// Devuelve el texto del primer elemento `<nombre ...>`, tolerando atributos.

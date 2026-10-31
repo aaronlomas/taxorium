@@ -159,7 +159,7 @@ CREATE TABLE IF NOT EXISTS comprobantes (
     cliente TEXT NOT NULL,
     numero_comprobante TEXT NOT NULL UNIQUE,
     estado_validez TEXT NOT NULL DEFAULT 'registrado' CHECK (estado_validez IN ('registrado', 'rechazado', 'aceptado', 'anulado')),
-    estado_pago TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado_pago IN ('pendiente', 'pagado')),
+    estado_pago TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado_pago IN ('pendiente', 'parcial', 'pagado')),
     xml_firmado TEXT,
     moneda TEXT NOT NULL DEFAULT 'PEN',
     tipo_cambio REAL,
@@ -176,9 +176,217 @@ CREATE TABLE IF NOT EXISTS comprobantes (
     descripcion_cdr TEXT,
     xml_cdr TEXT
 );
+CREATE TABLE IF NOT EXISTS comprobantes_detalles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    comprobante_id INTEGER NOT NULL,
+    producto_id INTEGER NOT NULL,
+    cantidad REAL NOT NULL CHECK (cantidad > 0), -- Cantidad que ve el cliente
+    precio_unitario REAL NOT NULL,               -- Precio de venta pactado
+    afectacion_venta TEXT NOT NULL,              -- FK a afectaciones_venta
+    igv REAL NOT NULL DEFAULT 0,
+    total REAL NOT NULL DEFAULT 0,
+    FOREIGN KEY(comprobante_id) REFERENCES comprobantes(id),
+    FOREIGN KEY(producto_id) REFERENCES productos(id),
+    FOREIGN KEY(afectacion_venta) REFERENCES afectaciones_venta(codigo)
+);
+CREATE TABLE IF NOT EXISTS compras (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fecha_emision TEXT NOT NULL,
+    proveedor_id INTEGER NOT NULL,
+    tipo_comprobante TEXT NOT NULL, -- '01' Factura, '03' Boleta, etc.
+    serie TEXT NOT NULL,
+    numero TEXT NOT NULL,
+    moneda TEXT NOT NULL DEFAULT 'PEN',
+    tipo_cambio REAL DEFAULT 1.0,
+    gravado REAL NOT NULL DEFAULT 0,
+    igv REAL NOT NULL DEFAULT 0,
+    total REAL NOT NULL DEFAULT 0,
+    FOREIGN KEY(proveedor_id) REFERENCES proveedores(id)
+);
+
+CREATE TABLE IF NOT EXISTS compras_detalles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    compra_id INTEGER NOT NULL,
+    producto_id INTEGER NOT NULL,
+    cantidad_compra REAL NOT NULL CHECK (cantidad_compra > 0), -- Ej: 2 (Cajas)
+    codigo_unidad_compra TEXT NOT NULL,                        -- Ej: 'BX'
+    precio_unitario_compra REAL NOT NULL DEFAULT 0,            -- Precio de la caja
+    total REAL NOT NULL DEFAULT 0,
+    FOREIGN KEY(compra_id) REFERENCES compras(id),
+    FOREIGN KEY(producto_id) REFERENCES productos(id),
+    FOREIGN KEY(codigo_unidad_compra) REFERENCES unidades(codigo)
+);
 
 CREATE INDEX IF NOT EXISTS idx_comprobantes_numero ON comprobantes(numero_comprobante);
 CREATE INDEX IF NOT EXISTS idx_comprobantes_estado_validez ON comprobantes(estado_validez);
+
+-- ============================================================================
+-- COBRANZA (CUENTAS POR COBRAR)
+-- El total del comprobante NUNCA se modifica para "restar" abonos. Los pagos
+-- se registran aparte y los siguientes triggers mantienen sincronizados:
+--   comprobantes.monto_neto_pendiente
+--   comprobantes.estado_pago  ('pendiente' | 'parcial' | 'pagado')
+--   cuotas.estado             ('pendiente' | 'pagado')
+-- ============================================================================
+
+-- Cronograma de cuotas. Solo se usa cuando la venta al crédito se pacta en
+-- cuotas; una venta al crédito simple puede no tener filas aquí.
+CREATE TABLE IF NOT EXISTS cuotas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    comprobante_id INTEGER NOT NULL REFERENCES comprobantes(id),
+    numero INTEGER NOT NULL DEFAULT 1,              -- 1, 2, 3... orden de la cuota
+    monto REAL NOT NULL CHECK (monto > 0),
+    fecha_vencimiento TEXT NOT NULL,                -- ISO 8601: YYYY-MM-DD
+    estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'pagado')),
+    UNIQUE (comprobante_id, numero)
+);
+
+-- Abonos / recibos de caja imputados a un comprobante de venta.
+-- `cuota_id` es opcional: NULL = pago directo contra el saldo de la venta.
+CREATE TABLE IF NOT EXISTS pagos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    comprobante_id INTEGER NOT NULL REFERENCES comprobantes(id),
+    cuota_id INTEGER REFERENCES cuotas(id) ON DELETE SET NULL,
+    monto REAL NOT NULL CHECK (monto > 0),
+    fecha_pago TEXT NOT NULL DEFAULT (datetime('now')),
+    metodo_pago TEXT NOT NULL CHECK (length(trim(metodo_pago)) > 0),
+    referencia TEXT,                                -- Nro. de operación / voucher
+    nota TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_cuotas_comprobante ON cuotas(comprobante_id);
+CREATE INDEX IF NOT EXISTS idx_cuotas_vencimiento ON cuotas(fecha_vencimiento, estado);
+CREATE INDEX IF NOT EXISTS idx_pagos_comprobante ON pagos(comprobante_id);
+CREATE INDEX IF NOT EXISTS idx_pagos_cuota ON pagos(cuota_id);
+CREATE INDEX IF NOT EXISTS idx_pagos_fecha ON pagos(fecha_pago);
+
+-- ── Recálculo del saldo y estado del comprobante ────────────────────────────
+CREATE TRIGGER IF NOT EXISTS trg_pagos_comprobante_ai
+AFTER INSERT ON pagos
+BEGIN
+    UPDATE comprobantes
+       SET monto_neto_pendiente = MAX(
+               0,
+               total - (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = NEW.comprobante_id)
+           ),
+           estado_pago = CASE
+               WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = NEW.comprobante_id) >= total
+                   THEN 'pagado'
+               WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = NEW.comprobante_id) > 0
+                   THEN 'parcial'
+               ELSE 'pendiente'
+           END
+     WHERE id = NEW.comprobante_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_pagos_comprobante_au_old
+AFTER UPDATE ON pagos
+WHEN OLD.comprobante_id <> NEW.comprobante_id
+BEGIN
+    UPDATE comprobantes
+       SET monto_neto_pendiente = MAX(
+               0,
+               total - (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = OLD.comprobante_id)
+           ),
+           estado_pago = CASE
+               WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = OLD.comprobante_id) >= total
+                   THEN 'pagado'
+               WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = OLD.comprobante_id) > 0
+                   THEN 'parcial'
+               ELSE 'pendiente'
+           END
+     WHERE id = OLD.comprobante_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_pagos_comprobante_au_new
+AFTER UPDATE ON pagos
+BEGIN
+    UPDATE comprobantes
+       SET monto_neto_pendiente = MAX(
+               0,
+               total - (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = NEW.comprobante_id)
+           ),
+           estado_pago = CASE
+               WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = NEW.comprobante_id) >= total
+                   THEN 'pagado'
+               WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = NEW.comprobante_id) > 0
+                   THEN 'parcial'
+               ELSE 'pendiente'
+           END
+     WHERE id = NEW.comprobante_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_pagos_comprobante_ad
+AFTER DELETE ON pagos
+BEGIN
+    UPDATE comprobantes
+       SET monto_neto_pendiente = MAX(
+               0,
+               total - (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = OLD.comprobante_id)
+           ),
+           estado_pago = CASE
+               WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = OLD.comprobante_id) >= total
+                   THEN 'pagado'
+               WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE comprobante_id = OLD.comprobante_id) > 0
+                   THEN 'parcial'
+               ELSE 'pendiente'
+           END
+     WHERE id = OLD.comprobante_id;
+END;
+
+-- ── Recálculo del estado de la cuota ────────────────────────────────────────
+CREATE TRIGGER IF NOT EXISTS trg_pagos_cuota_ai
+AFTER INSERT ON pagos
+WHEN NEW.cuota_id IS NOT NULL
+BEGIN
+    UPDATE cuotas
+       SET estado = CASE
+               WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE cuota_id = NEW.cuota_id) >= monto
+                   THEN 'pagado'
+               ELSE 'pendiente'
+           END
+     WHERE id = NEW.cuota_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_pagos_cuota_au_old
+AFTER UPDATE ON pagos
+WHEN OLD.cuota_id IS NOT NULL AND OLD.cuota_id IS NOT NEW.cuota_id
+BEGIN
+    UPDATE cuotas
+       SET estado = CASE
+               WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE cuota_id = OLD.cuota_id) >= monto
+                   THEN 'pagado'
+               ELSE 'pendiente'
+           END
+     WHERE id = OLD.cuota_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_pagos_cuota_au_new
+AFTER UPDATE ON pagos
+WHEN NEW.cuota_id IS NOT NULL
+BEGIN
+    UPDATE cuotas
+       SET estado = CASE
+               WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE cuota_id = NEW.cuota_id) >= monto
+                   THEN 'pagado'
+               ELSE 'pendiente'
+           END
+     WHERE id = NEW.cuota_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_pagos_cuota_ad
+AFTER DELETE ON pagos
+WHEN OLD.cuota_id IS NOT NULL
+BEGIN
+    UPDATE cuotas
+       SET estado = CASE
+               WHEN (SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE cuota_id = OLD.cuota_id) >= monto
+                   THEN 'pagado'
+               ELSE 'pendiente'
+           END
+     WHERE id = OLD.cuota_id;
+END;
+
 
 -- TABLA DE ANULACIONES / COMUNICACIONES DE BAJA
 CREATE TABLE IF NOT EXISTS anulaciones (

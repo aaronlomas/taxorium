@@ -1,5 +1,13 @@
 import { ApiClient } from '$lib/core/http';
-import type { CreateVoucherPayload, Voucher } from './types';
+import type {
+	CobranzaResumen,
+	CreateCuotaPayload,
+	CreatePagoPayload,
+	CreateVoucherPayload,
+	Cuota,
+	Pago,
+	Voucher
+} from './types';
 
 class VoucherClient extends ApiClient {
 	async getVouchers(): Promise<Voucher[]> {
@@ -18,6 +26,61 @@ class VoucherClient extends ApiClient {
 
 	async createVoucher(payload: CreateVoucherPayload): Promise<Voucher> {
 		return this.request<Voucher>('api/vouchers', 'create_voucher', { method: 'POST' }, payload);
+	}
+
+	/** Saldo, cronograma de cuotas y abonos de un comprobante. */
+	async getCobranza(comprobanteId: number): Promise<CobranzaResumen> {
+		return this.request<CobranzaResumen>(
+			`api/vouchers/${comprobanteId}/cobranza`,
+			'get_cobranza',
+			{},
+			undefined,
+			{ id: comprobanteId }
+		);
+	}
+
+	async createCuota(comprobanteId: number, payload: CreateCuotaPayload): Promise<Cuota> {
+		return this.request<Cuota>(
+			`api/vouchers/${comprobanteId}/cuotas`,
+			'create_cuota',
+			{ method: 'POST' },
+			payload,
+			{ id: comprobanteId }
+		);
+	}
+
+	async deleteCuota(cuotaId: number): Promise<void> {
+		return this.request<void>(
+			'api/cuotas/' + cuotaId,
+			'delete_cuota',
+			{ method: 'DELETE' },
+			undefined,
+			{
+				id: cuotaId
+			}
+		);
+	}
+
+	async createPago(comprobanteId: number, payload: CreatePagoPayload): Promise<Pago> {
+		return this.request<Pago>(
+			`api/vouchers/${comprobanteId}/pagos`,
+			'create_pago',
+			{ method: 'POST' },
+			payload,
+			{ id: comprobanteId }
+		);
+	}
+
+	async deletePago(pagoId: number): Promise<void> {
+		return this.request<void>(
+			'api/pagos/' + pagoId,
+			'delete_pago',
+			{ method: 'DELETE' },
+			undefined,
+			{
+				id: pagoId
+			}
+		);
 	}
 }
 

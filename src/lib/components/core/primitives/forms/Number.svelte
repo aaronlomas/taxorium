@@ -67,10 +67,9 @@
 
 		let numValue = Number(rawValue);
 
-		// Valida los límites si es un número válido
+		// Valida límite superior en tiempo real si está definido
 		if (!isNaN(numValue) && rawValue !== '' && rawValue !== '-') {
 			if (max !== undefined && numValue > max) rawValue = String(max);
-			if (min !== undefined && numValue < min) rawValue = String(min);
 		}
 
 		// Actualiza el estado y la vista del input
@@ -78,12 +77,15 @@
 		target.value = rawValue;
 	}
 
-	// Convierte a número válido al perder el foco (ej: si quedó un "-" solo o vacío)
+	// Convierte a número válido al perder el foco (ej: si quedó un "-" solo o vacío o menor que min)
 	function handleBlur() {
 		if (disabled) return;
 		let current = Number(value);
 		if (isNaN(current) || value === '') {
 			current = min !== undefined ? min : 0;
+		} else {
+			if (min !== undefined && current < min) current = min;
+			if (max !== undefined && current > max) current = max;
 		}
 		value = decimals !== undefined ? current.toFixed(decimals) : current;
 	}
@@ -123,7 +125,7 @@
 				tabindex="-1"
 				{disabled}
 				onclick={increment}
-				class="flex h-full items-center justify-center bg-none text-brand-text-secondary px-2 hover:bg-brand-bg-hover hover:text-brand-text-primary disabled:cursor-not-allowed disabled:hover:bg-brand-bg-secondary disabled:hover:text-brand-text-secondary"
+				class="flex h-full items-center justify-center bg-none px-2 text-brand-text-secondary hover:bg-brand-bg-hover hover:text-brand-text-primary disabled:cursor-not-allowed disabled:hover:bg-brand-bg-secondary disabled:hover:text-brand-text-secondary"
 			>
 				<svg class="size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />

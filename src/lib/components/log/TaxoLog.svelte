@@ -2,7 +2,13 @@
 	import { onMount } from 'svelte';
 	import { createTypewriterLog } from './utilities/typewriter.ts';
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
-	import { IconWindowMaximize, IconMoon, IconSun, IconBell } from '@tabler/icons-svelte';
+	import {
+		IconWindowMaximize,
+		IconWindowMinimize,
+		IconMoon,
+		IconSun,
+		IconBell
+	} from '@tabler/icons-svelte';
 	import { taxoLog, type LogEntry } from '$lib/features/taxoLog';
 
 	// Instanciamos el log animado con velocidad opcional (por defecto 25ms por carácter)
@@ -62,14 +68,14 @@
 </script>
 
 <footer
-	class="col-span-2 flex items-center gap-2 border-t border-brand-border px-3 font-mono text-xs text-brand-text-primary"
+	class="col-span-2 flex h-6 items-center gap-2 border-t border-brand-border bg-brand-bg-primary px-3 font-mono text-xs leading-none text-brand-text-primary"
 >
 	<span>Log:</span>
 	<div class="w-full truncate">
 		{#if $animatedLog.entry}
 			<span class="truncate {$animatedLog.entry ? levelClass[$animatedLog.entry.level] : ''}">
 				[{fmt($animatedLog.entry.timestamp)}] [{levelLabel[$animatedLog.entry.level]}] [{$animatedLog
-					.entry.source}] {$animatedLog.text}<span class="animate-pulse">|</span>
+					.entry.source}] {$animatedLog.text}
 			</span>
 		{:else}
 			<span class="text-brand-text-secondary">Sin eventos</span>
@@ -80,15 +86,19 @@
 		<div>
 			<button
 				type="button"
-				onclick={() => (isOpen = true)}
-				title="Ver log completo"
-				aria-label="Ver log completo"
+				onclick={() => (isOpen = !isOpen)}
+				title={isOpen ? 'Minimizar log' : 'Ver log completo'}
+				aria-label={isOpen ? 'Minimizar log' : 'Ver log completo'}
 				class="flex cursor-pointer items-center text-brand-text-secondary hover:text-brand-text-primary"
 			>
-				<IconWindowMaximize size={18} />
+				{#if isOpen}
+					<IconWindowMinimize size={18} />
+				{:else}
+					<IconWindowMaximize size={18} />
+				{/if}
 			</button>
 		</div>
-		<div class="border-l border-brand-border pl-2 gap-x-2 flex">
+		<div class="flex gap-x-2 border-l border-brand-border pl-2">
 			<button
 				type="button"
 				onclick={toggleTheme}
@@ -115,7 +125,7 @@
 <Modal bind:isOpen onClose={() => (isOpen = false)} title="Log del Sistema">
 	<div
 		bind:this={listaLog}
-		class="h-[60vh] w-208 max-w-[80vw] overflow-auto bg-neutral-950 font-mono text-xs"
+		class="h-[60vh] w-208 max-w-[80vw] overflow-auto bg-brand-bg-primary font-mono text-xs text-brand-text-primary"
 	>
 		{#if $taxoLog.length === 0}
 			<p class="p-2 text-neutral-600">Sin eventos</p>

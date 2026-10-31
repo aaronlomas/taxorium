@@ -52,7 +52,35 @@
 		});
 	}
 
+	$effect(() => {
+		if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+			const [y, m, d] = value.split('-');
+			value = `${d}/${m}/${y}`;
+		}
+	});
+
 	function toggle() {
+		if (!isOpen && value) {
+			let m = -1;
+			let y = -1;
+			if (value.includes('/')) {
+				const parts = value.split('/');
+				if (parts.length === 3) {
+					m = Number(parts[1]) - 1;
+					y = Number(parts[2]);
+				}
+			} else if (value.includes('-')) {
+				const parts = value.split('-');
+				if (parts.length === 3) {
+					y = Number(parts[0]);
+					m = Number(parts[1]) - 1;
+				}
+			}
+			if (y > 1900 && m >= 0 && m <= 11) {
+				viewYear = y;
+				viewMonth = m;
+			}
+		}
 		isOpen = !isOpen;
 	}
 
@@ -99,10 +127,19 @@
 	let selectedDay = $derived(
 		(() => {
 			if (!value) return null;
-			const parts = value.split('/');
-			if (parts.length !== 3) return null;
-			const [d, m, y] = parts;
-			if (Number(m) - 1 === viewMonth && Number(y) === viewYear) return Number(d);
+			let dStr = '';
+			let mStr = '';
+			let yStr = '';
+			if (value.includes('/')) {
+				const parts = value.split('/');
+				if (parts.length === 3) [dStr, mStr, yStr] = parts;
+			} else if (value.includes('-')) {
+				const parts = value.split('-');
+				if (parts.length === 3) [yStr, mStr, dStr] = parts;
+			}
+			if (dStr && mStr && yStr) {
+				if (Number(mStr) - 1 === viewMonth && Number(yStr) === viewYear) return Number(dStr);
+			}
 			return null;
 		})()
 	);

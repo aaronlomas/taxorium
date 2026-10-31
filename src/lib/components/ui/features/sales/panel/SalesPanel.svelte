@@ -18,7 +18,7 @@
 	import { customersStore } from '$lib/features/customers';
 	import type { Customer } from '$lib/features/customers';
 	import CustomersModal from '$lib/components/ui/features/customers/CustomersModal.svelte';
-	import { voucherConfigStore } from '$lib/components/ui/features/sales/vouchers/state/voucherContext';
+	import { voucherConfigStore } from '$lib/components/ui/features/vouchers/state/voucherContext';
 
 	onMount(() => {
 		catalogoStore.load();
@@ -79,7 +79,7 @@
 	});
 </script>
 
-<div class="grid grid-cols-2 text-sm bg-brand-bg-primary">
+<div class="grid grid-cols-2 bg-brand-bg-primary text-sm">
 	<!-- COLUMNA 1 -->
 	<!-- configuraciones rápidas para venta -->
 
@@ -105,6 +105,7 @@
 					label="Seleccionar Cliente"
 					placeholder="Seleccionar cliente..."
 					required
+					search
 					options={clientesOptions}
 					bind:value={$voucherConfigStore.clienteId}
 				/>
@@ -121,7 +122,7 @@
 		</div>
 		<!-- BOTONES DEL PANEL -->
 		<div>
-			<Button variant="primary" size="md" onclick={() => (isModalOpen = true)}
+			<Button variant="secondary" size="md" onclick={() => (isModalOpen = true)}
 				>Agregar Producto</Button
 			>
 		</div>

@@ -1,18 +1,22 @@
 use axum::{
     extract::{Path, State},
     http::StatusCode,
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
     Json, Router,
 };
 use tauri::{AppHandle, Manager};
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::emit;
-use crate::models::catalogos::{
+use crate::models::catalogs::{
     core_get_afectaciones_compra, core_get_afectaciones_venta, core_get_monedas, core_get_sedes,
     core_get_tipos_comprobante, core_get_tipos_operacion, core_get_tipos_pago, core_get_unidades,
     CatalogoAfectacion, CatalogoMoneda, CatalogoSede, CatalogoTipoComprobante,
     CatalogoTipoOperacion, CatalogoTipoPago, CatalogoUnidad,
+};
+use crate::models::payments::{
+    core_create_cuota, core_create_pago, core_delete_cuota, core_delete_pago, core_get_cobranza,
+    CobranzaResumen, CreateCuotaPayload, CreatePagoPayload, Cuota, Pago,
 };
 use crate::models::customers::{
     core_create_customer, core_delete_customer, core_get_customers, core_update_customer,
@@ -79,6 +83,11 @@ pub fn build_router(app: AppHandle) -> Router {
             "/api/vouchers/next_correlativo/:serie",
             get(get_next_correlativo_api),
         )
+        .route("/api/vouchers/:id/cobranza", get(get_cobranza_api))
+        .route("/api/vouchers/:id/cuotas", post(create_cuota_api))
+        .route("/api/vouchers/:id/pagos", post(create_pago_api))
+        .route("/api/cuotas/:id", delete(delete_cuota_api))
+        .route("/api/pagos/:id", delete(delete_pago_api))
         .with_state(ApiState { app })
         .layer(cors)
 }
@@ -361,4 +370,48 @@ async fn create_voucher_api(
 ) -> Result<Json<Voucher>, (StatusCode, String)> {
     let voucher = run_db_task_mut(state, move |db| core_create_voucher(db, payload)).await?;
     Ok(Json(voucher))
+}
+
+// --- Cobranza (cuotas y pagos) handlers ---
+
+async fn get_cobranza_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+) -> Result<Json<CobranzaResumen>, (StatusCode, String)> {
+    let resumen = run_db_task(state, move |db| core_get_cobranza(db, id)).await?;
+    Ok(Json(resumen))
+}
+
+async fn create_cuota_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+    Json(payload): Json<CreateCuotaPayload>,
+) -> Result<Json<Cuota>, (StatusCode, String)> {
+    let cuota = run_db_task_mut(state, move |db| core_create_cuota(db, id, payload)).await?;
+    Ok(Json(cuota))
+}
+
+async fn delete_cuota_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    run_db_task(state, move |db| core_delete_cuota(db, id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn create_pago_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+    Json(payload): Json<CreatePagoPayload>,
+) -> Result<Json<Pago>, (StatusCode, String)> {
+    let pago = run_db_task_mut(state, move |db| core_create_pago(db, id, payload)).await?;
+    Ok(Json(pago))
+}
+
+async fn delete_pago_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    run_db_task(state, move |db| core_delete_pago(db, id)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

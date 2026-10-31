@@ -62,14 +62,7 @@
 		containerClass
 	]}
 >
-	<input
-		type="checkbox"
-		{id}
-		bind:checked
-		{disabled}
-		class="sr-only peer"
-		{...rest}
-	/>
+	<input type="checkbox" {id} bind:checked {disabled} class="peer sr-only" {...rest} />
 
 	<div
 		class={[

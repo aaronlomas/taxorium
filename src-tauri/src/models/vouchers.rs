@@ -1,7 +1,7 @@
 use crate::validaciones::{parse_fecha_emision_iso, validar_comprobante, DatosValidacion};
 use crate::xml_builder::{
     canonicalize_signed_info, canonicalize_xml, generate_xml, hash_xml_sha256, items_de_venta,
-    remove_signature, totales_de, FacturaPayload, ItemVenta, Monto,
+    remove_signature, totales_de, FacturaCuota, FacturaPayload, ItemVenta, Monto,
 };
 use crate::AppState;
 use base64::{engine::general_purpose, Engine as _};
@@ -26,6 +26,8 @@ pub struct Voucher {
     pub gravado: f64,
     pub igv: f64,
     pub total: f64,
+    /// Saldo pendiente de cobro; `None` en comprobantes antiguos sin el dato.
+    pub monto_neto_pendiente: Option<f64>,
     pub estado: bool,
     pub hash_cpe: Option<String>,
     pub estado_sunat: i64,
@@ -53,6 +55,12 @@ pub struct CreateVoucherPayload {
     #[serde(default)]
     pub tipo_cambio: Option<Monto>,
     pub estado_pago: Option<String>,
+    /// Importe que el cliente deja como pago inicial al emitir (0 si no hay).
+    #[serde(default)]
+    pub pago_inicial: Option<Monto>,
+    /// Medio del pago inicial (texto libre: Efectivo, Yape, Transferencia...).
+    #[serde(default = "metodo_pago_default")]
+    pub metodo_pago: String,
     /// Forma de pago SUNAT: "Contado" o "Credito".
     #[serde(default = "forma_pago_default")]
     pub forma_pago: String,
@@ -79,6 +87,16 @@ pub struct CreateVoucherPayload {
     /// de aquí para que el frontend no pueda declarar una base que no cuadre con sus
     /// propias líneas.
     pub items: Vec<ItemVenta>,
+    /// Cronograma de cuotas cuando la venta se realiza al crédito.
+    #[serde(default)]
+    pub cuotas: Vec<CreateCuotaItem>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct CreateCuotaItem {
+    pub numero: i64,
+    pub monto: f64,
+    pub fecha_vencimiento: String,
 }
 
 /// Tarifa por defecto del ICBPER (S/ 0.50 por bolsa), usada si el payload no la trae.
@@ -93,6 +111,10 @@ fn establecimiento_default() -> String {
 
 fn forma_pago_default() -> String {
     "Contado".to_string()
+}
+
+fn metodo_pago_default() -> String {
+    "Efectivo".to_string()
 }
 
 // --- CORE LOGIC ---
@@ -111,7 +133,7 @@ pub fn core_next_correlativo(db: &Connection, serie: &str) -> Result<i64, String
 pub fn core_get_vouchers(db: &Connection) -> Result<Vec<Voucher>, String> {
     let mut stmt = db
         .prepare(
-            "SELECT id, fecha_de_emision, cliente, numero_comprobante, estado_validez, estado_pago, moneda, tipo_cambio, gravado, igv, total, estado, hash_cpe, estado_sunat, codigo_cdr, descripcion_cdr, forma_pago, fecha_vencimiento FROM comprobantes WHERE estado = 1 ORDER BY numero_comprobante DESC",
+            "SELECT id, fecha_de_emision, cliente, numero_comprobante, estado_validez, estado_pago, moneda, tipo_cambio, gravado, igv, total, monto_neto_pendiente, estado, hash_cpe, estado_sunat, codigo_cdr, descripcion_cdr, forma_pago, fecha_vencimiento FROM comprobantes WHERE estado = 1 ORDER BY numero_comprobante DESC",
         )
         .map_err(|e| e.to_string())?;
 
@@ -129,13 +151,14 @@ pub fn core_get_vouchers(db: &Connection) -> Result<Vec<Voucher>, String> {
                 gravado: row.get(8)?,
                 igv: row.get(9)?,
                 total: row.get(10)?,
-                estado: row.get(11)?,
-                hash_cpe: row.get(12)?,
-                estado_sunat: row.get(13)?,
-                codigo_cdr: row.get(14)?,
-                descripcion_cdr: row.get(15)?,
-                forma_pago: row.get(16).unwrap_or_else(|_| "Contado".to_string()),
-                fecha_vencimiento: row.get(17).unwrap_or(None),
+                monto_neto_pendiente: row.get(11)?,
+                estado: row.get(12)?,
+                hash_cpe: row.get(13)?,
+                estado_sunat: row.get(14)?,
+                codigo_cdr: row.get(15)?,
+                descripcion_cdr: row.get(16)?,
+                forma_pago: row.get(17).unwrap_or_else(|_| "Contado".to_string()),
+                fecha_vencimiento: row.get(18).unwrap_or(None),
             })
         })
         .map_err(|e| e.to_string())?;
@@ -190,6 +213,8 @@ pub fn core_create_voucher(
     // `cbc:IssueDate` es de tipo `xs:date`, así que debe ir siempre en `YYYY-MM-DD`.
     // El frontend manda `DD/MM/YYYY HH:MM`; sin normalizar, SUNAT rechaza el XML.
     let fecha_emision = parse_fecha_emision_iso(&payload.fecha_de_emision)?;
+    // El pago inicial se registra con la misma fecha normalizada del comprobante.
+    let fecha_pago_inicial = fecha_emision.clone();
 
     // Un comprobante en moneda extranjera debe declarar el tipo de cambio a soles.
     // En soles no aplica y se omite del XML.
@@ -232,10 +257,70 @@ pub fn core_create_voucher(
             .and_then(|fv| parse_fecha_emision_iso(fv).ok())
     };
 
-    let monto_neto_pendiente = if forma_pago == "Credito" {
-        Some(totales.total_pagar.into())
+    // Estado de pago solicitado por el frontend, corregido con el pago inicial:
+    // un abono menor al total deja la venta en 'parcial' y uno que cubre el
+    // total la deja en 'pagado', sin importar lo que se haya enviado.
+    let estado_pago_solicitado = payload
+        .estado_pago
+        .clone()
+        .unwrap_or_else(|| "pendiente".to_string());
+    if !matches!(
+        estado_pago_solicitado.as_str(),
+        "pendiente" | "parcial" | "pagado"
+    ) {
+        return Err(format!("Estado de pago inválido: {estado_pago_solicitado}"));
+    }
+
+    let pago_inicial = payload
+        .pago_inicial
+        .map(|m| (m.0 * 100.0).round() / 100.0)
+        .unwrap_or(0.0);
+    if !pago_inicial.is_finite() || pago_inicial < 0.0 {
+        return Err("El pago inicial no puede ser negativo.".to_string());
+    }
+    if pago_inicial > totales.total_pagar + 0.005 {
+        return Err(format!(
+            "El pago inicial ({pago_inicial:.2}) supera el total del comprobante ({:.2}).",
+            totales.total_pagar
+        ));
+    }
+
+    let estado_pago = if pago_inicial <= 0.0 {
+        estado_pago_solicitado
+    } else if pago_inicial + 0.005 >= totales.total_pagar {
+        "pagado".to_string()
     } else {
-        None
+        "parcial".to_string()
+    };
+
+    // Saldo que se declara en el XML; los triggers de cobranza lo mantendrán al
+    // día con cada abono posterior. Las ventas al contado sin abono digitado se
+    // consideran cobradas en el acto y quedan saldadas (0.00).
+    let monto_neto_pendiente = if estado_pago == "pagado" && pago_inicial <= 0.0 {
+        Some(0.0.into())
+    } else {
+        Some((totales.total_pagar - pago_inicial).max(0.0).into())
+    };
+
+    let f_cuotas: Vec<FacturaCuota> = if forma_pago == "Credito" {
+        payload
+            .cuotas
+            .iter()
+            .map(|c| {
+                let fv = parse_fecha_emision_iso(&c.fecha_vencimiento).unwrap_or_else(|_| {
+                    fecha_vencimiento
+                        .clone()
+                        .unwrap_or_else(|| fecha_emision.clone())
+                });
+                FacturaCuota {
+                    codigo: format!("Cuota{:03}", c.numero),
+                    monto: Monto(c.monto),
+                    fecha_vencimiento: fv,
+                }
+            })
+            .collect()
+    } else {
+        Vec::new()
     };
 
     let mut f_payload = FacturaPayload {
@@ -245,7 +330,7 @@ pub fn core_create_voucher(
         serie: payload.serie.clone(),
         correlativo: format!("{:08}", payload.correlativo),
         establecimiento,
-        fecha_emision,
+        fecha_emision: fecha_emision.clone(),
         hora_emision: chrono::Local::now().format("%H:%M:%S").to_string(),
         forma_pago: forma_pago.clone(),
         fecha_vencimiento: fecha_vencimiento.clone(),
@@ -267,6 +352,11 @@ pub fn core_create_voucher(
         total_igv: totales.igv.into(),
         total_pagar: totales.total_pagar.into(),
         items,
+        cuotas: f_cuotas,
+        tipo_nota: None,
+        motivo: None,
+        doc_referencia_numero: None,
+        doc_referencia_tipo: None,
     };
 
     let raw_xml = generate_xml(&f_payload)?;
@@ -315,13 +405,6 @@ pub fn core_create_voucher(
 
     let tx = db.transaction().map_err(|e| e.to_string())?;
 
-    let estado_pago = payload
-        .estado_pago
-        .unwrap_or_else(|| "pendiente".to_string());
-    if !matches!(estado_pago.as_str(), "pendiente" | "pagado") {
-        return Err(format!("Estado de pago inválido: {estado_pago}"));
-    }
-
     tx.execute(
         "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, estado_pago, moneda, tipo_cambio, gravado, igv, total, forma_pago, monto_neto_pendiente, fecha_vencimiento, hash_cpe, xml_firmado, estado_sunat) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
@@ -346,6 +429,43 @@ pub fn core_create_voucher(
 
     let id = tx.last_insert_rowid();
 
+    // Guardar cuotas si la venta es al crédito
+    if forma_pago == "Credito" {
+        if !payload.cuotas.is_empty() {
+            for cuota in &payload.cuotas {
+                let fv = parse_fecha_emision_iso(&cuota.fecha_vencimiento)
+                    .unwrap_or_else(|_| fecha_vencimiento.clone().unwrap_or_else(|| fecha_emision.clone()));
+                tx.execute(
+                    "INSERT INTO cuotas (comprobante_id, numero, monto, fecha_vencimiento, estado) \
+                     VALUES (?1, ?2, ?3, ?4, 'pendiente')",
+                    params![id, cuota.numero, cuota.monto, fv],
+                )
+                .map_err(|e| format!("No se pudo registrar la cuota {}: {e}", cuota.numero))?;
+            }
+        } else if let Some(ref fv) = fecha_vencimiento {
+            let saldo_credito = (totales.total_pagar - pago_inicial).max(0.0);
+            if saldo_credito > 0.0 {
+                tx.execute(
+                    "INSERT INTO cuotas (comprobante_id, numero, monto, fecha_vencimiento, estado) \
+                     VALUES (?1, 1, ?2, ?3, 'pendiente')",
+                    params![id, saldo_credito, fv],
+                )
+                .map_err(|e| format!("No se pudo registrar la cuota única de crédito: {e}"))?;
+            }
+        }
+    }
+
+    // El pago inicial forma parte de la misma transacción: si algo falla no
+    // queda un comprobante "parcial" sin su abono correspondiente.
+    if pago_inicial > 0.0 {
+        tx.execute(
+            "INSERT INTO pagos (comprobante_id, monto, fecha_pago, metodo_pago, nota) \
+             VALUES (?1, ?2, ?3, ?4, 'Pago inicial')",
+            params![id, pago_inicial, fecha_pago_inicial, payload.metodo_pago],
+        )
+        .map_err(|e| format!("No se pudo registrar el pago inicial: {e}"))?;
+    }
+
     // Avanza el número actual de la serie si el correlativo emitido lo supera.
     tx.execute(
         "UPDATE series SET numero_actual = ?1 WHERE codigo = ?2 AND numero_actual <= ?1",
@@ -367,6 +487,7 @@ pub fn core_create_voucher(
         gravado: totales.base_gravada,
         igv: totales.igv,
         total: totales.total_pagar,
+        monto_neto_pendiente: monto_neto_pendiente.map(|m| m.0),
         forma_pago,
         fecha_vencimiento,
         estado: true,

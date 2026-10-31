@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { isAuthenticated } from '$lib/features/auth';
+	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
 	import MainControls from './main-controls/MainControls.svelte';
 	import OptionRecords from './options/OptionRecords.svelte';
 	import type { ElementoNavegacion } from './navigation';
@@ -42,7 +43,7 @@
 			return;
 		}
 
-		anchoBarraLateral = Math.min(Math.max(nuevoAncho, 200), 450);
+		anchoBarraLateral = Math.min(Math.max(nuevoAncho, 220), 450);
 	}
 
 	function detenerRedimension() {
@@ -82,8 +83,10 @@
 
 	<!-- PANEL DESPLEGABLE DINÁMICO -->
 	{#if seccionActiva}
-		{@const Panel = PANELS[seccionActiva]}
-		<Panel {onSeleccionarOpcion} />
+		<Scroll class="row-span-3 h-full" maxHeight="calc(100vh - 64px - 0px)" orientation="vertical">
+			{@const Panel = PANELS[seccionActiva]}
+			<Panel {onSeleccionarOpcion} />
+		</Scroll>
 	{/if}
 
 	{#if seccionActiva}
@@ -92,7 +95,7 @@
 		<div
 			role="separator"
 			aria-orientation="vertical"
-			class="absolute top-0 right-0 z-10 h-full w-1 cursor-ew-resize opacity-0 hover:bg-blue-500 hover:opacity-100"
+			class="absolute top-0 -right-1 z-30 h-full w-1 cursor-ew-resize opacity-0 hover:bg-brand-bg-blue hover:opacity-100"
 			class:bg-blue-500={estaRedimensionando}
 			class:opacity-100={estaRedimensionando}
 			onmousedown={iniciarRedimension}
