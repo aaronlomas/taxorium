@@ -97,13 +97,25 @@ pub fn run() {
             models::payments::delete_cuota,
             models::payments::create_pago,
             models::payments::delete_pago,
+            models::inventory::get_stock_status,
+            models::inventory::get_inventory_movements,
+            models::inventory::get_tipos_operacion_kardex,
+            models::inventory::create_inventory_movement,
             sunat::enviar_a_sunat,
             sunat::firmar_factura_sunat,
             sunat::descargar_documento_sunat,
             sunat::anular_voucher,
             sunat::enviar_baja_sunat,
             sunat::obtener_anulacion_voucher,
-            sunat::emitir_nota_credito_anulacion
+            sunat::emitir_nota_credito_anulacion,
+            models::reports::get_ventas_periodo,
+            models::reports::get_top_productos,
+            models::reports::get_estado_cpe,
+            models::reports::get_registro_ventas_sire,
+            models::reports::get_ventas_metodo_pago,
+            models::reports::get_anulaciones_cpe,
+            models::reports::get_auditoria_stock,
+            models::reports::get_rotacion_kardex
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

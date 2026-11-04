@@ -10,6 +10,7 @@
 	import { readFile } from '@tauri-apps/plugin-fs';
 	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
 	import type { Voucher } from '$lib/features/vouchers';
+	import { formatFecha } from '../state/voucherContext';
 	import { MOTIVOS_NOTA_CREDITO, type ResumenNotaCredito } from './types';
 
 	interface Props {
@@ -140,7 +141,7 @@
 						</div>
 						<div>
 							<span class="text-brand-text-muted">Fecha de emisión:</span>
-							<p class="font-semibold text-brand-text-primary">{voucher.fecha_de_emision}</p>
+							<p class="font-semibold text-brand-text-primary">{formatFecha(voucher.fecha_de_emision)}</p>
 						</div>
 						<div>
 							<span class="text-brand-text-muted">Cliente:</span>

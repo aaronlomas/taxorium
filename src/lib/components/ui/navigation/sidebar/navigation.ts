@@ -1,19 +1,47 @@
-import type { ComponentType } from 'svelte';
+import type { Component, ComponentType } from 'svelte';
 import {
 	IconLayoutDashboard,
 	IconReportMoney,
 	IconShoppingBag,
+	IconPackages,
 	IconPackage,
 	IconReport,
 	IconUsers,
 	IconReceipt,
 	IconFileInvoice,
 	IconBuildingEstate,
-	IconCashRegister
+	IconCashRegister,
+	IconChefHat,
+	IconFirstAidKit
 } from '@tabler/icons-svelte';
 
+import DashboardView from '../../features/dashboard/Dashboard.svelte';
+import ProductsView from '../../features/products/ProductsView.svelte';
+import ReportsView from '../../features/reports/ReportsView.svelte';
+import CustomersView from '../../features/customers/CustomersView.svelte';
+import VendorsView from '../../features/vendors/VendorsView.svelte';
+import InventoryView from '../../features/inventory/InventoryView.svelte';
+import DesignerPreviewView from '../../features/print/DesignerPreviewView.svelte';
+import PanelSalesView from '../../features/sales/panel/SalesView.svelte';
+import SalesSummaryView from '../../features/sales/summary/SalesSummary.svelte';
+import SalesReceiptView from '../../features/vouchers/components/SalesReceiptView.svelte';
+import InvoiceView from '../../features/vouchers/components/InvoiceView.svelte';
+import PanelPurchaseView from '../../features/purchase/panel/PurchaseView.svelte';
+import PurchaseRecords from '../../features/purchase/records/PurchaseRecords.svelte';
+import RestaurantView from '../../complements/restaurant/RestaurantView.svelte';
+
+/**
+ * Una opción navegable del sidebar.
+ *
+ * Si tiene `subitems` es un grupo: al pulsarlo solo se expande y no abre pestaña.
+ * Las hojas (opción simple o subitem) abren en pestaña el componente indicado en `vista`,
+ * recibiendo `props` si se definieron.
+ * Una hoja sin `vista` abre el marcador de "módulo en desarrollo".
+ */
 export interface SubItemNavegacion {
 	nombre: string;
+	vista?: Component<any>;
+	props?: Record<string, unknown>;
 }
 
 export interface ElementoNavegacion {
@@ -21,43 +49,23 @@ export interface ElementoNavegacion {
 	icono?: ComponentType;
 	subitems?: SubItemNavegacion[];
 	accesoRequerido?: string;
+	vista?: Component<any>;
+	props?: Record<string, unknown>;
 }
 
-// Opciones para el panel de Registros
-export const navegacionRegistros: ElementoNavegacion[] = [
-	{ nombre: 'Dashboard', icono: IconLayoutDashboard },
-	{
-		nombre: 'Comprobantes',
-		icono: IconReceipt,
-		accesoRequerido: 'sales',
-		subitems: [
-			{ nombre: 'Boleta de Venta' },
-			{ nombre: 'Factura' },
-			{ nombre: 'Envíos SUNAT' },
-			{ nombre: 'Anulaciones' },
-			{ nombre: 'Nota de Crédito' },
-			{ nombre: 'Nota de Débito' }
-		]
-	},
-	{ nombre: 'Productos', icono: IconPackage, accesoRequerido: 'products' },
-	{ nombre: 'Reportes', icono: IconReport, accesoRequerido: 'sales' },
-	{ nombre: 'Clientes', icono: IconUsers, accesoRequerido: 'customers' },
-	{ nombre: 'Proveedores', icono: IconBuildingEstate, accesoRequerido: 'vendors' },
-	{
-		nombre: 'Compras',
-		icono: IconShoppingBag,
-		accesoRequerido: 'shop',
-		subitems: [{ nombre: 'Panel' }, { nombre: 'Registros' }]
-	},
-	{ nombre: 'Editar Plantillas', icono: IconFileInvoice }
-];
+/** Bloque visual del sidebar (ej. "Operaciones", "Registros"). */
+export interface SeccionNavegacion {
+	titulo: string;
+	elementos: ElementoNavegacion[];
+}
 
 // Opciones para el panel de Operaciones
 export const navegacionOperaciones: ElementoNavegacion[] = [
 	{
 		nombre: 'Ventas',
 		icono: IconReportMoney,
-		accesoRequerido: 'sales'
+		accesoRequerido: 'sales',
+		vista: PanelSalesView
 	},
 	{
 		nombre: 'Caja',
@@ -65,3 +73,74 @@ export const navegacionOperaciones: ElementoNavegacion[] = [
 		accesoRequerido: 'cash'
 	}
 ];
+
+// Opciones para el panel de Registros
+export const navegacionRegistros: ElementoNavegacion[] = [
+	{ nombre: 'Dashboard', icono: IconLayoutDashboard, vista: DashboardView },
+	{
+		nombre: 'Comprobantes',
+		icono: IconReceipt,
+		accesoRequerido: 'sales',
+		subitems: [
+			{ nombre: 'Boleta de Venta', vista: SalesReceiptView },
+			{ nombre: 'Factura', vista: InvoiceView },
+			{ nombre: 'Anulaciones', vista: SalesSummaryView },
+			{ nombre: 'Nota de Crédito' },
+			{ nombre: 'Nota de Débito' }
+		]
+	},
+	{ nombre: 'Productos', icono: IconPackages, accesoRequerido: 'products', vista: ProductsView },
+	{
+		nombre: 'Reportes',
+		icono: IconReport,
+		accesoRequerido: 'sales',
+		subitems: [
+			{ nombre: 'Gestión y Operativos', vista: ReportsView, props: { categoria: 'operativos' } },
+			{ nombre: 'Auditoría SUNAT', vista: ReportsView, props: { categoria: 'auditoria_sunat' } },
+			{ nombre: 'Contables SIRE', vista: ReportsView, props: { categoria: 'contables' } }
+		]
+	},
+	{ nombre: 'Clientes', icono: IconUsers, accesoRequerido: 'customers', vista: CustomersView },
+	{
+		nombre: 'Proveedores',
+		icono: IconBuildingEstate,
+		accesoRequerido: 'vendors',
+		vista: VendorsView
+	},
+	{ nombre: 'Inventario', icono: IconPackage, accesoRequerido: 'inventory', vista: InventoryView },
+	{
+		nombre: 'Compras',
+		icono: IconShoppingBag,
+		accesoRequerido: 'shop',
+		subitems: [
+			{ nombre: 'Panel', vista: PanelPurchaseView },
+			{ nombre: 'Registros', vista: PurchaseRecords }
+		]
+	},
+	{ nombre: 'Editar Plantillas', icono: IconFileInvoice, vista: DesignerPreviewView }
+];
+
+// Opciones para el panel de Rubros (módulos sectoriales)
+export const navegacionRubros: ElementoNavegacion[] = [
+	{
+		nombre: 'Pollería',
+		icono: IconChefHat,
+		vista: RestaurantView
+	},
+	{
+		nombre: 'Clínica',
+		icono: IconFirstAidKit
+	}
+];
+
+// Agrupación que consume el sidebar. Cada panel activo renderiza sus secciones.
+export const seccionesRegistros: SeccionNavegacion[] = [
+	{ titulo: 'Operaciones', elementos: navegacionOperaciones },
+	{ titulo: 'Registros', elementos: navegacionRegistros }
+];
+
+export const seccionesRubros: SeccionNavegacion[] = [
+	{ titulo: 'Rubros', elementos: navegacionRubros }
+];
+
+export const todasLasSecciones: SeccionNavegacion[] = [...seccionesRegistros, ...seccionesRubros];

@@ -35,6 +35,19 @@ use crate::models::series::{core_get_series, Serie};
 use crate::models::vouchers::{
     core_create_voucher, core_get_vouchers, core_next_correlativo, CreateVoucherPayload, Voucher,
 };
+use crate::models::inventory::{
+    core_create_inventory_movement, core_get_inventory_movements, core_get_stock_status,
+    core_get_tipos_operacion_kardex, CreateMovementPayload, InventoryMovement, StockStatus,
+    TipoOperacionKardex,
+};
+use crate::models::restaurant::{
+    core_add_detalle, core_create_ambiente, core_create_comanda, core_create_mesa,
+    core_delete_mesa, core_finalizar_comanda, core_get_ambientes_con_mesas, core_get_comanda_activa,
+    core_update_detalle_estado, core_update_mesa, core_update_mesa_estado, AddDetallePayload,
+    Ambiente, Comanda, ComandaDetalle, CreateAmbientePayload, CreateComandaPayload, CreateMesaPayload,
+    FinalizarComandaPayload, Mesa, UpdateDetalleEstadoPayload, UpdateMesaEstadoPayload,
+    UpdateMesaPayload,
+};
 use crate::AppState;
 
 #[derive(Clone)]
@@ -88,6 +101,28 @@ pub fn build_router(app: AppHandle) -> Router {
         .route("/api/vouchers/:id/pagos", post(create_pago_api))
         .route("/api/cuotas/:id", delete(delete_cuota_api))
         .route("/api/pagos/:id", delete(delete_pago_api))
+        .route("/api/inventory/stock", get(get_stock_status_api))
+        .route("/api/inventory/tipos_operacion", get(get_tipos_operacion_kardex_api))
+        .route(
+            "/api/inventory/movements",
+            get(get_inventory_movements_api).post(create_inventory_movement_api),
+        )
+        // Restaurant / Pollería
+        .route(
+            "/api/restaurant/ambientes",
+            get(get_ambientes_api).post(create_ambiente_api),
+        )
+        .route("/api/restaurant/mesas", post(create_mesa_api))
+        .route(
+            "/api/restaurant/mesas/:id",
+            put(update_mesa_api).delete(delete_mesa_api),
+        )
+        .route("/api/restaurant/mesas/:id/estado", put(update_mesa_estado_api))
+        .route("/api/restaurant/mesas/:id/comanda", get(get_comanda_activa_api))
+        .route("/api/restaurant/comandas", post(create_comanda_api))
+        .route("/api/restaurant/comandas/:id/detalles", post(add_detalle_api))
+        .route("/api/restaurant/comandas/:id/finalizar", post(finalizar_comanda_api))
+        .route("/api/restaurant/detalles/:id/estado", put(update_detalle_estado_api))
         .with_state(ApiState { app })
         .layer(cors)
 }
@@ -413,5 +448,131 @@ async fn delete_pago_api(
     Path(id): Path<i64>,
 ) -> Result<StatusCode, (StatusCode, String)> {
     run_db_task(state, move |db| core_delete_pago(db, id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn get_stock_status_api(
+    state: State<ApiState>,
+) -> Result<Json<Vec<StockStatus>>, (StatusCode, String)> {
+    let status = run_db_task(state, |db| core_get_stock_status(db)).await?;
+    Ok(Json(status))
+}
+
+async fn get_inventory_movements_api(
+    state: State<ApiState>,
+) -> Result<Json<Vec<InventoryMovement>>, (StatusCode, String)> {
+    let movements = run_db_task(state, |db| core_get_inventory_movements(db, None)).await?;
+    Ok(Json(movements))
+}
+
+async fn create_inventory_movement_api(
+    state: State<ApiState>,
+    Json(payload): Json<CreateMovementPayload>,
+) -> Result<Json<InventoryMovement>, (StatusCode, String)> {
+    let mov = run_db_task_mut(state, move |db| core_create_inventory_movement(db, payload)).await?;
+    Ok(Json(mov))
+}
+
+async fn get_tipos_operacion_kardex_api(
+    state: State<ApiState>,
+) -> Result<Json<Vec<TipoOperacionKardex>>, (StatusCode, String)> {
+    let tipos = run_db_task(state, |db| core_get_tipos_operacion_kardex(db)).await?;
+    Ok(Json(tipos))
+}
+
+// ============================================================================
+// Restaurant / Pollería handlers
+// ============================================================================
+
+async fn get_ambientes_api(
+    state: State<ApiState>,
+) -> Result<Json<Vec<Ambiente>>, (StatusCode, String)> {
+    let ambientes = run_db_task(state, |db| core_get_ambientes_con_mesas(db)).await?;
+    Ok(Json(ambientes))
+}
+
+async fn get_comanda_activa_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+) -> Result<Json<Option<Comanda>>, (StatusCode, String)> {
+    let comanda = run_db_task(state, move |db| core_get_comanda_activa(db, id)).await?;
+    Ok(Json(comanda))
+}
+
+async fn create_comanda_api(
+    state: State<ApiState>,
+    Json(payload): Json<CreateComandaPayload>,
+) -> Result<Json<Comanda>, (StatusCode, String)> {
+    let comanda = run_db_task(state, move |db| core_create_comanda(db, payload)).await?;
+    Ok(Json(comanda))
+}
+
+async fn add_detalle_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+    Json(payload): Json<AddDetallePayload>,
+) -> Result<Json<ComandaDetalle>, (StatusCode, String)> {
+    let detalle = run_db_task(state, move |db| core_add_detalle(db, id, payload)).await?;
+    Ok(Json(detalle))
+}
+
+async fn update_detalle_estado_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+    Json(payload): Json<UpdateDetalleEstadoPayload>,
+) -> Result<Json<ComandaDetalle>, (StatusCode, String)> {
+    let detalle =
+        run_db_task(state, move |db| core_update_detalle_estado(db, id, payload)).await?;
+    Ok(Json(detalle))
+}
+
+async fn update_mesa_estado_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+    Json(payload): Json<UpdateMesaEstadoPayload>,
+) -> Result<Json<Mesa>, (StatusCode, String)> {
+    let mesa = run_db_task(state, move |db| core_update_mesa_estado(db, id, payload)).await?;
+    Ok(Json(mesa))
+}
+
+async fn finalizar_comanda_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+    Json(payload): Json<FinalizarComandaPayload>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    run_db_task_mut(state, move |db| core_finalizar_comanda(db, id, payload)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn create_ambiente_api(
+    state: State<ApiState>,
+    Json(payload): Json<CreateAmbientePayload>,
+) -> Result<Json<Ambiente>, (StatusCode, String)> {
+    let ambiente = run_db_task(state, move |db| core_create_ambiente(db, payload)).await?;
+    Ok(Json(ambiente))
+}
+
+async fn create_mesa_api(
+    state: State<ApiState>,
+    Json(payload): Json<CreateMesaPayload>,
+) -> Result<Json<Mesa>, (StatusCode, String)> {
+    let mesa = run_db_task(state, move |db| core_create_mesa(db, payload)).await?;
+    Ok(Json(mesa))
+}
+
+async fn update_mesa_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+    Json(payload): Json<UpdateMesaPayload>,
+) -> Result<Json<Mesa>, (StatusCode, String)> {
+    let mesa = run_db_task(state, move |db| core_update_mesa(db, id, payload)).await?;
+    Ok(Json(mesa))
+}
+
+async fn delete_mesa_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    run_db_task(state, move |db| core_delete_mesa(db, id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }

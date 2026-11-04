@@ -13,6 +13,7 @@
 		orientation?: 'vertical' | 'horizontal' | 'both';
 		maxHeight?: string;
 		maxWidth?: string;
+		sm?: boolean;
 	}
 
 	let {
@@ -21,7 +22,8 @@
 		contentClass = '',
 		orientation = 'vertical',
 		maxHeight,
-		maxWidth
+		maxWidth,
+		sm = false
 	}: Props = $props();
 
 	// ── Referencias DOM ───────────────────────────────────────────────────────
@@ -258,16 +260,22 @@
 	<!-- Barra horizontal personalizada -->
 	{#if showH}
 		<div
-			class="absolute right-0 bottom-0 left-0 z-20 h-1.5 bg-transparent transition-opacity duration-150 {showV
-				? 'right-1.5'
+			class="absolute right-0 bottom-0 left-0 z-20 {sm
+				? 'h-1'
+				: 'h-1.5'} bg-transparent transition-opacity duration-150 {showV
+				? sm
+					? 'right-1'
+					: 'right-1.5'
 				: ''} {hovered || draggingH ? 'opacity-100' : 'opacity-0'}"
 			onclick={clickTrackH}
 			role="presentation"
 		>
 			<div
-				class="absolute bottom-px left-0 h-1.5 transition-colors duration-100 outline-none select-none {draggingH
-					? 'bg-brand-bg-blue'
-					: 'bg-neutral-500/40 hover:bg-brand-bg-blue focus-visible:bg-brand-bg-blue'}"
+				class="absolute bottom-px left-0 {sm
+					? 'h-1 w-1'
+					: 'h-1.5'} transition-colors duration-100 outline-none select-none {draggingH
+					? 'bg-brand-bg-scroll'
+					: 'bg-brand-bg-scroll focus-visible:bg-brand-bg-scroll'}"
 				style="width: {thumbW}px; transform: translateX({thumbX}px);"
 				onmousedown={startDragH}
 				onkeydown={onKeyDownH}
@@ -285,14 +293,20 @@
 	<!-- Barra vertical personalizada -->
 	{#if showV}
 		<div
-			class="absolute top-0 right-0 bottom-0 z-20 w-1.5 bg-transparent transition-opacity duration-150 {hovered || draggingV ? 'opacity-100' : 'opacity-0'}"
+			class="absolute top-0 right-0 bottom-0 z-25 {sm
+				? 'w-1'
+				: 'w-1.5'} bg-transparent transition-opacity duration-150 {hovered || draggingV
+				? 'opacity-100'
+				: 'opacity-0'}"
 			onclick={clickTrackV}
 			role="presentation"
 		>
 			<div
-				class="absolute top-0 w-1.5 transition-colors duration-100 outline-none select-none {draggingV
+				class="absolute top-0 {sm
+					? 'w-1'
+					: 'w-1.5'} transition-colors duration-100 outline-none select-none {draggingV
 					? 'bg-brand-bg-scroll'
-					: 'bg-brand-bg-scroll hover:bg-brand-bg-scroll focus-visible:bg-brand-bg-blue'}"
+					: 'bg-brand-bg-scroll focus-visible:bg-brand-bg-blue'}"
 				style="height: {thumbH}px; transform: translateY({thumbY}px);"
 				onmousedown={startDragV}
 				onkeydown={onKeyDownV}

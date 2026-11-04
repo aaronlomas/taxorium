@@ -19,6 +19,7 @@
 		orientation="horizontal"
 		class="bg-brand-bg-secondary px-1 select-none"
 		contentClass="flex items-center"
+    sm
 	>
 		{@render children?.()}
 	</Scroll>

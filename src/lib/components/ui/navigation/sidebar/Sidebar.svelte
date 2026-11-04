@@ -3,14 +3,21 @@
 	import { isAuthenticated } from '$lib/features/auth';
 	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
 	import MainControls from './main-controls/MainControls.svelte';
-	import OptionRecords from './options/OptionRecords.svelte';
-	import type { ElementoNavegacion } from './navigation';
+	import PanelNavegacion from './panels/PanelNavegacion.svelte';
+	import {
+		seccionesRegistros,
+		seccionesRubros,
+		type ElementoNavegacion,
+		type SeccionNavegacion
+	} from './navigation';
+	import { IconDotsVertical } from '@tabler/icons-svelte';
 
-	type Seccion = 'registros';
+	type Seccion = 'registros' | 'rubros';
 
-	// Configuración centralizada de paneles
-	const PANELS = {
-		registros: OptionRecords
+	// Cada panel del sidebar reutiliza el mismo componente con sus propias secciones.
+	const PANELES: Record<Seccion, SeccionNavegacion[]> = {
+		registros: seccionesRegistros,
+		rubros: seccionesRubros
 	};
 
 	let { onSeleccionarOpcion }: { onSeleccionarOpcion?: (opcion: ElementoNavegacion) => void } =
@@ -84,8 +91,7 @@
 	<!-- PANEL DESPLEGABLE DINÁMICO -->
 	{#if seccionActiva}
 		<Scroll class="row-span-3 h-full" maxHeight="calc(100vh - 64px - 0px)" orientation="vertical">
-			{@const Panel = PANELS[seccionActiva]}
-			<Panel {onSeleccionarOpcion} />
+			<PanelNavegacion secciones={PANELES[seccionActiva]} {onSeleccionarOpcion} />
 		</Scroll>
 	{/if}
 
@@ -95,10 +101,11 @@
 		<div
 			role="separator"
 			aria-orientation="vertical"
-			class="absolute top-0 -right-1 z-30 h-full w-1 cursor-ew-resize opacity-0 hover:bg-brand-bg-blue hover:opacity-100"
+			class="absolute top-0 -right-1 z-9 flex h-full w-1 cursor-ew-resize flex-col items-center justify-center leading-none text-brand-text-secondary hover:bg-brand-bg-blue hover:opacity-100"
 			class:bg-blue-500={estaRedimensionando}
-			class:opacity-100={estaRedimensionando}
 			onmousedown={iniciarRedimension}
-		></div>
+		>
+			<IconDotsVertical size={14} />
+		</div>
 	{/if}
 </aside>

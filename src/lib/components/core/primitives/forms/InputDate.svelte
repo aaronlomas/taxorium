@@ -19,6 +19,7 @@
 
 	onMount(() => {
 		if (!value) value = today();
+		else value = toIso(value);
 	});
 
 	let isOpen = $state(false);
@@ -45,19 +46,32 @@
 	const DAYS = ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá'];
 
 	function today(): string {
-		return new Date().toLocaleDateString('es-PE', {
-			day: '2-digit',
-			month: '2-digit',
-			year: 'numeric'
-		});
+		const d = new Date();
+		return formatIso(d);
 	}
 
-	$effect(() => {
-		if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-			const [y, m, d] = value.split('-');
-			value = `${d}/${m}/${y}`;
+	/** Devuelve la fecha local en ISO 8601 (`YYYY-MM-DD`), sin desfase UTC. */
+	function formatIso(date: Date): string {
+		const yyyy = date.getFullYear();
+		const mm = String(date.getMonth() + 1).padStart(2, '0');
+		const dd = String(date.getDate()).padStart(2, '0');
+		return `${yyyy}-${mm}-${dd}`;
+	}
+
+	/**
+	 * Normaliza a ISO 8601. Acepta valores heredados `DD/MM/YYYY` para no
+	 * romper datos antiguos, pero el valor enlazado siempre queda ISO.
+	 */
+	function toIso(val: string): string {
+		const raw = val.trim().split(' ')[0];
+		if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+		const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
+		if (slash) {
+			const [, d, m, y] = slash;
+			return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
 		}
-	});
+		return raw;
+	}
 
 	function toggle() {
 		if (!isOpen && value) {
@@ -119,7 +133,7 @@
 		if (!day) return;
 		const dd = String(day).padStart(2, '0');
 		const mm = String(viewMonth + 1).padStart(2, '0');
-		value = `${dd}/${mm}/${viewYear}`;
+		value = `${viewYear}-${mm}-${dd}`;
 		isOpen = false;
 	}
 

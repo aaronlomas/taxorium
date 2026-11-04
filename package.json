@@ -45,8 +45,12 @@
 		"@tauri-apps/plugin-fs": "~2.5.1",
 		"@tauri-apps/plugin-log": "^2.5.0",
 		"@tauri-apps/plugin-opener": "^2.7.2",
+		"bits-ui": "^2.20.3",
+		"clsx": "^2.1.1",
 		"html2pdf.js": "^0.14.0",
 		"jspdf": "^4.2.1",
+		"svelte-sonner": "^1.2.2",
+		"tailwind-merge": "^3.7.0",
 		"xlsx": "^0.18.5"
 	}
 }

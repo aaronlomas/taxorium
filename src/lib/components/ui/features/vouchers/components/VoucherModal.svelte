@@ -16,7 +16,7 @@
 	import { icbperStore } from '$lib/features/settings';
 	import { customersStore } from '$lib/features/customers';
 	import { tenantStore } from '$lib/features/tenant';
-	import { voucherConfigStore } from '../state/voucherContext';
+	import { voucherConfigStore, toIsoFecha, toIsoFechaHora } from '../state/voucherContext';
 	import {
 		buildVoucherData,
 		type VoucherData,
@@ -146,8 +146,13 @@
 
 			// Los bytes del certificado NO se incluyen en la URL para no inflarla;
 			// la ventana de preview los lee desde certificado_path al confirmar.
+			// Las fechas viajan y se guardan en ISO 8601; el PDF las formatea.
+			const fechaEmisionIso = toIsoFecha(config.fechaEmision || voucherData.fechaEmision);
+			const fechaVencimientoIso =
+				toIsoFecha(config.fechaVencimiento || voucherData.fechaVencimiento) || fechaEmisionIso;
 			const registration = {
-				fecha_de_emision: `${voucherData.fechaEmision} ${voucherData.horaEmision}`,
+				fecha_de_emision:
+					toIsoFechaHora(fechaEmisionIso, voucherData.horaEmision) || voucherData.fechaEmision,
 				cliente: voucherData.cliente?.nombre ?? 'Clientes Varios',
 				numero_comprobante: voucherData.numeroCompleto,
 				serie: voucherData.serie,
@@ -163,7 +168,7 @@
 						: undefined,
 				metodo_pago: voucherData.metodoPago || 'Efectivo',
 				forma_pago: voucherData.condicionPago || 'Contado',
-				fecha_vencimiento: voucherData.fechaVencimiento || voucherData.fechaEmision,
+				fecha_vencimiento: fechaVencimientoIso,
 				emisor_ruc: tenant!.ruc,
 				emisor_razon_social: tenant!.razon_social,
 				emisor_ubigeo: tenant!.ubigeo || '',

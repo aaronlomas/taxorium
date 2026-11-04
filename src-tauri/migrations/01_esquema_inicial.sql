@@ -49,6 +49,24 @@ CREATE TABLE IF NOT EXISTS afectaciones_compra (
     descripcion TEXT NOT NULL
 );
 
+-- TABLA 5 SUNAT: Tipos de Existencia (Kardex e Inventarios PLE / SIRE)
+CREATE TABLE IF NOT EXISTS tipos_existencia (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    codigo TEXT NOT NULL UNIQUE,       -- '01' Mercadería, '02' Prod. Terminado, etc.
+    descripcion TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO tipos_existencia (codigo, descripcion) VALUES
+('01', 'Mercadería'),
+('02', 'Producto terminado'),
+('03', 'Materias primas'),
+('04', 'Envases y embalajes'),
+('05', 'Materiales auxiliares'),
+('06', 'Suministros'),
+('07', 'Repuestos'),
+('08', 'Embalajes'),
+('99', 'Otros');
+
 CREATE TABLE IF NOT EXISTS productos (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     codigo_interno TEXT,
@@ -62,6 +80,7 @@ CREATE TABLE IF NOT EXISTS productos (
     nombre TEXT NOT NULL,
     codigo_sunat TEXT,
     codigo_gsl TEXT,
+    codigo_tipo_existencia TEXT NOT NULL DEFAULT '01',
     moneda TEXT NOT NULL DEFAULT 'PEN',
     precio_unitario_venta REAL NOT NULL DEFAULT 0,
     precio_unitario_compra REAL NOT NULL DEFAULT 0,
@@ -75,6 +94,7 @@ CREATE TABLE IF NOT EXISTS productos (
     activo BOOLEAN NOT NULL DEFAULT 1,
     FOREIGN KEY(codigo_unidad) REFERENCES unidades(codigo),
     FOREIGN KEY(codigo_unidad_compra) REFERENCES unidades(codigo),
+    FOREIGN KEY(codigo_tipo_existencia) REFERENCES tipos_existencia(codigo),
     FOREIGN KEY(codigo_sede) REFERENCES sedes(codigo),
     FOREIGN KEY(moneda) REFERENCES monedas(codigo),
     FOREIGN KEY(afectacion_venta) REFERENCES afectaciones_venta(codigo),
@@ -155,7 +175,7 @@ CREATE TABLE IF NOT EXISTS tipos_comprobante (
 
 CREATE TABLE IF NOT EXISTS comprobantes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    fecha_de_emision TEXT NOT NULL,
+    fecha_de_emision TEXT NOT NULL,                  -- ISO 8601: YYYY-MM-DD HH:MM
     cliente TEXT NOT NULL,
     numero_comprobante TEXT NOT NULL UNIQUE,
     estado_validez TEXT NOT NULL DEFAULT 'registrado' CHECK (estado_validez IN ('registrado', 'rechazado', 'aceptado', 'anulado')),
@@ -219,6 +239,8 @@ CREATE TABLE IF NOT EXISTS compras_detalles (
 
 CREATE INDEX IF NOT EXISTS idx_comprobantes_numero ON comprobantes(numero_comprobante);
 CREATE INDEX IF NOT EXISTS idx_comprobantes_estado_validez ON comprobantes(estado_validez);
+CREATE INDEX IF NOT EXISTS idx_comprobantes_fecha_emision ON comprobantes(fecha_de_emision);
+CREATE INDEX IF NOT EXISTS idx_comprobantes_estado_sunat ON comprobantes(estado_sunat);
 
 -- ============================================================================
 -- COBRANZA (CUENTAS POR COBRAR)
@@ -407,19 +429,143 @@ CREATE INDEX IF NOT EXISTS idx_anulaciones_comprobante ON anulaciones(comprobant
 CREATE INDEX IF NOT EXISTS idx_anulaciones_ticket ON anulaciones(ticket);
 
 -- ============================================================================
+-- ============================================================================
+-- CATÁLOGOS SUNAT PARA INVENTARIO Y GUÍAS DE REMISIÓN
+-- ============================================================================
+
+-- TABLA 12 SUNAT: Tipos de Operación para Kardex / Inventario Permanente
+CREATE TABLE IF NOT EXISTS tipos_operacion_kardex (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    codigo TEXT NOT NULL UNIQUE,       -- '01', '02', '05', '11', '12', etc.
+    descripcion TEXT NOT NULL,
+    tipo_movimiento TEXT NOT NULL CHECK (tipo_movimiento IN ('entrada', 'salida', 'ambos'))
+);
+
+INSERT OR IGNORE INTO tipos_operacion_kardex (codigo, descripcion, tipo_movimiento) VALUES
+('01', 'Venta', 'salida'),
+('02', 'Compra', 'entrada'),
+('03', 'Consignación recibida', 'entrada'),
+('04', 'Consignación entregada', 'salida'),
+('05', 'Devolución recibida', 'entrada'),
+('06', 'Devolución entregada', 'salida'),
+('07', 'Bonificación / Promoción', 'salida'),
+('08', 'Premio', 'salida'),
+('09', 'Donación', 'ambos'),
+('10', 'Salida a producción / Consumo interno', 'salida'),
+('11', 'Mermas (pérdidas físicas sustentadas)', 'salida'),
+('12', 'Desmedros (pérdida de calidad/obsolescencia)', 'salida'),
+('13', 'Destrucción', 'salida'),
+('14', 'Retiro de bienes', 'salida'),
+('16', 'Saldo inicial', 'entrada'),
+('21', 'Entrada por traslado entre almacenes', 'entrada'),
+('22', 'Salida por traslado entre almacenes', 'salida'),
+('99', 'Otros / Ajustes de inventario', 'ambos');
+
+-- TABLA 20 SUNAT: Motivos de Traslado para Guía de Remisión (GRE)
+CREATE TABLE IF NOT EXISTS motivos_traslado_gre (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    codigo TEXT NOT NULL UNIQUE,       -- '01', '02', '04', etc.
+    descripcion TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO motivos_traslado_gre (codigo, descripcion) VALUES
+('01', 'Venta'),
+('02', 'Compra'),
+('04', 'Traslado entre establecimientos de la misma empresa'),
+('08', 'Importación'),
+('09', 'Exportación'),
+('13', 'Otros'),
+('14', 'Venta sujeta a confirmación del comprador'),
+('17', 'Traslado de bienes para transformación'),
+('18', 'Traslado emisor itinerante de comprobantes de pago'),
+('19', 'Traslado a zona primaria');
+
+-- GUÍAS DE REMISIÓN ELECTRÓNICA (GRE - SUNAT)
+CREATE TABLE IF NOT EXISTS guias_remision (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tipo_documento TEXT NOT NULL DEFAULT '09', -- '09' Guía Remitente, '31' Guía Transportista
+    serie TEXT NOT NULL,                        -- T001
+    numero INTEGER NOT NULL,
+    fecha_emision TEXT NOT NULL,
+    fecha_inicio_traslado TEXT NOT NULL,
+    codigo_motivo_traslado TEXT NOT NULL REFERENCES motivos_traslado_gre(codigo),
+    descripcion_motivo TEXT,
+    modalidad_traslado TEXT NOT NULL DEFAULT '02', -- '01' Público, '02' Privado
+    peso_bruto_total REAL NOT NULL DEFAULT 0,
+    unidad_peso TEXT NOT NULL DEFAULT 'KGM',
+    numero_bultos INTEGER NOT NULL DEFAULT 1,
+    codigo_sede_origen TEXT NOT NULL REFERENCES sedes(codigo),
+    ubigeo_partida TEXT NOT NULL,
+    direccion_partida TEXT NOT NULL,
+    codigo_sede_destino TEXT REFERENCES sedes(codigo),
+    ubigeo_llegada TEXT NOT NULL,
+    direccion_llegada TEXT NOT NULL,
+    destinatario_tipo_doc TEXT NOT NULL,        -- '6' RUC, '1' DNI
+    destinatario_num_doc TEXT NOT NULL,
+    destinatario_nombre TEXT NOT NULL,
+    transportista_ruc TEXT,
+    transportista_razon_social TEXT,
+    vehiculo_placa TEXT,
+    conductor_tipo_doc TEXT,
+    conductor_num_doc TEXT,
+    conductor_nombre TEXT,
+    conductor_licencia TEXT,
+    -- Vinculación con CPE / Comprobante de origen o Compra de sustento
+    comprobante_id INTEGER REFERENCES comprobantes(id),
+    compra_id INTEGER REFERENCES compras(id),
+    doc_relacionado_tipo TEXT,                  -- '01' Factura, '03' Boleta, etc.
+    doc_relacionado_serie TEXT,
+    doc_relacionado_numero TEXT,
+    estado_envio TEXT NOT NULL DEFAULT 'borrador' CHECK (estado_envio IN ('borrador', 'emitido', 'enviado', 'aceptado', 'rechazado', 'anulado')),
+    estado_sunat INTEGER NOT NULL DEFAULT 0,
+    codigo_cdr TEXT,
+    descripcion_cdr TEXT,
+    xml_firmado TEXT,
+    hash_cpe TEXT,
+    fecha_registro TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS guias_remision_detalles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guia_remision_id INTEGER NOT NULL REFERENCES guias_remision(id),
+    producto_id INTEGER NOT NULL REFERENCES productos(id),
+    cantidad REAL NOT NULL CHECK (cantidad > 0),
+    codigo_unidad TEXT NOT NULL REFERENCES unidades(codigo),
+    descripcion TEXT NOT NULL,
+    FOREIGN KEY(guia_remision_id) REFERENCES guias_remision(id),
+    FOREIGN KEY(producto_id) REFERENCES productos(id),
+    FOREIGN KEY(codigo_unidad) REFERENCES unidades(codigo)
+);
+
+CREATE INDEX IF NOT EXISTS idx_guias_remision_numero ON guias_remision(serie, numero);
+CREATE INDEX IF NOT EXISTS idx_guias_remision_fecha ON guias_remision(fecha_emision);
+CREATE INDEX IF NOT EXISTS idx_guias_remision_cpe ON guias_remision(comprobante_id);
+CREATE INDEX IF NOT EXISTS idx_guias_detalles_guia ON guias_remision_detalles(guia_remision_id);
+
+-- ALMACENES FÍSICOS (Soporte multi-almacén dentro de las Sedes para traslados y control físico)
+CREATE TABLE IF NOT EXISTS almacenes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    codigo TEXT NOT NULL UNIQUE,                -- 'ALM-01', 'ALM-COCINA', etc.
+    codigo_sede TEXT NOT NULL DEFAULT '0000',
+    nombre TEXT NOT NULL,
+    direccion TEXT,
+    es_principal BOOLEAN NOT NULL DEFAULT 0,
+    activo BOOLEAN NOT NULL DEFAULT 1,
+    FOREIGN KEY(codigo_sede) REFERENCES sedes(codigo)
+);
+
+-- ============================================================================
 -- INVENTARIO (CORE)
--- Motor genérico de existencias. TODO movimiento se registra en la unidad base
--- del producto (productos.codigo_unidad). La conversión desde la unidad de
--- compra se aplica UNA sola vez al registrar el movimiento:
---     cantidad_base = cantidad_compra * productos.factor_a_unidad_base
--- Los addons (mesas, despiece, etc.) consumen este motor y NUNCA llevan su
--- propio inventario.
+-- Motor genérico de existencias alineado con SUNAT (Kardex / Libros Electrónicos).
+-- TODO movimiento se registra en la unidad base del producto.
+-- Permite trazabilidad total vinculando CPE (Facturas/Boletas) y GRE (Guías de Remisión).
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS movimientos_inventario (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     producto_id INTEGER NOT NULL,
     codigo_sede TEXT NOT NULL DEFAULT '0000',
-    -- Clasificación: 'entrada' (compra/reposición), 'salida' (venta/consumo),
+    codigo_almacen TEXT NOT NULL DEFAULT 'ALM-01',
+    -- Clasificación básica: 'entrada' (compra/reposición), 'salida' (venta/consumo),
     -- 'ajuste' (merma, corrección, inventario inicial).
     tipo TEXT NOT NULL CHECK (tipo IN ('entrada', 'salida', 'ajuste')),
     -- Delta firmado sobre el stock, siempre en unidad base.
@@ -427,13 +573,23 @@ CREATE TABLE IF NOT EXISTS movimientos_inventario (
     cantidad_base REAL NOT NULL,
     -- Costo por unidad base al momento del movimiento (kardex valorizado).
     costo_unitario_base REAL NOT NULL DEFAULT 0,
-    -- Origen del movimiento para trazabilidad (ej. 'compra', 'venta', 'ajuste').
+    -- Catálogo 12 SUNAT: tipo de operación obligatorio para Kardex valorizado
+    codigo_tipo_operacion TEXT NOT NULL DEFAULT '99' REFERENCES tipos_operacion_kardex(codigo),
+    -- Vinculación con Comprobantes de Pago Electrónicos (CPE) o Guías (GRE)
+    tipo_comprobante TEXT,       -- '01' Factura, '03' Boleta, '07' NC, '08' ND, '09' GRE, '00' Otro
+    serie_comprobante TEXT,      -- Serie del CPE/GRE (ej. F001, B001, T001)
+    numero_comprobante TEXT,     -- Correlativo del CPE/GRE (ej. 00000123)
+    comprobante_id INTEGER REFERENCES comprobantes(id),
+    compra_id INTEGER REFERENCES compras(id),
+    guia_remision_id INTEGER REFERENCES guias_remision(id),
+    -- Trazabilidad adicional
     referencia_tipo TEXT,
     referencia_id INTEGER,
     descripcion TEXT,
     fecha TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY(producto_id) REFERENCES productos(id),
     FOREIGN KEY(codigo_sede) REFERENCES sedes(codigo),
+    FOREIGN KEY(codigo_almacen) REFERENCES almacenes(codigo),
     CHECK (
         (tipo = 'entrada' AND cantidad_base > 0) OR
         (tipo = 'salida'  AND cantidad_base < 0) OR
@@ -442,15 +598,122 @@ CREATE TABLE IF NOT EXISTS movimientos_inventario (
 );
 
 CREATE INDEX IF NOT EXISTS idx_mov_inv_producto_sede ON movimientos_inventario(producto_id, codigo_sede);
+CREATE INDEX IF NOT EXISTS idx_mov_inv_almacen ON movimientos_inventario(codigo_almacen);
 CREATE INDEX IF NOT EXISTS idx_mov_inv_referencia ON movimientos_inventario(referencia_tipo, referencia_id);
+CREATE INDEX IF NOT EXISTS idx_mov_inv_cpe ON movimientos_inventario(tipo_comprobante, serie_comprobante, numero_comprobante);
+CREATE INDEX IF NOT EXISTS idx_mov_inv_operacion ON movimientos_inventario(codigo_tipo_operacion);
 CREATE INDEX IF NOT EXISTS idx_mov_inv_fecha ON movimientos_inventario(fecha);
 
--- Stock derivado. Se puede materializar más adelante si el volumen lo exige
--- sin cambiar el modelo de datos.
+-- Stock derivado por producto, sede y almacén
 CREATE VIEW IF NOT EXISTS stock_actual AS
-SELECT producto_id, codigo_sede, SUM(cantidad_base) AS cantidad_base
+SELECT producto_id, codigo_sede, codigo_almacen, SUM(cantidad_base) AS cantidad_base
 FROM movimientos_inventario
-GROUP BY producto_id, codigo_sede;
+GROUP BY producto_id, codigo_sede, codigo_almacen;
+
+-- ============================================================================
+-- RECETAS / ESCANDALLO / INSUMOS PARA TRANSFORMACIÓN (POLLERÍA / PRODUCCIÓN)
+-- Permite que platos elaborados descuenten automáticamente sus insumos
+-- según la Tabla 12 SUNAT (código 10: Salida a producción / Consumo interno).
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS producto_insumos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    producto_id INTEGER NOT NULL REFERENCES productos(id),
+    insumo_id INTEGER NOT NULL REFERENCES productos(id),
+    cantidad REAL NOT NULL CHECK (cantidad > 0),
+    codigo_unidad TEXT NOT NULL REFERENCES unidades(codigo),
+    merma_porcentaje REAL NOT NULL DEFAULT 0,
+    activo BOOLEAN NOT NULL DEFAULT 1,
+    UNIQUE (producto_id, insumo_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_producto_insumos_prod ON producto_insumos(producto_id);
+CREATE INDEX IF NOT EXISTS idx_producto_insumos_insumo ON producto_insumos(insumo_id);
+
+-- ============================================================================
+-- ATENCIÓN EN SALÓN / RESTAURANTE / POLLERÍA (MESAS Y COMANDAS)
+-- Base normalizada para comandas vinculadas a ventas e inventario
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS ambientes_mesas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    codigo_sede TEXT NOT NULL DEFAULT '0000',
+    nombre TEXT NOT NULL,
+    activo BOOLEAN NOT NULL DEFAULT 1,
+    FOREIGN KEY(codigo_sede) REFERENCES sedes(codigo)
+);
+
+CREATE TABLE IF NOT EXISTS mesas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ambiente_id INTEGER NOT NULL REFERENCES ambientes_mesas(id),
+    numero TEXT NOT NULL,
+    capacidad INTEGER NOT NULL DEFAULT 4,
+    estado TEXT NOT NULL DEFAULT 'libre' CHECK (estado IN ('libre', 'ocupada', 'reservada', 'cuenta_solicitada', 'sucia')),
+    activo BOOLEAN NOT NULL DEFAULT 1,
+    UNIQUE(ambiente_id, numero)
+);
+
+CREATE TABLE IF NOT EXISTS comandas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mesa_id INTEGER NOT NULL REFERENCES mesas(id),
+    numero_comanda TEXT NOT NULL,
+    numero_personas INTEGER NOT NULL DEFAULT 1,
+    codigo_sede TEXT NOT NULL DEFAULT '0000',
+    mozo TEXT,
+    estado TEXT NOT NULL DEFAULT 'abierta' CHECK (estado IN ('abierta', 'en_preparacion', 'servida', 'facturada', 'anulada')),
+    fecha_apertura TEXT NOT NULL DEFAULT (datetime('now')),
+    fecha_cierre TEXT,
+    comprobante_id INTEGER REFERENCES comprobantes(id),
+    FOREIGN KEY(codigo_sede) REFERENCES sedes(codigo)
+);
+
+CREATE TABLE IF NOT EXISTS comandas_detalles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    comanda_id INTEGER NOT NULL REFERENCES comandas(id),
+    producto_id INTEGER NOT NULL REFERENCES productos(id),
+    cantidad REAL NOT NULL CHECK (cantidad > 0),
+    precio_unitario REAL NOT NULL DEFAULT 0,
+    importe REAL NOT NULL DEFAULT 0,
+    notas TEXT,
+    estado TEXT NOT NULL DEFAULT 'pedido' CHECK (estado IN ('pedido', 'cocinando', 'servido', 'anulado'))
+);
+
+-- ==========================================================================
+-- TABLAS BORRADOR PARA EL FLUJO ASÍNCRONO DE RESTAURANTE / POLLERÍA
+-- Mantienen las ventas principales y el inventario intactos hasta el cierre.
+-- ==========================================================================
+CREATE TABLE IF NOT EXISTS ventas_borrador (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mesa_id INTEGER NOT NULL REFERENCES mesas(id),
+    numero_venta TEXT NOT NULL,
+    codigo_sede TEXT NOT NULL DEFAULT '0000',
+    mozo TEXT,
+    estado TEXT NOT NULL DEFAULT 'abierta' CHECK (estado IN ('abierta', 'en_preparacion', 'servida', 'cobrada', 'anulada')),
+    fecha_apertura TEXT NOT NULL DEFAULT (datetime('now')),
+    fecha_cierre TEXT,
+    forma_pago TEXT NOT NULL DEFAULT 'contado' CHECK (forma_pago IN ('contado', 'credito')),
+    total REAL NOT NULL DEFAULT 0,
+    FOREIGN KEY(codigo_sede) REFERENCES sedes(codigo)
+);
+
+CREATE TABLE IF NOT EXISTS detalles_borrador (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    venta_borrador_id INTEGER NOT NULL REFERENCES ventas_borrador(id),
+    producto_id INTEGER NOT NULL REFERENCES productos(id),
+    cantidad REAL NOT NULL CHECK (cantidad > 0),
+    precio_unitario REAL NOT NULL DEFAULT 0,
+    importe REAL NOT NULL DEFAULT 0,
+    notas_cocina TEXT,
+    estado_producto TEXT NOT NULL DEFAULT 'pedido' CHECK (estado_producto IN ('pedido', 'en_cocina', 'entregado', 'anulado')),
+    fecha_creacion TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_mesas_ambiente ON mesas(ambiente_id);
+CREATE INDEX IF NOT EXISTS idx_comandas_mesa ON comandas(mesa_id);
+CREATE INDEX IF NOT EXISTS idx_comandas_estado ON comandas(estado);
+CREATE INDEX IF NOT EXISTS idx_comandas_detalles_comanda ON comandas_detalles(comanda_id);
+CREATE INDEX IF NOT EXISTS idx_ventas_borrador_mesa ON ventas_borrador(mesa_id);
+CREATE INDEX IF NOT EXISTS idx_ventas_borrador_estado ON ventas_borrador(estado);
+CREATE INDEX IF NOT EXISTS idx_detalles_borrador_venta ON detalles_borrador(venta_borrador_id);
+CREATE INDEX IF NOT EXISTS idx_detalles_borrador_estado ON detalles_borrador(estado_producto);
 
 -- Configuración local del dispositivo.
 -- Pares clave-valor para datos específicos de esta instalación que NO deben

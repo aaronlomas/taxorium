@@ -38,7 +38,7 @@
 		secondary:
 			'border-0 text-white bg-emerald-900 hover:bg-brand-bg-emerald whitespace-nowrap focus-within:border-brand-border-sky hover:shadow-none shadow-[2px_-2px_0px_0px_#009966]',
 		danger:
-			'border-none bg-red-400 text-white hover:bg-brand-bg-hover whitespace-nowrap hover:shadow-none shadow-[2px_-2px_0px_0px_var(--color-brand-border)]',
+			'border-none bg-red-500 text-white hover:bg-brand-bg-hover hover:bg-red-400 whitespace-nowrap hover:shadow-none shadow-[2px_-2px_0px_0px_#ED5237]',
 		outline:
 			'border border-brand-border bg-brand-bg-secondary text-brand-text-secondary hover:bg-brand-bg-hover whitespace-nowrap hover:shadow-none shadow-[2px_-2px_0px_0px_var(--color-brand-border)]'
 	};

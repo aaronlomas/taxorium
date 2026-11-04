@@ -12,3 +12,7 @@ export * from './tenant';
 export * from './license';
 export * from './taxoLog';
 export * from './window';
+export * from './inventory';
+export * from './reports';
+export * from './dashboard';
+export * from './complements';

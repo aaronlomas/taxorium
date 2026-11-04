@@ -1,7 +1,7 @@
 /// Validaciones de reglas de negocio SUNAT para comprobantes de pago electrónico.
 /// Todas las funciones retornan `Ok(())` si la regla se cumple, o `Err(String)` con
 /// el mensaje de error que se mostrará al usuario.
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveTime};
 
 /// Payload unificado que reciben todas las validaciones.
 #[derive(Debug, Clone)]
@@ -272,6 +272,25 @@ pub fn parse_fecha_emision(fecha_emision: &str) -> Result<NaiveDate, String> {
                 "Formato de fecha inválido: '{fecha_emision}'. Se esperaba YYYY-MM-DD o DD/MM/YYYY."
             )
         })
+}
+
+/// Normaliza una fecha con hora opcional a `YYYY-MM-DD HH:MM`, el formato
+/// canónico en que se guarda `comprobantes.fecha_de_emision`.
+///
+/// Acepta valores heredados `DD/MM/YYYY`, ISO y horas con o sin segundos. Si
+/// no se envía hora se usa `00:00`.
+pub fn normalizar_fecha_hora(valor: &str) -> Result<String, String> {
+    let fecha = parse_fecha_emision_iso(valor)?;
+    let hora = match valor.split_whitespace().nth(1) {
+        Some(hora) => NaiveTime::parse_from_str(hora, "%H:%M:%S")
+            .or_else(|_| NaiveTime::parse_from_str(hora, "%H:%M"))
+            .map_err(|_| format!("Hora inválida: '{hora}'. Se esperaba HH:MM."))?
+            .format("%H:%M")
+            .to_string(),
+        None => "00:00".to_string(),
+    };
+
+    Ok(format!("{fecha} {hora}"))
 }
 
 /// Valida que la fecha de emisión no sea anterior a más de 3 días calendarios
@@ -566,6 +585,23 @@ mod tests {
         assert_eq!(parse_fecha_emision_iso("04-09-2026").unwrap(), "2026-09-04");
         // Sin hora.
         assert_eq!(parse_fecha_emision_iso("04/09/2026").unwrap(), "2026-09-04");
+    }
+
+    #[test]
+    fn test_normalizar_fecha_hora() {
+        assert_eq!(
+            normalizar_fecha_hora("27/09/2026 08:05").unwrap(),
+            "2026-09-27 08:05"
+        );
+        assert_eq!(
+            normalizar_fecha_hora("2026-09-27 8:05:42").unwrap(),
+            "2026-09-27 08:05"
+        );
+        assert_eq!(
+            normalizar_fecha_hora("27/09/2026").unwrap(),
+            "2026-09-27 00:00"
+        );
+        assert!(normalizar_fecha_hora("27/09/2026 25:99").is_err());
     }
 
     #[test]

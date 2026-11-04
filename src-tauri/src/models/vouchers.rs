@@ -1,4 +1,6 @@
-use crate::validaciones::{parse_fecha_emision_iso, validar_comprobante, DatosValidacion};
+use crate::validaciones::{
+    normalizar_fecha_hora, parse_fecha_emision_iso, validar_comprobante, DatosValidacion,
+};
 use crate::xml_builder::{
     canonicalize_signed_info, canonicalize_xml, generate_xml, hash_xml_sha256, items_de_venta,
     remove_signature, totales_de, FacturaCuota, FacturaPayload, ItemVenta, Monto,
@@ -211,8 +213,9 @@ pub fn core_create_voucher(
 
     // --- ORQUESTACIÓN DE FIRMA XML ---
     // `cbc:IssueDate` es de tipo `xs:date`, así que debe ir siempre en `YYYY-MM-DD`.
-    // El frontend manda `DD/MM/YYYY HH:MM`; sin normalizar, SUNAT rechaza el XML.
+    // La fecha que se guarda en la BD conserva la hora y también queda en ISO.
     let fecha_emision = parse_fecha_emision_iso(&payload.fecha_de_emision)?;
+    let fecha_de_emision_db = normalizar_fecha_hora(&payload.fecha_de_emision)?;
     // El pago inicial se registra con la misma fecha normalizada del comprobante.
     let fecha_pago_inicial = fecha_emision.clone();
 
@@ -408,7 +411,7 @@ pub fn core_create_voucher(
     tx.execute(
         "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, estado_pago, moneda, tipo_cambio, gravado, igv, total, forma_pago, monto_neto_pendiente, fecha_vencimiento, hash_cpe, xml_firmado, estado_sunat) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
-            payload.fecha_de_emision,
+            fecha_de_emision_db.clone(),
             payload.cliente,
             payload.numero_comprobante,
             estado_pago,
@@ -477,7 +480,7 @@ pub fn core_create_voucher(
 
     Ok(Voucher {
         id,
-        fecha_de_emision: payload.fecha_de_emision,
+        fecha_de_emision: fecha_de_emision_db,
         cliente: payload.cliente,
         numero_comprobante: payload.numero_comprobante,
         estado_validez: "registrado".to_string(),

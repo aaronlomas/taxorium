@@ -10,3 +10,6 @@ pub mod sellers;
 pub mod series;
 pub mod units;
 pub mod vouchers;
+pub mod inventory;
+pub mod reports;
+pub mod restaurant;

@@ -17,6 +17,7 @@
 	import type { Voucher } from '$lib/features/vouchers';
 	import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoiceTypes';
+	import { formatFecha } from '../state/voucherContext';
 	import { saveVoucherFile } from '../services/voucherFile';
 
 	interface Props {
@@ -137,7 +138,7 @@
 						? 'NOTA DE CRÉDITO ELECTRÓNICA'
 						: 'COMPROBANTE ELECTRÓNICO',
 			serie_correlativo: voucher.numero_comprobante,
-			fecha_emision: voucher.fecha_de_emision,
+			fecha_emision: formatFecha(voucher.fecha_de_emision),
 			tipo_cambio: voucher.tipo_cambio ?? undefined,
 			empresa: {
 				ruc: tenant.ruc,

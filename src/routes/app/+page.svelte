@@ -9,7 +9,6 @@
 	import { sellerAuth } from '$lib/features/sellerAuth';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
 	import PosLogin from '$lib/components/ui/features/auth/setups/PosLogin.svelte';
-	import Log from '$lib/components/log/TaxoLog.svelte';
 	import { activeOption } from '$lib/features/navigation';
 
 	$effect(() => {
@@ -74,8 +73,8 @@
 	// Obtenemos la pestaña activa para renderizar el contenido correcto
 	let pestanaActiva = $derived(pestanas.find((p) => p.activo));
 
-	// El componente resuelto para la pestaña activa (null = no registrada)
-	let VistaActiva = $derived(pestanaActiva ? resolveView(pestanaActiva.id) : null);
+	// El componente resuelto (y sus props) para la pestaña activa (null = no registrada)
+	let vistaActiva = $derived(pestanaActiva ? resolveView(pestanaActiva.id) : null);
 
 	// Show PosLogin ONLY on client (caja) nodes when no seller is logged in.
 	// Server nodes go directly to the full app (admin already authenticated via Supabase).
@@ -109,8 +108,12 @@
 					<div class="flex h-full items-center justify-center text-sm text-brand-text-secondary">
 						Selecciona una opción para comenzar
 					</div>
-				{:else if VistaActiva}
-					<VistaActiva />
+				{:else if vistaActiva}
+					{@const Vista = vistaActiva.componente}
+					<!-- `key` aísla el estado de cada pestaña (mismo componente en varias pestañas). -->
+					{#key pestanaActiva?.id}
+						<Vista {...vistaActiva.props} />
+					{/key}
 				{:else}
 					{@const Icon = pestanaActiva?.icono}
 					<div class="flex h-full flex-col items-center justify-center gap-3 text-brand-text-secondary">

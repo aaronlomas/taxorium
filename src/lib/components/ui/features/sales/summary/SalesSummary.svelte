@@ -12,10 +12,7 @@
 
 	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
-	import {
-		formatFecha,
-		parseFecha
-	} from '$lib/components/ui/features/vouchers/state/voucherContext';
+	import { toIsoFecha } from '$lib/components/ui/features/vouchers/state/voucherContext';
 	import { voucherClient, type Voucher } from '$lib/features/vouchers';
 	import { invoke } from '@tauri-apps/api/core';
 	import { save } from '@tauri-apps/plugin-dialog';
@@ -64,21 +61,9 @@
 	let enviosFiltrados = $derived(
 		vouchers.filter((v) => {
 			if (fechaDesde) {
-				// Convertir "DD/MM/YYYY" a "YYYY-MM-DD"
-				const parts = fechaDesde.split('/');
-				if (parts.length === 3) {
-					const desdeStr = `${parts[2]}-${parts[1]}-${parts[0]}`;
-					// Extraer "YYYY-MM-DD" de la fecha de emisión del comprobante (suele venir como ISO o DD/MM/YYYY)
-					let emisionStr = '';
-					if (v.fecha_de_emision.includes('/')) {
-						const ep = v.fecha_de_emision.slice(0, 10).split('/');
-						emisionStr = `${ep[2]}-${ep[1]}-${ep[0]}`;
-					} else {
-						emisionStr = v.fecha_de_emision.slice(0, 10);
-					}
-
-					if (emisionStr < desdeStr) return false;
-				}
+				const desdeStr = toIsoFecha(fechaDesde);
+				const emisionStr = toIsoFecha(v.fecha_de_emision);
+				if (desdeStr && emisionStr && emisionStr < desdeStr) return false;
 			}
 
 			if (!searchTerm.trim()) return true;
@@ -131,8 +116,7 @@
 		const val = (doc as any)[key];
 		if (val === null || val === undefined) return '-';
 		if (key === 'fecha_de_emision') {
-			const s = String(val);
-			return /^\d{2}\/\d{2}\/\d{4}/.test(s) ? s.slice(0, 10) : formatFecha(s);
+			return toIsoFecha(String(val)) || String(val);
 		}
 		if (key === 'codigo_cdr') {
 			const code = String(val);

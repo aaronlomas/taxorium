@@ -89,26 +89,53 @@ export function nextCorrelativo(serie: string): number {
 	return siguiente;
 }
 
-/** Formatea la fecha ISO o DD/MM/AAAA a DD/MM/AAAA para impresión. */
+/** Formatea una fecha ISO o DD/MM/AAAA a DD/MM/AAAA para documentos impresos. */
 export function formatFecha(value?: string): string {
 	if (!value) return '';
-	if (/^\d{2}\/\d{2}\/\d{4}$/.test(value)) return value;
-	const date = new Date(value);
-	if (isNaN(date.getTime())) return value;
+	const soloFecha = value.trim().split(' ')[0];
+	if (/^\d{2}\/\d{2}\/\d{4}$/.test(soloFecha)) return soloFecha;
+	const date = parseFecha(soloFecha);
+	if (!date) return value;
 	const dd = String(date.getDate()).padStart(2, '0');
 	const mm = String(date.getMonth() + 1).padStart(2, '0');
 	return `${dd}/${mm}/${date.getFullYear()}`;
 }
 
+/** Normaliza una fecha ISO o DD/MM/AAAA a ISO 8601 (`YYYY-MM-DD`). */
+export function toIsoFecha(value?: string): string {
+	if (!value) return '';
+	const soloFecha = value.trim().split(' ')[0];
+	if (/^\d{4}-\d{2}-\d{2}$/.test(soloFecha)) return soloFecha;
+	const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(soloFecha);
+	if (slash) {
+		const [, d, m, y] = slash;
+		return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+	}
+	const date = parseFecha(soloFecha);
+	if (!date) return soloFecha;
+	const dd = String(date.getDate()).padStart(2, '0');
+	const mm = String(date.getMonth() + 1).padStart(2, '0');
+	return `${date.getFullYear()}-${mm}-${dd}`;
+}
+
+/** Normaliza una fecha (y hora opcional) a `YYYY-MM-DD HH:MM` para la BD. */
+export function toIsoFechaHora(value?: string, hora?: string): string {
+	const fecha = toIsoFecha(value);
+	if (!fecha) return '';
+	const horaNormalizada = (hora ?? value?.trim().split(' ')[1] ?? '').slice(0, 5);
+	return horaNormalizada ? `${fecha} ${horaNormalizada}` : fecha;
+}
+
 /** Parsea una fecha ISO o DD/MM/AAAA a Date (o null si no es válida). */
 export function parseFecha(value?: string): Date | null {
 	if (!value) return null;
-	const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value);
+	const soloFecha = value.trim().split(' ')[0];
+	const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(soloFecha);
 	if (slash) {
 		const [_, d, m, y] = slash;
 		return new Date(+y, +m - 1, +d);
 	}
-	const dash = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+	const dash = /^(\d{4})-(\d{2})-(\d{2})/.exec(soloFecha);
 	if (dash) {
 		const [_, y, m, d] = dash;
 		return new Date(+y, +m - 1, +d);

@@ -21,8 +21,8 @@
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
 	// MODALES MODULARIZADOS
 	import VoucherDownloadModal from './VoucherDownloadModal.svelte';
-	import VoucherAnularModal from './VoucherAnularModal.svelte';
-	import VoucherPagoModal from './VoucherPagoModal.svelte';
+	import VoucherCancelModal from './VoucherCancelModal.svelte';
+	import VoucherPaymentModal from './VoucherPaymentModal.svelte';
 	import NotaCreditoModal from '../notes/CreditNoteModal.svelte';
 	// SERVICIOS
 	import { invoke } from '@tauri-apps/api/core';
@@ -31,7 +31,7 @@
 	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import { voucherClient, type Voucher } from '$lib/features/vouchers';
-	import { formatFecha } from '$lib/components/ui/features/vouchers/state/voucherContext';
+	import { toIsoFecha } from '$lib/components/ui/features/vouchers/state/voucherContext';
 
 	interface ColumnConfig extends CheckItem {
 		key: keyof Voucher;
@@ -219,8 +219,7 @@
 			return `${symbol} ${num.toFixed(2)}`;
 		}
 		if (key === 'fecha_de_emision') {
-			const s = String(val);
-			return /^\d{2}\/\d{2}\/\d{4}/.test(s) ? s.slice(0, 10) : formatFecha(s);
+			return toIsoFecha(String(val)) || String(val);
 		}
 		if (key === 'moneda') {
 			const labels: Record<string, string> = {
@@ -459,7 +458,7 @@
 </div>
 
 <!-- Modal de Anulación -->
-<VoucherAnularModal
+<VoucherCancelModal
 	bind:isOpen={isAnularOpen}
 	voucher={anularVoucher}
 	onClose={() => (isAnularOpen = false)}
@@ -479,7 +478,7 @@
 />
 
 <!-- Modal de Cobranza (registrar abonos y cuotas) -->
-<VoucherPagoModal
+<VoucherPaymentModal
 	bind:isOpen={isPagoOpen}
 	voucher={pagoVoucher}
 	onClose={() => (isPagoOpen = false)}

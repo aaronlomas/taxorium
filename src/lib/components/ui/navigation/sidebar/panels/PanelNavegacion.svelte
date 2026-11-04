@@ -1,20 +1,18 @@
 <script lang="ts">
 	import { IconChevronDown, IconChevronRight } from '@tabler/icons-svelte';
-
-	// Revisar navigation.ts para agregar nuevos elementos u opciones
-	import {
-		navegacionOperaciones,
-		navegacionRegistros,
-		type ElementoNavegacion
-	} from '../navigation';
 	import { sellerAuth } from '$lib/features/sellerAuth';
 	import { activeOption } from '$lib/features/navigation';
+	import type { ElementoNavegacion, SeccionNavegacion } from '../navigation';
 
-	let { onSeleccionarOpcion }: { onSeleccionarOpcion?: (opcion: ElementoNavegacion) => void } =
-		$props();
+	let {
+		secciones,
+		onSeleccionarOpcion
+	}: {
+		secciones: SeccionNavegacion[];
+		onSeleccionarOpcion?: (opcion: ElementoNavegacion) => void;
+	} = $props();
 
-	// Este estado controla qué menús desplegables quedan abiertos.
-	// Solo tiene sentido para opciones que tienen subitems (ej. Comprobantes).
+	// Menús desplegables abiertos. Solo aplica a elementos con `subitems`.
 	let menusAbiertos = $state<Record<string, boolean>>({});
 
 	function toggleMenu(nombre: string) {
@@ -22,23 +20,17 @@
 	}
 
 	// Filtra las opciones por permisos del seller.
-	// Si no hay sellerAuth, el dueño/admin ve todo.
-	// Las entradas sin accesoRequerido (ej. Dashboard) también se muestran.
+	// Sin sellerAuth (dueño/admin) se ve todo; sin `accesoRequerido` la opción es pública.
 	function filtrar(elementos: ElementoNavegacion[]) {
 		return elementos.filter((el) => {
-			if (!$sellerAuth) return true; // Dueño (Admin) ve todo
-			if (!el.accesoRequerido) return true; // Elementos públicos (ej. Dashboard)
-			// Si tiene acceso específico, verificar que coincida o si tiene acceso a todo (si existiera "all")
+			if (!$sellerAuth) return true;
+			if (!el.accesoRequerido) return true;
 			return $sellerAuth.accesos === el.accesoRequerido;
 		});
 	}
 
-	let operacionesFiltradas = $derived(filtrar(navegacionOperaciones));
-	let registrosFiltrados = $derived(filtrar(navegacionRegistros));
-
-	// Estilos base compartidos para cualquier opción del sidebar.
-	// La diferencia está en si el item es un grupo con submenu (ej. Comprobantes)
-	// o una opción simple (ej. Dashboard, Productos, Clientes).
+	// Estilos compartidos por todos los items; el grupo solo cambia el layout
+	// para dejar espacio a la flecha de expandir/colapsar.
 	function getButtonClass(isActive: boolean, isGroup: boolean) {
 		return [
 			'group flex w-full items-center p-2 transition-colors hover:bg-brand-bg-secondary hover:text-brand-text-hover',
@@ -47,8 +39,6 @@
 		].join(' ');
 	}
 
-	// Estilo del icono: mismo comportamiento para ambos tipos, pero con una regla
-	// ligeramente distinta según el estado activo del item.
 	function getIconClass(isActive: boolean) {
 		return isActive
 			? 'text-brand-text-sky group-hover:text-brand-text-sky'
@@ -56,18 +46,15 @@
 	}
 </script>
 
-{#snippet elementoNav(elemento: ElementoNavegacion)}
-	{@const isGroup = Boolean(elemento.subitems?.length)}
-	{@const isActive = $activeOption?.nombre === elemento.nombre}
+{#snippet itemNavegacion(elemento: ElementoNavegacion)}
+	{@const subitems = elemento.subitems ?? []}
+	{@const isGroup = subitems.length > 0}
 	{@const isExpanded = Boolean(menusAbiertos[elemento.nombre])}
+	{@const isActive =
+		$activeOption?.nombre === elemento.nombre ||
+		subitems.some((subitem) => subitem.nombre === $activeOption?.nombre)}
 
 	<div class="w-full">
-		<!--
-			ESTILO PARA ITEMS CON SUBITEMS:
-			Se usa para elementos tipo "Comprobantes". Tiene flecha de expand/collapse
-			y muestra el submenu debajo. El botón principal mantiene el mismo patrón visual
-			que los items simples, pero con un layout de grupo.
-		-->
 		<button
 			type="button"
 			aria-expanded={isGroup ? isExpanded : undefined}
@@ -98,12 +85,8 @@
 		</button>
 
 		{#if isGroup && isExpanded}
-			<!--
-				SUBITEMS: estilos del submenú. Aquí va la lista interna de cada grupo
-				como Boleta, Factura o Envíos SUNAT dentro de Comprobantes.
-			-->
 			<div class="ml-4 flex flex-col border-l border-brand-border">
-				{#each elemento.subitems ?? [] as subitem}
+				{#each subitems as subitem (subitem.nombre)}
 					{@const isSubActive = $activeOption?.nombre === subitem.nombre}
 					<button
 						type="button"
@@ -125,20 +108,10 @@
 {/snippet}
 
 <nav class="flex flex-1 flex-col overflow-y-auto">
-	<!--
-		Estas dos secciones vienen de arrays distintos en navigation.ts:
-		- operacionesFiltradas: Ventas, Compras
-		- registrosFiltrados: Dashboard, Comprobantes, Productos, Reportes, Clientes...
-		El componente los renderiza en el mismo nav, pero cada elemento puede ir a una rama distinta
-		según si tiene subitems o no.
-	-->
-	<p class="p-2 text-sm text-brand-text-secondary italic">Operaciones</p>
-	{#each operacionesFiltradas as elemento}
-		{@render elementoNav(elemento)}
-	{/each}
-
-	<p class="p-2 text-sm text-brand-text-secondary italic">Registros</p>
-	{#each registrosFiltrados as elemento}
-		{@render elementoNav(elemento)}
+	{#each secciones as seccion (seccion.titulo)}
+		<p class="p-2 text-sm text-brand-text-secondary italic">{seccion.titulo}</p>
+		{#each filtrar(seccion.elementos) as elemento (elemento.nombre)}
+			{@render itemNavegacion(elemento)}
+		{/each}
 	{/each}
 </nav>
