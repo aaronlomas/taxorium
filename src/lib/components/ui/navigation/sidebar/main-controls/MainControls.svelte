@@ -1,19 +1,19 @@
 <script lang="ts">
 	import {
 		IconBuildingStore,
-    IconTag,
+		IconTag,
 		IconUserCircle,
 		IconSettings,
 		IconLogin,
 		IconUserPlus,
 		IconLogout,
-		IconUserSquare,
 		IconDeviceDesktopPin,
 		IconAdjustments
 	} from '@tabler/icons-svelte';
 	import { isAuthenticated, isLoading, auth } from '$lib/features/auth';
 	import { sellerAuth } from '$lib/features/sellerAuth';
 	import { currentTenant, tenantLoading } from '$lib/features/tenant';
+	import { licenseStore, licenseValid } from '$lib/features/license';
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import Dropdown from '$lib/components/core/primitives/navigation/dropdown/Dropdown.svelte';
 	import DropdownItem from '$lib/components/core/primitives/navigation/dropdown/DropdownItem.svelte';
@@ -85,6 +85,21 @@
 			hasAutoOpened = true;
 			modalLoginOpen = true;
 		}
+	});
+
+	// Si el usuario ya inició sesión pero el dispositivo no tiene una licencia
+	// activa, abrimos Mi Cuenta para que vea el panel de activación.
+	let hasAutoOpenedActivation = $state(false);
+	$effect(() => {
+		if (!$isAuthenticated || $sellerAuth) return;
+		if (!$licenseStore.initialized || $licenseStore.valid) {
+			hasAutoOpenedActivation = false;
+			return;
+		}
+		if (hasAutoOpenedActivation) return;
+
+		hasAutoOpenedActivation = true;
+		abrirMiCuenta();
 	});
 </script>
 
@@ -166,17 +181,19 @@
 							<IconUserCircle size={15} stroke={1.5} />
 							Mi Cuenta
 						</DropdownItem>
-						<DropdownItem onclick={abrirPuntosVenta}>
-							<IconDeviceDesktopPin size={15} stroke={1.5} />
-							Mis Puntos de Venta
-						</DropdownItem>
+						{#if $currentTenant}
+							<DropdownItem onclick={abrirPuntosVenta}>
+								<IconDeviceDesktopPin size={15} stroke={1.5} />
+								Mis Puntos de Venta
+							</DropdownItem>
+						{/if}
 					{/if}
 					<DropdownItem variant="danger" onclick={cerrarSesion}>
 						<IconLogout size={15} stroke={1.5} />
 						Cerrar Sesión
 					</DropdownItem>
 				{:else}
-					<!-- No autenticado: iniciar sesión o crear cuenta -->
+					<!-- No autenticado: solo iniciar sesión o crear cuenta -->
 					<DropdownItem onclick={abrirLogin}>
 						<IconLogin size={15} stroke={1.5} />
 						Iniciar Sesión
@@ -186,15 +203,11 @@
 						<IconUserPlus size={15} stroke={1.5} />
 						Crear Cuenta
 					</DropdownItem>
-					<DropdownItem onclick={abrirMiCuenta}>
-						<IconUserSquare size={15} stroke={1.5} />
-						Mi Cuenta
-					</DropdownItem>
 				{/if}
 			{/snippet}
 		</Dropdown>
 
-		{#if !$sellerAuth}
+		{#if $isAuthenticated && !$sellerAuth && $currentTenant && $licenseValid}
 			<Dropdown
 				side="right"
 				align="end"
@@ -238,7 +251,7 @@
 </div>
 
 <!-- Modal: Iniciar Sesión -->
-<Modal bind:isOpen={modalLoginOpen} onClose={() => (modalLoginOpen = false)}>
+<Modal bind:isOpen={modalLoginOpen} onClose={() => (modalLoginOpen = false)} title="Autenticación">
 	<div class="modal-form-wrap">
 		<PanelLogin initialMode="login" onSuccess={() => (modalLoginOpen = false)} />
 	</div>
