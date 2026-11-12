@@ -4,18 +4,18 @@
 	import TabBar from '$lib/components/ui/navigation/tab-bar/TabBar.svelte';
 	import Tab from '$lib/components/ui/navigation/tab-bar/tab/Tab.svelte';
 	import { resolveView } from '$lib/components/ui/navigation/viewRoutes';
-	import { auth, currentUser } from '$lib/features/auth';
+	import { auth, currentUser, isAuthenticated } from '$lib/features/auth';
 	import { tenantStore, currentTenant } from '$lib/features/tenant';
 	import { sellerAuth } from '$lib/features/sellerAuth';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
 	import PosLogin from '$lib/components/ui/features/auth/setups/PosLogin.svelte';
-	import { activeOption } from '$lib/features/navigation';
+	import { activeOption, solicitudNavegacion } from '$lib/features/navigation';
 
 	$effect(() => {
 		if ($currentUser) {
 			// Solo cargamos si no tenemos los datos en memoria para este usuario
 			if (!$currentTenant || $currentTenant.user_id !== $currentUser.id) {
-				tenantStore.load();
+				tenantStore.load($currentUser.id);
 			}
 		} else {
 			tenantStore.clear();
@@ -24,6 +24,16 @@
 
 	// Sin pestañas iniciales: el usuario elige qué módulo abrir desde el sidebar.
 	let pestanas = $state<{ id: string; titulo: string; icono: any; activo: boolean }[]>([]);
+
+	// Al cerrar sesión no deben quedar pestañas abiertas: de lo contrario el
+	// contenido anterior (p. ej. Mis Puntos de Venta) seguiría visible y usable.
+	$effect(() => {
+		if ($isAuthenticated || $sellerAuth) return;
+		if (pestanas.length === 0) return;
+
+		pestanas = [];
+		activeOption.set(null);
+	});
 
 	function seleccionarPestana(id: string) {
 		pestanas = pestanas.map((p) => ({ ...p, activo: p.id === id }));
@@ -52,6 +62,9 @@
 	}
 
 	function manejarSeleccionSidebar(elemento: ElementoNavegacion) {
+		// Sin sesión (de dueño o de vendedor) no se abre ningún módulo.
+		if (!$isAuthenticated && !$sellerAuth) return;
+
 		activeOption.set(elemento);
 
 		const existe = pestanas.find((p) => p.id === elemento.nombre);
@@ -69,6 +82,14 @@
 			pestanas = [...pestanas.map((p) => ({ ...p, activo: false })), nuevaPestana];
 		}
 	}
+
+	// Navegación programática solicitada por una vista (p. ej. "Ver Todo").
+	$effect(() => {
+		const solicitud = $solicitudNavegacion;
+		if (!solicitud) return;
+		solicitudNavegacion.set(null);
+		manejarSeleccionSidebar(solicitud);
+	});
 
 	// Obtenemos la pestaña activa para renderizar el contenido correcto
 	let pestanaActiva = $derived(pestanas.find((p) => p.activo));
@@ -89,7 +110,7 @@
 	>
 		<Sidebar onSeleccionarOpcion={manejarSeleccionSidebar} />
 
-		<div class="flex min-h-0 min-w-0 flex-col">
+		<div class="flex h-full min-h-0 min-w-0 flex-col">
 			<TabBar>
 				{#each pestanas as pestana (pestana.id)}
 					<Tab
@@ -103,10 +124,14 @@
 			</TabBar>
 
 			<!-- El área de contenido renderiza dinámicamente según el registro de vistas -->
-			<div class="min-h-0 flex-1 overflow-y-scroll bg-brand-bg-secondary px-1">
+			<div class="h-full min-h-0 flex-1 overflow-hidden bg-brand-bg-secondary px-1">
 				{#if pestanas.length === 0}
 					<div class="flex h-full items-center justify-center text-sm text-brand-text-secondary">
-						Selecciona una opción para comenzar
+						{#if !$isAuthenticated && !$sellerAuth}
+							Inicia sesión o crea una cuenta para comenzar.
+						{:else}
+							Selecciona una opción para comenzar
+						{/if}
 					</div>
 				{:else if vistaActiva}
 					{@const Vista = vistaActiva.componente}
@@ -116,7 +141,9 @@
 					{/key}
 				{:else}
 					{@const Icon = pestanaActiva?.icono}
-					<div class="flex h-full flex-col items-center justify-center gap-3 text-brand-text-secondary">
+					<div
+						class="flex h-full flex-col items-center justify-center gap-3 text-brand-text-secondary"
+					>
 						{#if Icon}
 							<Icon size={48} stroke={1.5} class="text-brand-text-secondary" />
 						{/if}

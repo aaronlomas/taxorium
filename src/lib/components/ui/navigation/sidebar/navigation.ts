@@ -15,9 +15,10 @@ import {
 	IconFirstAidKit
 } from '@tabler/icons-svelte';
 
-import DashboardView from '../../features/dashboard/Dashboard.svelte';
+import DashboardView from '../../features/dashboard/DashboardView.svelte';
 import ProductsView from '../../features/products/ProductsView.svelte';
 import ReportsView from '../../features/reports/ReportsView.svelte';
+import CashSessionsView from '../../features/reports/cash-sessions/CashSessionsView.svelte';
 import CustomersView from '../../features/customers/CustomersView.svelte';
 import VendorsView from '../../features/vendors/VendorsView.svelte';
 import InventoryView from '../../features/inventory/InventoryView.svelte';
@@ -27,8 +28,9 @@ import SalesSummaryView from '../../features/sales/summary/SalesSummary.svelte';
 import SalesReceiptView from '../../features/vouchers/components/SalesReceiptView.svelte';
 import InvoiceView from '../../features/vouchers/components/InvoiceView.svelte';
 import PanelPurchaseView from '../../features/purchase/panel/PurchaseView.svelte';
-import PurchaseRecords from '../../features/purchase/records/PurchaseRecords.svelte';
+import PurchaseRecordsView from '../../features/purchase/records/PurchaseRecordsView.svelte';
 import RestaurantView from '../../complements/restaurant/RestaurantView.svelte';
+import CashView from '../../features/cash/CashView.svelte';
 
 /**
  * Una opción navegable del sidebar.
@@ -70,7 +72,8 @@ export const navegacionOperaciones: ElementoNavegacion[] = [
 	{
 		nombre: 'Caja',
 		icono: IconCashRegister,
-		accesoRequerido: 'cash'
+		accesoRequerido: 'cash',
+		vista: CashView
 	}
 ];
 
@@ -82,11 +85,10 @@ export const navegacionRegistros: ElementoNavegacion[] = [
 		icono: IconReceipt,
 		accesoRequerido: 'sales',
 		subitems: [
-			{ nombre: 'Boleta de Venta', vista: SalesReceiptView },
-			{ nombre: 'Factura', vista: InvoiceView },
-			{ nombre: 'Anulaciones', vista: SalesSummaryView },
-			{ nombre: 'Nota de Crédito' },
-			{ nombre: 'Nota de Débito' }
+			{ nombre: 'Boletas de Venta', vista: SalesReceiptView },
+			{ nombre: 'Facturas', vista: InvoiceView },
+			{ nombre: 'Notas de Crédito' },
+			{ nombre: 'Notas de Débito' }
 		]
 	},
 	{ nombre: 'Productos', icono: IconPackages, accesoRequerido: 'products', vista: ProductsView },
@@ -97,7 +99,8 @@ export const navegacionRegistros: ElementoNavegacion[] = [
 		subitems: [
 			{ nombre: 'Gestión y Operativos', vista: ReportsView, props: { categoria: 'operativos' } },
 			{ nombre: 'Auditoría SUNAT', vista: ReportsView, props: { categoria: 'auditoria_sunat' } },
-			{ nombre: 'Contables SIRE', vista: ReportsView, props: { categoria: 'contables' } }
+			{ nombre: 'Contables SIRE', vista: ReportsView, props: { categoria: 'contables' } },
+			{ nombre: 'Sesiones de Caja', vista: CashSessionsView }
 		]
 	},
 	{ nombre: 'Clientes', icono: IconUsers, accesoRequerido: 'customers', vista: CustomersView },
@@ -113,8 +116,8 @@ export const navegacionRegistros: ElementoNavegacion[] = [
 		icono: IconShoppingBag,
 		accesoRequerido: 'shop',
 		subitems: [
-			{ nombre: 'Panel', vista: PanelPurchaseView },
-			{ nombre: 'Registros', vista: PurchaseRecords }
+			{ nombre: 'Panel de Compras', vista: PanelPurchaseView },
+			{ nombre: 'Lista de Compras', vista: PurchaseRecordsView }
 		]
 	},
 	{ nombre: 'Editar Plantillas', icono: IconFileInvoice, vista: DesignerPreviewView }

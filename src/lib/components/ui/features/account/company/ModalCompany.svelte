@@ -6,6 +6,7 @@
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import { open } from '@tauri-apps/plugin-dialog';
 	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
+	import { isValidField } from '$lib/components/core/validation';
 
 	let { isOpen = $bindable(), onClose }: { isOpen: boolean; onClose: () => void } = $props();
 
@@ -25,9 +26,6 @@
 	// certificado_path y clave_cert viven en SQLite local (sin internet).
 	let certificadoPath = $state('');
 	let certificadoPassword = $state('');
-
-	let rucValid = $state<boolean | null>(true);
-	let rucValidating = $state(false);
 
 	let saving = $state(false);
 	let errorMsg = $state('');
@@ -52,8 +50,6 @@
 
 			errorMsg = '';
 			successMsg = '';
-			rucValid = true;
-			rucValidating = false;
 
 			// Config local (SQLite, no necesita internet)
 			(async () => {
@@ -71,10 +67,6 @@
 		});
 	});
 
-	function isValidRuc(r: string): boolean {
-		return /^(10|20)\d{9}$/.test(r);
-	}
-
 	async function handleSelectCertificado() {
 		try {
 			const selected = await open({
@@ -89,22 +81,11 @@
 		}
 	}
 
-	async function validateRuc() {
-		if (!isValidRuc(ruc)) {
-			rucValid = false;
-			return;
-		}
-		rucValidating = true;
-		await new Promise((r) => setTimeout(r, 500));
-		rucValid = true;
-		rucValidating = false;
-	}
-
 	async function handleSave() {
 		errorMsg = '';
 		successMsg = '';
 
-		if (!ruc || !isValidRuc(ruc)) {
+		if (!ruc || !isValidField('ruc', ruc)) {
 			errorMsg = 'Ingresa un RUC válido (11 dígitos).';
 			return;
 		}
@@ -204,8 +185,8 @@
 </script>
 
 <Modal bind:isOpen {onClose} title="Configuración de Empresa">
-	<div class="max-h-[80vh] overflow-y-auto">
-		<p class="px-2 pt-2 text-sm leading-relaxed text-neutral-300">
+	<div class="max-h-[80vh]">
+		<p class="px-2 pt-2 text-sm leading-relaxed text-brand-text-secondary">
 			Esta información se mostrará en los comprobantes.
 		</p>
 		<FormCompany
@@ -221,9 +202,6 @@
 			bind:claveSol
 			bind:certificadoPath
 			bind:certificadoPassword
-			bind:rucValid
-			bind:rucValidating
-			{validateRuc}
 			onSelectCertificado={handleSelectCertificado}
 			onSave={handleSave}
 			{saving}

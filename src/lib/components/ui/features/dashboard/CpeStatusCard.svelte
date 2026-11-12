@@ -34,15 +34,11 @@
 
 	function getEstadoClass(estado: number): string {
 		switch (estado) {
-			case 2: return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400';
-			case 3: return 'border-red-500/30 bg-red-500/10 text-red-400';
-			case 4: return 'border-neutral-500/30 bg-neutral-500/10 text-neutral-400';
-			default: return 'border-amber-500/30 bg-amber-500/10 text-amber-400';
+			case 2: return 'border-0 bg-emerald-500/10 text-emerald-400';
+			case 3: return 'border-0 bg-red-500/10 text-red-400';
+			case 4: return 'border-0 bg-neutral-500/10 text-neutral-400';
+			default: return 'border-0 bg-amber-500/10 text-amber-400';
 		}
-	}
-
-	function formatFecha(f: string) {
-		return f.split('T')[0];
 	}
 
 	function soles(val: number, moneda: string) {

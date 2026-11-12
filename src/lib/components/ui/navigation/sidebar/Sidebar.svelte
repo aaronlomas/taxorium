@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { isAuthenticated } from '$lib/features/auth';
+	import { licenseValid } from '$lib/features/license';
 	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
 	import MainControls from './main-controls/MainControls.svelte';
 	import PanelNavegacion from './panels/PanelNavegacion.svelte';
@@ -33,7 +34,7 @@
 
 	// Mantener el sidebar encogido mientras no haya una sesión iniciada
 	$effect(() => {
-		if (!$isAuthenticated) {
+		if (!$isAuthenticated || !$licenseValid) {
 			seccionActiva = null;
 		}
 	});

@@ -17,8 +17,10 @@
 	import type { Voucher } from '$lib/features/vouchers';
 	import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoiceTypes';
+	import { extractDigestValue } from '$lib/components/ui/features/print/invoiceQr';
 	import { formatFecha } from '../state/voucherContext';
 	import { saveVoucherFile } from '../services/voucherFile';
+	import { formatAmountInWords } from '$lib/components/ui/features/print/amountToText';
 
 	interface Props {
 		isOpen: boolean;
@@ -57,11 +59,10 @@
 			return;
 		}
 
-		const CURRENCY_LABEL: Record<string, string> = { PEN: 'SOLES', USD: 'DÓLARES', EUR: 'EUROS' };
-
 		let parsedItems: PrintableInvoiceData['items'] | null = null;
 		let parsedCliente: PrintableInvoiceData['cliente'] | null = null;
 		let parsedFormaPago: string | undefined = undefined;
+		let parsedHash: string | undefined = undefined;
 
 		try {
 			const xmlBytes = await invoke<number[]>('descargar_documento_sunat', {
@@ -72,6 +73,9 @@
 				const xmlStr = new TextDecoder().decode(new Uint8Array(xmlBytes));
 				const parser = new DOMParser();
 				const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+
+				// El XML firmado guarda en DigestValue el hash que exige el QR.
+				parsedHash = extractDigestValue(xmlStr) || undefined;
 
 				const customerParty = xmlDoc.getElementsByTagNameNS('*', 'AccountingCustomerParty')[0];
 				if (customerParty) {
@@ -150,7 +154,10 @@
 			},
 			cliente: parsedCliente ?? {
 				tipo_doc: voucher.numero_comprobante.startsWith('F') ? 'RUC' : 'DNI',
-				num_doc: '',
+				// Para boletas sin XML parseable se usa '00000000' (Clientes Varios)
+				// en lugar de cadena vacía, para que buildInvoiceQrString lo trate
+				// como sinDocumento y genere la cadena QR correctamente.
+				num_doc: voucher.numero_comprobante.startsWith('F') ? '' : '00000000',
 				nombre_o_razon_social: voucher.cliente
 			},
 			items:
@@ -170,7 +177,7 @@
 				gravado: voucher.gravado,
 				igv: voucher.igv,
 				total: voucher.total,
-				total_letras: `SON: ${voucher.total.toFixed(2)} ${CURRENCY_LABEL[voucher.moneda] ?? voucher.moneda}`
+				total_letras: formatAmountInWords(voucher.total, voucher.moneda)
 			},
 			forma_pago: parsedFormaPago ?? voucher.forma_pago ?? 'Contado',
 			estado_pago:
@@ -179,7 +186,7 @@
 					: voucher.estado_pago === 'parcial'
 						? 'Parcial'
 						: 'Pendiente',
-			hash_cpe: voucher.hash_cpe ?? undefined
+			hash_cpe: voucher.hash_cpe ?? parsedHash
 		};
 
 		const base = window.location.origin;
@@ -358,7 +365,7 @@
 					<div class="flex gap-3 p-3">
 						<button
 							type="button"
-							class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary hover:bg-brand-bg-hover px-3 py-1.5 text-xs font-medium text-brand-text-secondary disabled:cursor-not-allowed disabled:opacity-40"
+							class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary hover:bg-brand-bg-hover disabled:cursor-not-allowed disabled:opacity-40"
 							onclick={() => handleDescargarPdf('a4')}
 						>
 							<IconPrinter size={15} />
@@ -366,7 +373,7 @@
 						</button>
 						<button
 							type="button"
-							class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary hover:bg-brand-bg-hover px-3 py-1.5 text-xs font-medium text-brand-text-secondary disabled:cursor-not-allowed disabled:opacity-40"
+							class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary hover:bg-brand-bg-hover disabled:cursor-not-allowed disabled:opacity-40"
 							onclick={() => handleDescargarPdf('ticket80mm')}
 						>
 							<IconReceipt size={15} />
@@ -404,7 +411,7 @@
 					<div class="p-3">
 						<button
 							type="button"
-							class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary hover:bg-brand-bg-hover px-3 py-1.5 text-xs font-medium text-brand-text-secondary disabled:cursor-not-allowed disabled:opacity-40"
+							class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary hover:bg-brand-bg-hover disabled:cursor-not-allowed disabled:opacity-40"
 							onclick={handleDescargarXml}
 							disabled={isDownloadingXml}
 						>
@@ -472,7 +479,7 @@
 					<div class="flex gap-3 p-3">
 						<button
 							type="button"
-							class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary hover:bg-brand-bg-hover px-3 py-1.5 text-xs font-medium text-brand-text-secondary disabled:cursor-not-allowed disabled:opacity-40"
+							class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary hover:bg-brand-bg-hover disabled:cursor-not-allowed disabled:opacity-40"
 							onclick={handleDescargarCdr}
 							disabled={isDownloadingCdr || (voucher.estado_sunat === 0 && !voucher.codigo_cdr)}
 							title={voucher.estado_sunat === 0 && !voucher.codigo_cdr

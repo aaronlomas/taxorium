@@ -3,9 +3,17 @@
 	import Input from '$lib/components/core/primitives/forms/Input.svelte';
 	import Select from '$lib/components/core/primitives/forms/Select.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
+	import { onMount } from 'svelte';
+	import { validateField, type ValidationName } from '$lib/components/core/validation';
 
 	import { vendorClient, type CreateVendorPayload } from '$lib/features/vendors';
 	import { vendorsStore, editingVendor } from '$lib/features/vendors';
+	import {
+		catalogoStore,
+		departamentosOptions,
+		provinciasOptions,
+		distritosOptions
+	} from '$lib/features/catalogos';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import { IconSearch } from '@tabler/icons-svelte';
 
@@ -38,6 +46,74 @@
 	];
 
 	const paises = [{ value: 'PERU', label: 'PERU' }];
+
+	const provinciasDisponibles = $derived($provinciasOptions(departamento));
+	const distritosDisponibles = $derived($distritosOptions(departamento, provincia));
+
+	function coincide(a: string, b: string): boolean {
+		return a.localeCompare(b, 'es', { sensitivity: 'base' }) === 0;
+	}
+
+	onMount(() => {
+		catalogoStore.load();
+	});
+
+	// Al cambiar de departamento o provincia se descartan las selecciones que
+	// ya no pertenecen al nivel superior.
+	$effect(() => {
+		if (!$catalogoStore.loaded) return;
+		if (provincia && !provinciasDisponibles.some((o) => coincide(String(o.value), provincia))) {
+			provincia = '';
+		}
+	});
+
+	$effect(() => {
+		if (!$catalogoStore.loaded) return;
+		if (distrito && !distritosDisponibles.some((o) => coincide(String(o.value), distrito))) {
+			distrito = '';
+		}
+	});
+
+	const DOCUMENT_VALIDATION: Record<string, ValidationName> = {
+		RUC: 'ruc',
+		DNI: 'dni'
+	};
+
+	const documentValidation = $derived(DOCUMENT_VALIDATION[tipo_documento]);
+
+	function validateForm(): boolean {
+		// La obligatoriedad es responsabilidad del formulario (validation.ts
+		// considera válidos los valores vacíos).
+		if (!numero_documento.trim() || !nombre.trim()) {
+			error = 'Número de documento y razón social/nombre son requeridos';
+			return false;
+		}
+
+		// Los errores de formato se muestran inline en cada Input; el banner
+		// solo conserva el mensaje hasta que el usuario empiece a corregir.
+		if (documentValidation) {
+			const documentResult = validateField(documentValidation, numero_documento);
+			if (!documentResult.valid) {
+				error = documentResult.message;
+				return false;
+			}
+		}
+
+		const phoneResult = validateField('telefono', telefono);
+		if (!phoneResult.valid) {
+			error = phoneResult.message;
+			return false;
+		}
+
+		const emailResult = validateField('email', correo);
+		if (!emailResult.valid) {
+			error = emailResult.message;
+			return false;
+		}
+
+		error = '';
+		return true;
+	}
 
 	// Sync with editingVendor
 	$effect(() => {
@@ -80,13 +156,22 @@
 		error = '';
 	}
 
+	// El banner muestra errores de envío; al editar un campo se limpia y el
+	// feedback de formato queda a cargo del Input.
+	$effect(() => {
+		void tipo_documento;
+		void numero_documento;
+		void nombre;
+		void telefono;
+		void correo;
+		error = '';
+	});
+
 	async function handleSubmit() {
-		if (!numero_documento.trim() || !nombre.trim()) {
-			error = 'Número de documento y razón social/nombre son requeridos';
+		if (!validateForm()) {
 			return;
 		}
 
-		error = '';
 		loading = true;
 
 		try {
@@ -138,9 +223,9 @@
 {#snippet sunatButton()}
 	<button
 		type="button"
-		class="flex h-full items-center justify-center gap-1 border-l border-brand-border px-3 text-xs font-medium text-brand-text-secondary hover:text-brand-text-primary"
+		class="flex h-full cursor-pointer items-center justify-center text-xs font-medium text-brand-text-secondary hover:text-brand-text-primary"
 	>
-		<IconSearch size={14} /> SUNAT
+		<IconSearch size={14} />
 	</button>
 {/snippet}
 
@@ -166,6 +251,7 @@
 				action={sunatButton}
 				bind:value={numero_documento}
 				placeholder="99999"
+				validation={documentValidation}
 			/>
 		</div>
 
@@ -191,21 +277,51 @@
 				id="departamento"
 				label="Departamento"
 				bind:value={departamento}
+				options={$departamentosOptions}
 				placeholder="Seleccionar"
+        allowEmpty
 			/>
-			<Select id="provincia" label="Provincia" bind:value={provincia} placeholder="Seleccionar" />
+			<Select
+				id="provincia"
+				label="Provincia"
+				bind:value={provincia}
+				options={provinciasDisponibles}
+				disabled={!departamento}
+				placeholder="Seleccionar"
+        allowEmpty
+			/>
 		</div>
 
 		<div class="grid grid-cols-3 gap-4">
-			<Select id="distrito" label="Distrito" bind:value={distrito} placeholder="Seleccionar" />
+			<Select
+				id="distrito"
+				label="Distrito"
+				bind:value={distrito}
+				options={distritosDisponibles}
+				disabled={!provincia}
+				placeholder="Seleccionar"
+        allowEmpty
+			/>
 			<div class="col-span-2">
 				<Input id="direccion" label="Dirección" variant="simple" bind:value={direccion} />
 			</div>
 		</div>
 
 		<div class="grid grid-cols-2 gap-4">
-			<Input id="telefono" label="Teléfono" variant="simple" bind:value={telefono} />
-			<Input id="correo" label="Correo electrónico" variant="simple" bind:value={correo} />
+			<Input
+				id="telefono"
+				label="Teléfono"
+				variant="simple"
+				bind:value={telefono}
+				validation="telefono"
+			/>
+			<Input
+				id="correo"
+				label="Correo electrónico"
+				variant="simple"
+				bind:value={correo}
+				validation="email"
+			/>
 		</div>
 
 		<div class="grid grid-cols-2 gap-4">

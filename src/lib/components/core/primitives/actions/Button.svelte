@@ -34,7 +34,7 @@
 	// Definición de estilos
 	const variants = {
 		primary:
-			'border-0 text-white bg-blue-900 whitespace-nowrap hover:bg-blue-500 focus-within:border-brand-border-sky hover:shadow-none shadow-[2px_-2px_0px_0px_var(--color-brand-bg-blue)]',
+			'border-0 text-white bg-blue-900 whitespace-nowrap hover:bg-blue-500 focus-within:border-brand-border-sky hover:shadow-none shadow-[2px_-2px_0px_0px_var(--color-brand-bg-blue)] gap-2',
 		secondary:
 			'border-0 text-white bg-emerald-900 hover:bg-brand-bg-emerald whitespace-nowrap focus-within:border-brand-border-sky hover:shadow-none shadow-[2px_-2px_0px_0px_#009966]',
 		danger:

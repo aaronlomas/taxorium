@@ -36,6 +36,9 @@
 	let authPendiente = $derived(!$isAuthenticated && !$isLoading);
 	let tenantPendiente = $derived($isAuthenticated && !$currentTenant && !$tenantLoading);
 	let cuentaPendiente = $derived(authPendiente || tenantPendiente);
+	let licenciaBloqueada = $derived(
+		$isAuthenticated && (!$licenseStore.initialized || !$licenseValid)
+	);
 
 	// Modales
 	let modalLoginOpen = $state(false);
@@ -113,14 +116,17 @@
 		<!-- SECCIÓN DE REGISTROS GENERALES -->
 		<button
 			type="button"
-			disabled={cuentaPendiente}
-			class="flex cursor-pointer justify-center p-2 text-brand-text-secondary transition-colors {cuentaPendiente
+			disabled={cuentaPendiente || licenciaBloqueada}
+			class="flex justify-center p-2 text-brand-text-secondary transition-colors {cuentaPendiente ||
+			licenciaBloqueada
 				? 'cursor-not-allowed opacity-30'
-				: 'hover:text-brand-text-hover'} {seccionActiva === 'registros'
+				: 'cursor-pointer hover:text-brand-text-hover'} {seccionActiva === 'registros'
 				? 'border-l-2 border-l-blue-500'
 				: ''}"
 			aria-label="Toggle Panel Registros"
-			onclick={() => cambiarSeccion('registros')}
+			onclick={() => {
+				if (!cuentaPendiente && !licenciaBloqueada) cambiarSeccion('registros');
+			}}
 		>
 			<IconBuildingStore
 				size={28}
@@ -130,14 +136,17 @@
 		<!-- SECCIÓN DE RUBROS -->
 		<button
 			type="button"
-			disabled={cuentaPendiente}
-			class="flex cursor-pointer justify-center p-2 text-brand-text-secondary transition-colors {cuentaPendiente
+			disabled={cuentaPendiente || licenciaBloqueada}
+			class="flex justify-center p-2 text-brand-text-secondary transition-colors {cuentaPendiente ||
+			licenciaBloqueada
 				? 'cursor-not-allowed opacity-30'
-				: 'hover:text-brand-text-hover'} {seccionActiva === 'rubros'
+				: 'cursor-pointer hover:text-brand-text-hover'} {seccionActiva === 'rubros'
 				? 'border-l-2 border-l-blue-500'
 				: ''}"
 			aria-label="Toggle Panel Rubros"
-			onclick={() => cambiarSeccion('rubros')}
+			onclick={() => {
+				if (!cuentaPendiente && !licenciaBloqueada) cambiarSeccion('rubros');
+			}}
 		>
 			<IconTag
 				size={28}

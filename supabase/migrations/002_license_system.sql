@@ -61,9 +61,9 @@ BEGIN
     v_key := v_key || '-' || v_segment;
   END LOOP;
 
-  -- Insertar en la tabla licenses
-  INSERT INTO public.licenses (tenant_id, license_key, expiry_at)
-  VALUES (p_tenant_id, v_key, p_expiry_at);
+  -- Insertar en la tabla licenses con estado activa = TRUE por defecto
+  INSERT INTO public.licenses (tenant_id, license_key, expiry_at, activa)
+  VALUES (p_tenant_id, v_key, p_expiry_at, TRUE);
 
   RETURN v_key;
 END;
@@ -99,3 +99,42 @@ BEGIN
   RETURN v_updated > 0;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================
+-- REALTIME: Suscripción a cambios de licencias (corte en tiempo real)
+-- ============================================================
+ALTER PUBLICATION supabase_realtime ADD TABLE public.licenses;
+ALTER TABLE public.licenses REPLICA IDENTITY FULL;
+
+-- Broadcast automático cuando una licencia cambia de estado (activa, revocada, vencimiento)
+CREATE OR REPLACE FUNCTION public.broadcast_license_changes()
+RETURNS trigger AS $$
+BEGIN
+  IF (OLD.activa IS DISTINCT FROM NEW.activa) OR
+     (OLD.revocada IS DISTINCT FROM NEW.revocada) OR
+     (OLD.expiry_at IS DISTINCT FROM NEW.expiry_at) OR
+     (OLD.device_id IS DISTINCT FROM NEW.device_id) THEN
+
+    PERFORM realtime.send(
+      jsonb_build_object(
+        'license_id', NEW.id,
+        'activa', NEW.activa,
+        'revocada', NEW.revocada,
+        'reason', NEW.revocada_reason,
+        'expiry_at', NEW.expiry_at,
+        'device_id', NEW.device_id
+      ),
+      'license_status',
+      'license:' || NEW.id::text,
+      false
+    );
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS trg_broadcast_license_changes ON public.licenses;
+CREATE TRIGGER trg_broadcast_license_changes
+AFTER UPDATE ON public.licenses
+FOR EACH ROW EXECUTE FUNCTION public.broadcast_license_changes();

@@ -98,9 +98,9 @@
 </script>
 
 <div class="grid h-full grid-rows-[auto_1fr] gap-2 text-sm">
-	<div class="rounded-md border border-neutral-800 p-2 text-sm">
+	<div class="rounded-md bg-brand-bg-primary border border-brand-border p-2 text-sm">
 		<div class="flex items-center gap-2">
-			<h1 class="text-xs font-semibold tracking-wider text-neutral-400 uppercase">Filtrar</h1>
+			<h1 class="text-xs font-semibold tracking-wider text-brand-text-secondary uppercase">Filtrar</h1>
 			<div class="grid w-full grid-cols-[auto_1fr] items-center gap-2 p-1">
 				<Option options={VENDEDORES} />
 				<Search bind:value={searchQuery} placeholder="Buscar por usuario o dominio..." />
@@ -109,7 +109,7 @@
 	</div>
 
 	{#if $sellersStore.length === 0}
-		<div class="p-8 text-center text-neutral-500">No hay vendedores registrados todavía.</div>
+		<div class="p-8 text-center text-brand-text-secondary">No hay vendedores registrados todavía.</div>
 	{:else}
 		<Table>
 			{#snippet head()}
@@ -145,12 +145,12 @@
 						{#snippet cellPass()}
 							<div class="inline-flex items-center gap-2">
 								{#if $sellerPasswordCache[seller.id] !== undefined}
-									<span class="font-mono text-neutral-300">
+									<span class="font-mono text-brand-text-secondary">
 										{visibleKeys[seller.id] ? $sellerPasswordCache[seller.id] : '••••••••'}
 									</span>
 									<button
 										type="button"
-										class="mb-0.5 text-neutral-500 transition-colors hover:text-neutral-200"
+										class="mb-0.5 text-brand-text-secondary transition-colors hover:text-brand-text-primary"
 										onclick={() => toggleVisibility(seller.id)}
 										title={visibleKeys[seller.id] ? 'Ocultar' : 'Mostrar'}
 										disabled={loadingKeys[seller.id]}
@@ -227,7 +227,7 @@
 						{/snippet}
 						{@render cell({
 							colspan: 9,
-							class: 'p-4 text-center text-neutral-500',
+							class: 'p-4 text-center text-brand-text-secondary',
 							children: emptyState
 						})}
 					</tr>

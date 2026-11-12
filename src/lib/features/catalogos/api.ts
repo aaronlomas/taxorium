@@ -1,13 +1,16 @@
 import { ApiClient } from '$lib/core/http';
 import type {
 	Afectacion,
+	CreateSeriePayload,
 	Moneda,
 	Serie,
 	Sede,
 	TipoComprobante,
 	TipoOperacion,
 	TipoPago,
-	Unidad
+	Ubigeo,
+	Unidad,
+	UpdateSedePayload
 } from './types';
 
 class CatalogoClient extends ApiClient {
@@ -21,6 +24,12 @@ class CatalogoClient extends ApiClient {
 
 	async getSedes(): Promise<Sede[]> {
 		return this.request<Sede[]>('api/sedes', 'get_sedes');
+	}
+
+	async updateSede(id: number, payload: UpdateSedePayload): Promise<Sede> {
+		return this.request<Sede>(`api/sedes/${id}`, 'update_sede', { method: 'PUT' }, payload, {
+			id
+		});
 	}
 
 	async getAfectacionesVenta(): Promise<Afectacion[]> {
@@ -43,8 +52,28 @@ class CatalogoClient extends ApiClient {
 		return this.request<TipoComprobante[]>('api/tipos_comprobante', 'get_tipos_comprobante');
 	}
 
+	async getUbigeos(): Promise<Ubigeo[]> {
+		return this.request<Ubigeo[]>('api/ubigeos', 'get_ubigeos');
+	}
+
 	async getSeries(): Promise<Serie[]> {
 		return this.request<Serie[]>('api/series', 'get_series');
+	}
+
+	async createSerie(payload: CreateSeriePayload): Promise<Serie> {
+		return this.request<Serie>('api/series', 'create_serie', { method: 'POST' }, payload);
+	}
+
+	async updateSerie(id: number, payload: CreateSeriePayload): Promise<Serie> {
+		return this.request<Serie>(`api/series/${id}`, 'update_serie', { method: 'PUT' }, payload, {
+			id
+		});
+	}
+
+	async deleteSerie(id: number): Promise<void> {
+		return this.request<void>(`api/series/${id}`, 'delete_serie', { method: 'DELETE' }, undefined, {
+			id
+		});
 	}
 }
 

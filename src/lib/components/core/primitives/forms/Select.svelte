@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { IconChevronDown } from '@tabler/icons-svelte';
+	import { IconCheck, IconChevronDown, IconSquare } from '@tabler/icons-svelte';
 
 	export interface OptionItem {
 		value: string | number;
@@ -9,7 +9,7 @@
 	interface Props {
 		label?: string;
 		error?: string;
-		value?: string | number;
+		value?: string | number | (string | number)[];
 		options?: (OptionItem | string | number)[];
 		id?: string;
 		containerClass?: string;
@@ -17,12 +17,16 @@
 		placeholder?: string;
 		required?: boolean;
 		disabled?: boolean;
+		/** Si es true, cada opción del desplegable se renderiza con un check visual al lado. */
+		check?: boolean;
 		/** Si es false (default), se comporta como Select fijo. Si es true, permite escribir libremente. */
 		editable?: boolean;
 		/** Si es true, permite buscar/filtrar opciones sin escribir un valor libre. */
 		search?: boolean;
 		/** Si es true y la búsqueda o edición está activa, filtra las opciones según lo que escribe el usuario */
 		filterOptions?: boolean;
+		/** Si es true, agrega una opción vacía con label 'Ninguno' al inicio del desplegable. */
+		allowEmpty?: boolean;
 	}
 
 	let {
@@ -36,9 +40,11 @@
 		placeholder = 'Seleccionar...',
 		required = false,
 		disabled = false,
+		check = false,
 		editable = false,
 		search = false,
-		filterOptions = true
+		filterOptions = true,
+		allowEmpty = false
 	}: Props = $props();
 
 	let isOpen = $state(false);
@@ -48,6 +54,12 @@
 	const DROPDOWN_MAX_H = 240; // max-h-60 = 15rem ≈ 240px
 	let wrapperElement: HTMLDivElement | undefined = $state();
 	let searchInput = $state(''); // Captura lo que el usuario digita de forma independiente
+
+	const EMPTY_OPTION: OptionItem = { value: '', label: 'Ninguno' };
+
+	function matchesValue(optionValue: string | number, currentValue: string | number | undefined) {
+		return String(optionValue) === String(currentValue ?? '');
+	}
 
 	let normalizedOptions = $derived(
 		options.map((opt) => {
@@ -59,27 +71,73 @@
 		})
 	);
 
+	let mergedOptions = $derived.by(() => {
+		const base = allowEmpty ? [EMPTY_OPTION, ...normalizedOptions] : normalizedOptions;
+		const unique = new Map<string, OptionItem>();
+
+		for (const option of base) {
+			const key = String(option.value);
+			if (!unique.has(key)) unique.set(key, option);
+		}
+
+		return [...unique.values()];
+	});
+
 	const isSearchMode = $derived(search && !editable);
+
+	function selectedValues(): Array<string | number> {
+		if (Array.isArray(value)) return value;
+		if (value === undefined || value === null || value === '') return [];
+		return [value];
+	}
+
+	function isOptionSelected(optionValue: string | number) {
+		if (!check) return matchesValue(optionValue, value as string | number | undefined);
+		return selectedValues().some((selectedValue) => matchesValue(optionValue, selectedValue));
+	}
 
 	// Calcula dinámicamente qué mostrar en el input sin provocar bucles de efectos
 	let displayValue = $derived.by(() => {
 		if ((editable || isSearchMode) && isOpen) return searchInput;
-		const matchedOption = normalizedOptions.find((opt) => opt.value === value);
+		if (check) {
+			const selected = selectedValues();
+			if (!selected.length) return '';
+			if (selected.length === 1) {
+				const matchedOption = normalizedOptions.find((opt) => matchesValue(opt.value, selected[0]));
+				return matchedOption ? matchedOption.label : String(selected[0]);
+			}
+			return `${selected.length} seleccionados`;
+		}
+		const matchedOption = normalizedOptions.find((opt) =>
+			matchesValue(opt.value, value as string | number | undefined)
+		);
 		return matchedOption ? matchedOption.label : String(value ?? '');
 	});
 
 	// Filtrar la lista si está en modo de búsqueda o edición y el usuario está escribiendo.
 	let filteredOptions = $derived(
 		filterOptions && (editable || isSearchMode) && searchInput && isOpen
-			? normalizedOptions.filter((opt) =>
-					opt.label.toLowerCase().includes(searchInput.toLowerCase())
-				)
-			: normalizedOptions
+			? mergedOptions.filter((opt) => opt.label.toLowerCase().includes(searchInput.toLowerCase()))
+			: mergedOptions
 	);
 
-	let selectedLabel = $derived(
-		normalizedOptions.find((opt) => opt.value === value)?.label || placeholder
-	);
+	let selectedLabel = $derived.by(() => {
+		if (check) {
+			const selected = selectedValues();
+			if (!selected.length) return placeholder;
+			if (selected.length === 1) {
+				return (
+					normalizedOptions.find((opt) => matchesValue(opt.value, selected[0]))?.label ||
+					String(selected[0])
+				);
+			}
+			return `${selected.length} seleccionados`;
+		}
+		return (
+			normalizedOptions.find((opt) => matchesValue(opt.value, value as string | number | undefined))
+				?.label || placeholder
+		);
+	});
 
 	function computeDropDirection() {
 		if (!triggerEl) return;
@@ -91,14 +149,35 @@
 	function toggle() {
 		if (disabled) return;
 		if (!isOpen && (editable || isSearchMode)) {
-			const matched = normalizedOptions.find((opt) => opt.value === value);
-			searchInput = matched ? matched.label : String(value ?? '');
+			if (!check) {
+				const matched = normalizedOptions.find((opt) =>
+					matchesValue(opt.value, value as string | number | undefined)
+				);
+				searchInput = matched ? matched.label : String(value ?? '');
+			} else {
+				const selected = selectedValues();
+				searchInput = selected.length
+					? selected.map((selectedValue) => String(selectedValue)).join(', ')
+					: '';
+			}
 		}
 		if (!isOpen) computeDropDirection();
 		isOpen = !isOpen;
 	}
 
 	function selectOption(option: OptionItem) {
+		if (check) {
+			const selected = selectedValues();
+			const alreadySelected = selected.some((selectedValue) =>
+				matchesValue(option.value, selectedValue)
+			);
+			value = alreadySelected
+				? selected.filter((selectedValue) => !matchesValue(option.value, selectedValue))
+				: [...selected, option.value];
+			searchInput = option.label;
+			return;
+		}
+
 		value = option.value;
 		searchInput = option.label;
 		isOpen = false;
@@ -153,8 +232,17 @@
 						if (disabled) return;
 						computeDropDirection();
 						isOpen = true;
-						const matched = normalizedOptions.find((opt) => opt.value === value);
-						searchInput = matched ? matched.label : String(value ?? '');
+						if (!check) {
+							const matched = normalizedOptions.find((opt) =>
+								matchesValue(opt.value, value as string | number | undefined)
+							);
+							searchInput = matched ? matched.label : String(value ?? '');
+						} else {
+							const selected = selectedValues();
+							searchInput = selected.length
+								? selected.map((selectedValue) => String(selectedValue)).join(', ')
+								: '';
+						}
 					}}
 					{placeholder}
 					class="h-8 w-full border-0 bg-brand-bg-secondary text-sm text-brand-text-primary placeholder:text-brand-text-secondary focus:ring-0 {disabled
@@ -203,10 +291,33 @@
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 					<li
-						class="cursor-pointer px-2 py-1.5 text-brand-text-secondary hover:bg-brand-bg-secondary"
+						class="cursor-pointer px-2 py-1.5 text-brand-text-secondary hover:bg-brand-bg-secondary {option.value ===
+						''
+							? 'italic'
+							: 'not-italic'}"
 						onclick={() => selectOption(option)}
 					>
-						{option.label}
+						{#if check}
+							<div class="flex items-center justify-between gap-2">
+								<span class="truncate pr-2 text-brand-text-primary">{option.label}</span>
+								<div class="flex items-center justify-center text-blue-400">
+									{#if isOptionSelected(option.value)}
+										<div
+											class="flex size-4 items-center justify-center rounded bg-blue-600/20 text-blue-400"
+										>
+											<IconCheck size={14} stroke={2.5} />
+										</div>
+									{:else}
+										<IconSquare
+											size={16}
+											class="text-brand-text-secondary hover:text-brand-text-primary"
+										/>
+									{/if}
+								</div>
+							</div>
+						{:else}
+							{option.label}
+						{/if}
 					</li>
 				{/each}
 			</ul>

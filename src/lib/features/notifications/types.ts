@@ -9,3 +9,4 @@ export interface AppNotification {
 	read: boolean;
 	source?: string;
 }
+

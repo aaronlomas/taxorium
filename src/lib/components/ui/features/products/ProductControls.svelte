@@ -17,6 +17,7 @@
 		columnas: ColumnConfig[];
 		searchTerm: string;
 		searchBy: string;
+		order?: 'asc' | 'desc';
 		onAdd: () => void;
 		onExport: (format: ExportFormat) => void;
 	}
@@ -25,6 +26,7 @@
 		columnas = $bindable(),
 		searchTerm = $bindable(''),
 		searchBy = $bindable(''),
+		order = $bindable('asc'),
 		onAdd,
 		onExport
 	}: Props = $props();
@@ -75,7 +77,14 @@
 				>
 			</div>
 		</div>
-		<TableFilter storageKey="productos" bind:items={columnas} />
+		<TableFilter bind:items={columnas} storageKey="productos" />
+		<TableFilter
+			label={order === 'asc' ? 'Creciente' : 'Decreciente'}
+			{order}
+			onOrderChange={(next) => {
+				order = next;
+			}}
+		/>
 	{/snippet}
 
 	{#snippet filters()}

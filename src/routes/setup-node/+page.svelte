@@ -42,12 +42,12 @@
 </svelte:head>
 
 <div
-	class="flex h-full w-full flex-col items-center justify-center bg-neutral-950 p-8 text-neutral-100"
+	class="flex h-full w-full flex-col items-center justify-center bg-brand-bg-secondary p-8 text-brand-text-primary"
 >
 	<div class="w-full max-w-3xl space-y-8">
 		<div class="space-y-2 text-center">
 			<h1 class="text-3xl font-bold tracking-tight">Bienvenido a Taxorium</h1>
-			<p class="text-neutral-400">
+			<p class="text-brand-text-secondary">
 				Para comenzar, necesitamos configurar el rol de esta computadora en tu red.
 			</p>
 		</div>
@@ -63,7 +63,7 @@
 				<!-- Servidor Principal -->
 				<button
 					onclick={selectServer}
-					class="group flex h-full flex-col items-center justify-center rounded-2xl border-2 border-neutral-800 p-8 text-left transition-all hover:border-blue-500 hover:bg-neutral-900"
+					class="group flex h-full flex-col items-center justify-center rounded-2xl border-2 bg-brand-bg-primary border-brand-border p-8 text-left hover:border-blue-500"
 				>
 					<div
 						class="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-blue-500/10 transition-transform group-hover:scale-110"
@@ -71,7 +71,7 @@
 						<IconServer class="h-10 w-10 text-blue-500" />
 					</div>
 					<h3 class="mb-2 text-xl font-bold">Servidor Principal</h3>
-					<p class="text-center text-sm text-neutral-400">
+					<p class="text-center text-sm text-brand-text-secondary">
 						Esta computadora almacenará la base de datos local y administrará el sistema. Solo debe
 						haber un Servidor Principal en la tienda.
 					</p>
@@ -80,7 +80,7 @@
 				<!-- Cliente / Terminal -->
 				<button
 					onclick={selectClient}
-					class="group flex h-full flex-col items-center justify-center rounded-2xl border-2 border-neutral-800 p-8 text-left transition-all hover:border-emerald-500 hover:bg-neutral-900"
+					class="group flex h-full flex-col items-center justify-center rounded-2xl border-2 bg-brand-bg-primary border-brand-border p-8 text-left hover:border-emerald-500"
 				>
 					<div
 						class="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/10 transition-transform group-hover:scale-110"
@@ -88,7 +88,7 @@
 						<IconDeviceDesktop class="h-10 w-10 text-emerald-500" />
 					</div>
 					<h3 class="mb-2 text-xl font-bold">Terminal / Caja</h3>
-					<p class="text-center text-sm text-neutral-400">
+					<p class="text-center text-sm text-brand-text-secondary">
 						Esta computadora se conectará al Servidor Principal a través de la red local para
 						registrar ventas o administrar datos.
 					</p>
@@ -96,18 +96,18 @@
 			</div>
 		{:else if step === 2}
 			<div
-				class="mx-auto mt-8 max-w-md rounded-2xl border border-neutral-800 bg-neutral-900/50 p-8"
+				class="mx-auto mt-8 max-w-md rounded-2xl border border-brand-border bg-brand-bg-primary p-8"
 			>
 				<h3 class="mb-4 text-xl font-bold">Conectar al Servidor</h3>
-				<p class="mb-6 text-sm text-neutral-400">
+				<p class="mb-6 text-sm text-brand-text-secondary">
 					Ingrese la dirección IP del Servidor Principal de su red. Por ejemplo: <code
-						class="rounded bg-neutral-950 px-2 py-1 text-neutral-300">192.168.1.100:3000</code
+						class="rounded bg-brand-bg-secondary px-2 py-1 text-brand-text-primary">192.168.1.100:3000</code
 					>
 				</p>
 
 				<div class="space-y-4">
 					<div class="space-y-2">
-						<label for="ip" class="text-sm font-medium text-neutral-300"
+						<label for="ip" class="text-sm font-medium text-brand-text-primary"
 							>Dirección IP del Servidor</label
 						>
 						<input
@@ -115,20 +115,20 @@
 							type="text"
 							bind:value={serverIp}
 							placeholder="192.168.1.x:3000"
-							class="w-full rounded-lg border border-neutral-800 bg-neutral-950 px-4 py-3 text-white transition-colors focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 focus:outline-none"
+							class="w-full rounded-lg border border-brand-border bg-brand-bg-secondary px-4 py-3 text-brand-text-primary focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 focus:outline-none"
 						/>
 					</div>
 
 					<div class="flex gap-4 pt-4">
 						<button
 							onclick={() => (step = 1)}
-							class="flex-1 rounded-lg border border-neutral-700 px-4 py-3 transition-colors hover:bg-neutral-800"
+							class="flex-1 rounded-lg border border-brand-border bg-brand-bg-secondary px-4 py-3 hover:bg-brand-bg-primary"
 						>
 							Atrás
 						</button>
 						<button
 							onclick={saveClient}
-							class="flex-1 rounded-lg bg-emerald-600 px-4 py-3 font-medium text-white transition-colors hover:bg-emerald-700"
+							class="flex-1 rounded-lg bg-emerald-600 px-4 py-3 font-medium text-white hover:bg-emerald-700"
 						>
 							Conectar
 						</button>

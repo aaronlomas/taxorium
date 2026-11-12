@@ -7,7 +7,6 @@
 		IconFileInvoice,
 		IconRefresh,
 		IconAlertTriangle,
-		IconShieldExclamation
 	} from '@tabler/icons-svelte';
 
 	import { dashboardStore } from '$lib/features/dashboard';

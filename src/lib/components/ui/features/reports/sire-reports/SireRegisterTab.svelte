@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { IconFileSpreadsheet } from '@tabler/icons-svelte';
 	import { sireStore } from '$lib/features/reports';
 	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';

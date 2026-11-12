@@ -16,10 +16,16 @@
 	interface Props {
 		columnas: ColumnConfig[];
 		searchTerm: string;
+		order?: 'asc' | 'desc';
 		onExport: (format: ExportFormat) => void;
 	}
 
-	let { columnas = $bindable(), searchTerm = $bindable(''), onExport }: Props = $props();
+	let {
+		columnas = $bindable(),
+		searchTerm = $bindable(''),
+		order = $bindable('desc'),
+		onExport
+	}: Props = $props();
 </script>
 
 <TableToolbar>
@@ -38,6 +44,13 @@
 			{/snippet}
 		</Dropdown>
 		<TableFilter bind:items={columnas} storageKey="reporte_top_productos_v2" />
+		<TableFilter
+			label={order === 'asc' ? 'Creciente' : 'Decreciente'}
+			{order}
+			onOrderChange={(next) => {
+				order = next;
+			}}
+		/>
 	{/snippet}
 
 	{#snippet filters()}

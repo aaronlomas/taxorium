@@ -16,8 +16,9 @@ CREATE TABLE IF NOT EXISTS sedes (
 CREATE TABLE IF NOT EXISTS series (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     codigo TEXT NOT NULL UNIQUE,
-    tipo_documento TEXT NOT NULL,
-    numero_actual INTEGER NOT NULL DEFAULT 1,
+    tipo_documento TEXT NOT NULL,          -- '01' Factura, '03' Boleta, '07' NC, '08' ND
+    descripcion TEXT NOT NULL DEFAULT '',  -- Nombre libre para identificar la serie
+    numero_actual INTEGER NOT NULL DEFAULT 1 CHECK (numero_actual > 0),
     activo BOOLEAN NOT NULL DEFAULT 1
 );
 
@@ -102,6 +103,18 @@ CREATE TABLE IF NOT EXISTS productos (
     -- Si la unidad de compra es la unidad base, el factor debe ser exactamente 1.
     CHECK (codigo_unidad_compra <> codigo_unidad OR factor_a_unidad_base = 1.0)
 );
+
+-- Catálogo geográfico del Perú (INEI): departamentos, provincias y distritos.
+-- Se usa para poblar los selectores de ubicación de clientes/proveedores.
+CREATE TABLE IF NOT EXISTS ubigeos (
+    codigo TEXT PRIMARY KEY,          -- UBIGEO INEI de 6 dígitos
+    departamento TEXT NOT NULL,
+    provincia TEXT NOT NULL,
+    distrito TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ubigeos_departamento ON ubigeos(departamento);
+CREATE INDEX IF NOT EXISTS idx_ubigeos_provincia ON ubigeos(departamento, provincia);
 
 CREATE TABLE IF NOT EXISTS clientes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -191,7 +204,7 @@ CREATE TABLE IF NOT EXISTS comprobantes (
     fecha_vencimiento TEXT,
     estado BOOLEAN NOT NULL DEFAULT 1,
     hash_cpe TEXT,
-    estado_sunat INTEGER NOT NULL DEFAULT 0,
+    estado_sunat INTEGER NOT NULL DEFAULT 0,  -- 0=Pendiente, 1=Enviado, 2=Aceptado, 3=Rechazado, 4=Anulado
     codigo_cdr TEXT,
     descripcion_cdr TEXT,
     xml_cdr TEXT
@@ -517,7 +530,7 @@ CREATE TABLE IF NOT EXISTS guias_remision (
     doc_relacionado_serie TEXT,
     doc_relacionado_numero TEXT,
     estado_envio TEXT NOT NULL DEFAULT 'borrador' CHECK (estado_envio IN ('borrador', 'emitido', 'enviado', 'aceptado', 'rechazado', 'anulado')),
-    estado_sunat INTEGER NOT NULL DEFAULT 0,
+    estado_sunat INTEGER NOT NULL DEFAULT 0,  -- 0=Pendiente, 1=Enviado, 2=Aceptado, 3=Rechazado, 4=Anulado
     codigo_cdr TEXT,
     descripcion_cdr TEXT,
     xml_firmado TEXT,
@@ -723,3 +736,60 @@ CREATE TABLE IF NOT EXISTS config_local (
     clave   TEXT PRIMARY KEY,
     valor   TEXT
 );
+
+-- ═════════════════════════════════════════════════════════════════════════════
+-- CONTROL DE CAJA CHICA Y TURNOS (PUNTO DE VENTA)
+-- ═════════════════════════════════════════════════════════════════════════════
+CREATE TABLE IF NOT EXISTS cajas (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    ip          TEXT,                        -- IP o dominio asignado al punto de venta (opcional)
+    activo      INTEGER NOT NULL DEFAULT 1,
+    creado_en   TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+INSERT OR IGNORE INTO cajas (id, nombre) VALUES
+    (1, 'Admin'),
+    (2, 'CAJA-1'),
+    (3, 'CAJA-2'),
+    (4, 'CAJA-3');
+
+CREATE TABLE IF NOT EXISTS cajas_sesiones (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre                      TEXT NOT NULL DEFAULT 'Caja Principal',
+    vendedor_id                 INTEGER REFERENCES vendedores(id),
+    vendedor_nombre             TEXT NOT NULL,
+    fecha_apertura              TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    monto_apertura              REAL NOT NULL DEFAULT 0.0 CHECK (monto_apertura >= 0),
+    fecha_cierre                TEXT,
+    monto_cierre_efectivo       REAL,
+    monto_esperado_efectivo     REAL,
+    diferencia_efectivo         REAL,
+    total_ventas_efectivo       REAL NOT NULL DEFAULT 0.0,
+    total_ventas_tarjeta        REAL NOT NULL DEFAULT 0.0,
+    total_ventas_billetera      REAL NOT NULL DEFAULT 0.0,
+    total_ventas_transferencia  REAL NOT NULL DEFAULT 0.0,
+    total_ingresos_manuales     REAL NOT NULL DEFAULT 0.0,
+    total_egresos_manuales      REAL NOT NULL DEFAULT 0.0,
+    estado                      TEXT NOT NULL DEFAULT 'abierta' CHECK (estado IN ('abierta', 'cerrada')),
+    nota_apertura               TEXT,
+    nota_cierre                 TEXT
+);
+
+CREATE TABLE IF NOT EXISTS cajas_movimientos (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    sesion_id       INTEGER NOT NULL REFERENCES cajas_sesiones(id) ON DELETE CASCADE,
+    tipo            TEXT NOT NULL CHECK (tipo IN ('ingreso', 'egreso')),
+    origen          TEXT NOT NULL CHECK (origen IN ('apertura', 'venta', 'pago', 'devolucion', 'manual')),
+    metodo_pago     TEXT NOT NULL DEFAULT 'Efectivo',
+    monto           REAL NOT NULL CHECK (monto > 0),
+    comprobante_id  INTEGER REFERENCES comprobantes(id),
+    motivo          TEXT NOT NULL,
+    fecha           TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    usuario         TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_cajas_sesiones_estado ON cajas_sesiones(estado);
+CREATE INDEX IF NOT EXISTS idx_cajas_movimientos_sesion ON cajas_movimientos(sesion_id);
+CREATE INDEX IF NOT EXISTS idx_cajas_movimientos_comprobante ON cajas_movimientos(comprobante_id);
+CREATE INDEX IF NOT EXISTS idx_cajas_movimientos_fecha ON cajas_movimientos(fecha);

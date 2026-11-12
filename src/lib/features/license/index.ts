@@ -1,1 +1,1 @@
-export { licenseStore, licenseValid, licenseExpiry } from './store';
+export { licenseStore, licenseValid, licenseExpiresAt, licenseExpired, leaseExpiry } from './store';

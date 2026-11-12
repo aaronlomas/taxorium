@@ -248,7 +248,7 @@ describe('estadoPagoInicial', () => {
 		expect(estadoPagoInicial('Credito', 50, 118)).toBe('parcial');
 
 		const conInicial = buildVoucherData(
-			sampleConfig({ tipoPago: 'Credito', montoRecibido: '50' }),
+			sampleConfig({ tipoPago: 'Credito', pagoInicialCredito: '50' }),
 			null,
 			sampleItems(),
 			null
@@ -261,7 +261,7 @@ describe('estadoPagoInicial', () => {
 		expect(estadoPagoInicial('Contado', 120, 118)).toBe('pagado');
 
 		const pagoExacto = buildVoucherData(
-			sampleConfig({ tipoPago: 'Credito', montoRecibido: '118' }),
+			sampleConfig({ tipoPago: 'Credito', pagoInicialCredito: '118' }),
 			null,
 			sampleItems(),
 			null

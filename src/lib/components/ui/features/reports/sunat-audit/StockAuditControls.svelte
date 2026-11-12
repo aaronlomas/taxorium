@@ -18,6 +18,7 @@
 		columnas: ColumnConfig[];
 		searchTerm: string;
 		filtroEstado: string;
+		order?: 'asc' | 'desc';
 		onReload: () => void;
 		onExport: (format: ExportFormat) => void;
 	}
@@ -26,6 +27,7 @@
 		columnas = $bindable(),
 		searchTerm = $bindable(''),
 		filtroEstado = $bindable(''),
+		order = $bindable('desc'),
 		onReload,
 		onExport
 	}: Props = $props();
@@ -66,6 +68,13 @@
 			{/snippet}
 		</Dropdown>
 		<TableFilter bind:items={columnas} storageKey="reporte_auditoria_stock_v1" />
+		<TableFilter
+			label={order === 'asc' ? 'Creciente' : 'Decreciente'}
+			{order}
+			onOrderChange={(next) => {
+				order = next;
+			}}
+		/>
 	{/snippet}
 
 	{#snippet filters()}

@@ -59,6 +59,7 @@
 	let isLoading = $state(true);
 	let searchTerm = $state('');
 	let searchBy = $state('');
+	let order = $state<'asc' | 'desc'>('desc');
 
 	// Modales
 	let isDownloadOpen = $state(false);
@@ -99,8 +100,8 @@
 		}
 	});
 
-	let vouchersFiltrados = $derived(
-		vouchers.filter((v) => {
+	let vouchersFiltrados = $derived.by(() => {
+		const filtrados = vouchers.filter((v) => {
 			if (tipoComprobante !== 'todos') {
 				const esFactura = v.numero_comprobante?.toUpperCase().startsWith('F') ?? false;
 				if (tipoComprobante === 'factura' && !esFactura) return false;
@@ -127,8 +128,14 @@
 				v.estado_validez.toLowerCase().includes(term) ||
 				v.estado_pago.toLowerCase().includes(term)
 			);
-		})
-	);
+		});
+
+		return [...filtrados].sort((a, b) => {
+			const fechaA = new Date(a.fecha_de_emision).getTime();
+			const fechaB = new Date(b.fecha_de_emision).getTime();
+			return order === 'asc' ? fechaA - fechaB : fechaB - fechaA;
+		});
+	});
 
 	async function handleExportFile(format: ExportFormat) {
 		const savedPath = await exportData(vouchersFiltrados, columnasVisibles, 'comprobantes', format);
@@ -288,7 +295,14 @@
 					>
 				</div>
 			</div>
-			<TableFilter storageKey="comprobantes" bind:items={columnas} />
+			<TableFilter bind:items={columnas} storageKey="comprobantes" />
+			<TableFilter
+				label={order === 'asc' ? 'Creciente' : 'Decreciente'}
+				{order}
+				onOrderChange={(next) => {
+					order = next;
+				}}
+			/>
 		{/snippet}
 
 		{#snippet filters()}
@@ -398,13 +412,8 @@
 											{/if}
 										</button>
 									</Hint>
-								{:else if (voucher.estado_sunat === 1 && voucher.estado_validez !== 'anulado') || (voucher.estado_sunat === 3 && voucher.codigo_cdr !== '0')}
-									<Hint
-										text={voucher.estado_sunat === 3
-											? 'Declarar baja ante SUNAT'
-											: 'Anular comprobante'}
-										side="left"
-									>
+								{:else if voucher.estado_sunat === 2 && voucher.estado_validez !== 'anulado'}
+									<Hint text="Anular comprobante" side="left">
 										<button
 											class="flex cursor-pointer items-center justify-center rounded-sm border border-rose-500/40 p-1.5 text-rose-400 transition-colors hover:bg-rose-500/10 disabled:opacity-50"
 											onclick={() => handleAbrirAnular(voucher)}

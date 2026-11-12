@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { PrintableInvoiceData } from './invoiceTypes';
+	import { buildInvoiceQrString } from './invoiceQr';
+	import QrCode from './QrCode.svelte';
 
 	interface Props {
 		/**
@@ -12,10 +14,41 @@
 
 	const { data }: Props = $props();
 
+	// Cadena SUNAT del QR. Si el llamador ya la construyó se respeta; si no,
+	// se arma con los datos actuales del comprobante. Sin hash de firma no hay
+	// QR válido (el digest recién existe después de firmar el XML).
+	const qrValue = $derived(data.qr_code_data ?? (data.hash_cpe ? buildInvoiceQrString(data) : ''));
+
 	// Utilidades de formato
-	const formatCurrency = (val: number, currency: string) => {
-		const symbol = currency === 'USD' ? '$' : currency === 'EUR' ? '€' : 'S/';
-		return `${symbol} ${val.toFixed(2)}`;
+	const getCurrencySymbol = (currency: string | undefined | null) => {
+		const normalized = (currency ?? '').trim().toUpperCase();
+		if (
+			normalized === 'PEN' ||
+			normalized === 'SOLES' ||
+			normalized === 'S/.' ||
+			normalized === 'S/'
+		) {
+			return 'S/';
+		}
+		if (
+			normalized === 'USD' ||
+			normalized === 'DOLARES' ||
+			normalized === 'DÓLARES' ||
+			normalized === '$'
+		) {
+			return '$';
+		}
+		if (normalized === 'EUR' || normalized === 'EUROS' || normalized === '€') {
+			return '€';
+		}
+		return normalized || 'S/';
+	};
+
+	const currencySymbol = $derived(getCurrencySymbol(data.totales.moneda));
+
+	const formatCurrency = (val: number | undefined, currency: string) => {
+		const symbol = getCurrencySymbol(currency);
+		return `${symbol} ${(val ?? 0).toFixed(2)}`;
 	};
 </script>
 
@@ -98,7 +131,7 @@
 							<td class="py-1 align-top">{item.cantidad}</td>
 							<td class="py-1 align-top">{item.unidad}</td>
 							<td class="py-1 align-top">{item.descripcion}</td>
-							<td class="py-1 align-top">{item.precio_unitario}</td>
+							<td class="py-1 align-top">{(item.precio_unitario ?? 0).toFixed(2)}</td>
 							<td class="py-1 text-right align-top"
 								>{formatCurrency(item.total, data.totales.moneda)}</td
 							>
@@ -110,30 +143,44 @@
 
 		<!-- TOTALES TICKET -->
 		<section>
-			<table class="w-full">
+			<table class="flex w-full justify-end border-b border-neutral-400 text-xs">
 				<tbody>
 					{#if data.totales.descuento && data.totales.descuento > 0}
-						<tr
-							><td class="text-right">Desc:</td><td class="w-16 text-right"
-								>{formatCurrency(data.totales.descuento, data.totales.moneda)}</td
-							></tr
-						>
+						<tr class="grid grid-cols-[2fr_auto_1fr] gap-4">
+							<td class="text-left font-medium">DESC</td>
+							<td class="text-right">{currencySymbol}</td>
+							<td class="text-right">{(data.totales.descuento ?? 0).toFixed(2)}</td>
+						</tr>
 					{/if}
-					<tr
-						><td class="text-right">Op. Gravada:</td><td class="w-16 text-right"
-							>{formatCurrency(data.totales.gravado, data.totales.moneda)}</td
-						></tr
-					>
-					<tr
-						><td class="text-right">IGV (18%):</td><td class="w-16 text-right"
-							>{formatCurrency(data.totales.igv, data.totales.moneda)}</td
-						></tr
-					>
-					<tr class="text-sm font-bold">
-						<td class="py-1 text-right">TOTAL:</td>
-						<td class="py-1 text-right"
-							>{formatCurrency(data.totales.total, data.totales.moneda)}</td
-						>
+					<tr class="grid grid-cols-[2fr_auto_1fr] gap-4">
+						<td class="text-left">OP. GRATUITAS</td>
+						<td class="text-right">{currencySymbol}</td>
+						<td class="text-right">{(data.totales.gratuito ?? 0).toFixed(2)}</td>
+					</tr>
+					<tr class="grid grid-cols-[2fr_auto_1fr] gap-4">
+						<td class="text-left">OP. INAFECTA</td>
+						<td class="text-right">{currencySymbol}</td>
+						<td class="text-right">{(data.totales.inafecto ?? 0).toFixed(2)}</td>
+					</tr>
+					<tr class="grid grid-cols-[2fr_auto_1fr] gap-4">
+						<td class="text-left">OP. GRAVADA</td>
+						<td class="text-right">{currencySymbol}</td>
+						<td class="text-right">{(data.totales.gravado ?? 0).toFixed(2)}</td>
+					</tr>
+					<tr class="grid grid-cols-[2fr_auto_1fr] gap-4">
+						<td class="text-left">OP. EXONERADA</td>
+						<td class="text-right">{currencySymbol}</td>
+						<td class="text-right">{(data.totales.exonerado ?? 0).toFixed(2)}</td>
+					</tr>
+					<tr class="grid grid-cols-[2fr_auto_1fr] gap-4">
+						<td class="text-left">IGV 18%</td>
+						<td class="text-right">{currencySymbol}</td>
+						<td class="text-right">{(data.totales.igv ?? 0).toFixed(2)}</td>
+					</tr>
+					<tr class="grid grid-cols-[2fr_auto_1fr] gap-4 text-xs font-bold">
+						<td class="text-left">IMPORTE TOTAL</td>
+						<td class="text-right">{currencySymbol}</td>
+						<td class="text-right">{(data.totales.total ?? 0).toFixed(2)}</td>
 					</tr>
 				</tbody>
 			</table>
@@ -145,12 +192,8 @@
 				<p>SON: {data.totales.total_letras}</p>
 			{/if}
 
-			{#if data.qr_code_data}
-				<div
-					class="mx-auto flex h-32 w-32 items-center justify-center border border-neutral-300 bg-neutral-200 text-neutral-500"
-				>
-					[QR]
-				</div>
+			{#if qrValue}
+				<QrCode value={qrValue} size={128} class="mx-auto bg-white" />
 			{/if}
 
 			<div class="mt-2 text-[10px] text-neutral-500">
@@ -208,7 +251,7 @@
 					Detalles de Emisión
 				</h2>
 				<p><span class="font-semibold">Fecha de Emisión:</span> {data.fecha_emision}</p>
-				<p><span class="font-semibold">Moneda:</span> {data.totales.moneda}</p>
+				<p><span class="font-semibold">Moneda:</span> {currencySymbol}</p>
 				{#if data.tipo_cambio}
 					<p><span class="font-semibold">Tipo de Cambio:</span> {data.tipo_cambio.toFixed(2)}</p>
 				{/if}
@@ -263,13 +306,8 @@
 				{/if}
 
 				<div class="mt-4 flex items-center gap-4">
-					{#if data.qr_code_data}
-						<!-- Placeholder visual del QR. Puedes usar una librería svelte-qrcode si lo prefieres -->
-						<div
-							class="flex h-24 w-24 items-center justify-center border border-neutral-300 bg-neutral-200 text-center text-xs text-neutral-500"
-						>
-							[QR CODE]<br />{data.qr_code_data.slice(0, 10)}...
-						</div>
+					{#if qrValue}
+						<QrCode value={qrValue} size={112} class="bg-white" />
 					{/if}
 					<div class="flex flex-col gap-1 text-xs text-neutral-500">
 						{#if data.hash_cpe}
@@ -298,27 +336,29 @@
 							</tr>
 						{/if}
 						<tr>
+							<td class="py-1 text-right font-semibold">Op. Gratuitas:</td>
+							<td class="py-1 text-right"
+								>{formatCurrency(data.totales.gratuito, data.totales.moneda)}</td
+							>
+						</tr>
+						<tr>
+							<td class="py-1 text-right font-semibold">Op. Inafectas:</td>
+							<td class="py-1 text-right"
+								>{formatCurrency(data.totales.inafecto, data.totales.moneda)}</td
+							>
+						</tr>
+						<tr>
 							<td class="py-1 text-right font-semibold">Op. Gravadas:</td>
 							<td class="py-1 text-right"
 								>{formatCurrency(data.totales.gravado, data.totales.moneda)}</td
 							>
 						</tr>
-						{#if data.totales.exonerado && data.totales.exonerado > 0}
-							<tr>
-								<td class="py-1 text-right font-semibold">Op. Exoneradas:</td>
-								<td class="py-1 text-right"
-									>{formatCurrency(data.totales.exonerado, data.totales.moneda)}</td
-								>
-							</tr>
-						{/if}
-						{#if data.totales.inafecto && data.totales.inafecto > 0}
-							<tr>
-								<td class="py-1 text-right font-semibold">Op. Inafectas:</td>
-								<td class="py-1 text-right"
-									>{formatCurrency(data.totales.inafecto, data.totales.moneda)}</td
-								>
-							</tr>
-						{/if}
+						<tr>
+							<td class="py-1 text-right font-semibold">Op. Exoneradas:</td>
+							<td class="py-1 text-right"
+								>{formatCurrency(data.totales.exonerado, data.totales.moneda)}</td
+							>
+						</tr>
 						<tr>
 							<td class="py-1 text-right font-semibold">IGV (18%):</td>
 							<td class="py-1 text-right"

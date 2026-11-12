@@ -36,13 +36,14 @@
 	let isModalOpen = $state(false);
 	let searchTerm = $state('');
 	let searchBy = $state('');
+	let order = $state<'asc' | 'desc'>('asc');
 
 	onMount(() => {
 		customersStore.load();
 	});
 
-	let clientesFiltrados = $derived(
-		$customersStore.filter((c) => {
+	let clientesFiltrados = $derived.by(() => {
+		const filtrados = $customersStore.filter((c) => {
 			if (!searchTerm.trim()) return true;
 			const term = searchTerm.toLowerCase();
 
@@ -59,8 +60,13 @@
 				c.numero_documento.toLowerCase().includes(term) ||
 				(c.nombre_comercial && c.nombre_comercial.toLowerCase().includes(term))
 			);
-		})
-	);
+		});
+
+		return [...filtrados].sort((a, b) => {
+			const comparison = a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' });
+			return order === 'asc' ? comparison : comparison * -1;
+		});
+	});
 
 	function handleAdd() {
 		$editingCustomer = null;
@@ -105,6 +111,7 @@
 		bind:columnas
 		bind:searchTerm
 		bind:searchBy
+		bind:order
 		onAdd={handleAdd}
 		onExport={handleExportFile}
 	/>

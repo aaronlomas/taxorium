@@ -28,17 +28,17 @@
 	}
 </script>
 
-<div class="flex flex-col gap-4 p-3">
+<div class="w-60 flex flex-col gap-2 p-2 bg-brand-bg-primary rounded-md">
 	<!-- Header -->
-	<div class="flex items-start gap-3 border-b border-white/6 pb-3">
+	<div class="flex items-center gap-3 border-b border-brand-border pb-3">
 		<div
-			class="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-blue-500/20 bg-blue-500/10"
+			class="flex items-center justify-center rounded-full border border-brand-border p-2"
 		>
-			<IconKey />
+			<IconKey size={16}/>
 		</div>
 		<div>
-			<h2 class="mb-0.5 text-sm font-bold text-slate-100">Activar Taxorium</h2>
-			<p class="text-xs text-slate-500">Ingresa la license key para desbloquear el sistema</p>
+			<h2 class="mb-0.5 text-sm font-bold text-brand-text-primary">Requiere Activación</h2>
+			<p class="text-xs text-brand-text-secondary">Ingresa la licencia / <a href="#" class="text-blue-400 hover:underline">Solicitar</a></p>
 		</div>
 	</div>
 
@@ -62,11 +62,11 @@
 			disabled={$licenseStore.activating}
 		/>
 		<div class="flex items-center justify-between">
-			<span class="text-sm text-slate-600">Formato: TAXO-XXXX-XXXX-XXXX</span>
+		
 			<span
-				class="text-xs transition-colors duration-200 {licenseKey.length === 19
-					? 'text-emerald-400'
-					: 'text-slate-600'}"
+				class="text-xs {licenseKey.length === 19
+					? 'text-blue-400'
+					: 'text-brand-text-secondary'}"
 			>
 				{licenseKey.length}/19
 			</span>
@@ -86,10 +86,7 @@
 			role="alert"
 			class="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/8 px-3 py-1.5 text-xs leading-relaxed text-red-300"
 		>
-			<svg width="14" height="14" viewBox="0 0 16 16" fill="none" class="mt-px shrink-0">
-				<circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" />
-				<path d="M8 5v4M8 11v.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-			</svg>
+			<svg width="14" height="14" fill="none" class="mt-px shrink-0" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5"/><path stroke="currentColor" stroke-linecap="round" stroke-width="1.5" d="M8 5v4m0 2v.5"/></svg>
 			{$licenseStore.error}
 		</div>
 	{/if}
@@ -106,13 +103,9 @@
 			<span
 				class="size-3 shrink-0 animate-[spin_0.65s_linear_infinite] rounded-full border-2 border-white/25 border-t-white"
 			></span>
-			Verificando con el servidor...
+			Verificando...
 		{:else}
-			Activar licencia
+			Activar
 		{/if}
 	</Button>
-
-	<p class="m-0 text-center text-[0.6875rem] text-slate-600">
-		¿No tienes una licencia? Contacta con el administrador del sistema.
-	</p>
 </div>

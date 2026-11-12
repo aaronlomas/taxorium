@@ -406,6 +406,32 @@ pub fn core_create_pago(
     )
     .map_err(|e| format!("No se pudo registrar el pago: {e}"))?;
     let id = tx.last_insert_rowid();
+
+    // Si hay una caja abierta, registrar el cobro de la cuota en los movimientos de caja
+    if let Ok(Some(sesion_id)) = tx
+        .query_row(
+            "SELECT id FROM cajas_sesiones WHERE estado = 'abierta' ORDER BY id DESC LIMIT 1",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()
+    {
+        let nro_comp: String = tx
+            .query_row(
+                "SELECT numero_comprobante FROM comprobantes WHERE id = ?1",
+                params![comprobante_id],
+                |r| r.get(0),
+            )
+            .unwrap_or_else(|_| format!("#{comprobante_id}"));
+        let metodo_caja = crate::models::cash::normalizar_metodo_caja(&metodo_pago);
+        let motivo = format!("Cobro abono cuota - Comprobante {nro_comp}");
+        let _ = tx.execute(
+            "INSERT INTO cajas_movimientos (sesion_id, tipo, origen, metodo_pago, monto, comprobante_id, motivo) \
+             VALUES (?1, 'ingreso', 'pago', ?2, ?3, ?4, ?5)",
+            params![sesion_id, metodo_caja, monto, comprobante_id, motivo],
+        );
+    }
+
     tx.commit().map_err(|e| e.to_string())?;
 
     core_get_pago(db, id)

@@ -37,6 +37,7 @@
 	let searchTerm = $state('');
 	let searchBy = $state('');
 	let fechaDesde = $state('');
+	let order = $state<'asc' | 'desc'>('desc');
 
 	const SEARCH_OPTIONS = [
 		{ value: '', label: 'Todos' },
@@ -58,8 +59,8 @@
 		}
 	});
 
-	let enviosFiltrados = $derived(
-		vouchers.filter((v) => {
+	let enviosFiltrados = $derived.by(() => {
+		const filtrados = vouchers.filter((v) => {
 			if (fechaDesde) {
 				const desdeStr = toIsoFecha(fechaDesde);
 				const emisionStr = toIsoFecha(v.fecha_de_emision);
@@ -82,8 +83,14 @@
 				v.cliente.toLowerCase().includes(term) ||
 				v.estado_validez.toLowerCase().includes(term)
 			);
-		})
-	);
+		});
+
+		return [...filtrados].sort((a, b) => {
+			const fechaA = new Date(a.fecha_de_emision).getTime();
+			const fechaB = new Date(b.fecha_de_emision).getTime();
+			return order === 'asc' ? fechaA - fechaB : fechaB - fechaA;
+		});
+	});
 
 	async function handleExportFile(format: ExportFormat) {
 		const savedPath = await exportData(enviosFiltrados, columnasVisibles, 'envios_sunat', format);
@@ -166,7 +173,14 @@
 					>
 				</div>
 			</div>
-			<TableFilter storageKey="envios_sunat" bind:items={columnas} />
+			<TableFilter bind:items={columnas} storageKey="envios_sunat" />
+			<TableFilter
+				label={order === 'asc' ? 'Creciente' : 'Decreciente'}
+				{order}
+				onOrderChange={(next) => {
+					order = next;
+				}}
+			/>
 		{/snippet}
 
 		{#snippet filters()}

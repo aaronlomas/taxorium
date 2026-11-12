@@ -45,7 +45,7 @@ Deno.serve(async (req: Request) => {
 	// Buscar la licencia
 	const { data: license, error: licenseError } = await supabase
 		.from('licenses')
-		.select('id, tenant_id, activa, revocada, expiry_at, device_id')
+		.select('id, tenant_id, activa, revocada, expiry_at, device_id, activada_at')
 		.eq('license_key', license_key)
 		.maybeSingle();
 
@@ -61,7 +61,17 @@ Deno.serve(async (req: Request) => {
 		return json({ error: 'Esta licencia ha vencido. Renueva tu suscripción.' }, 403);
 	}
 
-	if (license.activa && license.device_id && license.device_id !== device_id) {
+	// Validar que la licencia no haya sido suspendida o desactivada (activa = false)
+	// Si ya fue activada previamente o tiene dispositivo asignado y activa = false, es un corte.
+	if (!license.activa && (license.device_id !== null || license.activada_at !== null)) {
+		return json(
+			{ error: 'Esta licencia ha sido desactivada o suspendida. Contacta al soporte para reactivarla.' },
+			403
+		);
+	}
+
+	// No permitir activar en otro equipo si ya tiene un dispositivo asignado
+	if (license.device_id && license.device_id !== device_id) {
 		return json({ error: 'Esta licencia ya está activada en otro dispositivo.' }, 409);
 	}
 
@@ -72,7 +82,7 @@ Deno.serve(async (req: Request) => {
 			activa: true,
 			device_id,
 			device_name: device_name ?? null,
-			activada_at: new Date().toISOString(),
+			activada_at: license.activada_at ?? new Date().toISOString(),
 			last_heartbeat_at: new Date().toISOString()
 		})
 		.eq('id', license.id);
@@ -81,9 +91,17 @@ Deno.serve(async (req: Request) => {
 		return json({ error: 'Error al activar la licencia' }, 500);
 	}
 
-	// Crear registro de lease
-	const expiresAt = new Date();
-	expiresAt.setDate(expiresAt.getDate() + LEASE_DURATION_DAYS);
+	// Crear registro de lease (limitado al menor entre LEASE_DURATION_DAYS y expiry_at)
+	const leaseLimit = new Date();
+	leaseLimit.setDate(leaseLimit.getDate() + LEASE_DURATION_DAYS);
+
+	let expiresAt = leaseLimit;
+	if (license.expiry_at) {
+		const licenseExpiry = new Date(license.expiry_at);
+		if (licenseExpiry < leaseLimit) {
+			expiresAt = licenseExpiry;
+		}
+	}
 
 	const { error: leaseError } = await supabase
 		.from('license_leases')
@@ -99,7 +117,9 @@ Deno.serve(async (req: Request) => {
 			tenant_id: license.tenant_id,
 			device_id,
 			expires_at: expiresAt.toISOString(),
-			issued_at: new Date().toISOString()
+			issued_at: new Date().toISOString(),
+			// Vencimiento real de la licencia; null = sin vencimiento.
+			license_expiry_at: license.expiry_at
 		})
 	);
 
@@ -108,6 +128,7 @@ Deno.serve(async (req: Request) => {
 		tenant_id: license.tenant_id,
 		lease_token: leaseToken,
 		expires_at: expiresAt.toISOString(),
+		license_expiry_at: license.expiry_at,
 		message: `Licencia activada. Válida por ${LEASE_DURATION_DAYS} días sin internet.`
 	});
 });

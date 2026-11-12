@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import Input from '$lib/components/core/primitives/forms/Input.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
-	import Option from '$lib/components/core/primitives/forms/Select.svelte';
+	import Select from '$lib/components/core/primitives/forms/Select.svelte';
 	import { IconLock, IconUser, IconEyeOff, IconEye } from '@tabler/icons-svelte';
 	import { sellerClient, type CreateSellerPayload } from '$lib/features/sellers';
 	import { sellersStore, editingSeller, sellerPasswordCache } from '$lib/features/sellers';
+	import { cajasStore, cajasOptions } from '$lib/features/cash';
+	import SellerModal from './SellerModal.svelte';
 	import { taxoLog } from '$lib/features/taxoLog';
 
 	const MODULOS = [
@@ -12,16 +15,16 @@
 		{ value: 'shop', label: 'Módulo de Compras' },
 		{ value: 'products', label: 'Módulo de Productos' }
 	];
-	const DOMINIOS = [
-		{ value: 'CAJA-1', label: 'CAJA-1' },
-		{ value: 'CAJA-2', label: 'CAJA-2' },
-		{ value: 'CAJA-3', label: 'CAJA-3' }
-	];
 
+	let isCajaModalOpen = $state(false);
 	let mostrarPassword = $state(false);
 	let loading = $state(false);
 	let error = $state('');
 	let successMsg = $state('');
+
+	onMount(() => {
+		cajasStore.load();
+	});
 
 	// Form state
 	let nombres = $state('');
@@ -137,12 +140,26 @@
 		</div>
 
 		<div class="flex flex-col">
-			<Option label="Asignar Accesos" options={MODULOS} bind:value={accesosSeleccionados} />
-			<Option
-				label="Asignar Dominio / Puesto"
-				options={DOMINIOS}
-				bind:value={dominioSeleccionado}
-			/>
+			<Select label="Asignar Accesos" options={MODULOS} bind:value={accesosSeleccionados} check />
+			<div class="flex items-end gap-2">
+				<div class="flex-1">
+					<Select
+						label="Asignar Caja / Puesto"
+						options={$cajasOptions}
+						bind:value={dominioSeleccionado}
+						placeholder="Seleccionar caja..."
+						allowEmpty
+					/>
+				</div>
+				<Button
+					type="button"
+					variant="outline"
+					size="md"
+					onclick={() => (isCajaModalOpen = true)}
+				>
+					+ Nueva
+				</Button>
+			</div>
 
 			<Input
 				label="Contraseña{$editingSeller ? ' (dejar vacío para no cambiar)' : ''}"
@@ -183,3 +200,11 @@
 		{/if}
 	</div>
 </div>
+
+<SellerModal
+	bind:isOpen={isCajaModalOpen}
+	onClose={() => (isCajaModalOpen = false)}
+	onCreated={(nombre) => {
+		dominioSeleccionado = nombre;
+	}}
+/>

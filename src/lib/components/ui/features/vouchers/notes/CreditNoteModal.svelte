@@ -1,12 +1,13 @@
 <script lang="ts">
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import Select from '$lib/components/core/primitives/forms/Select.svelte';
-	import Input from '$lib/components/core/primitives/forms/Input.svelte';
 	import InputTextarea from '$lib/components/core/primitives/forms/InputTextarea.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import { invoke } from '@tauri-apps/api/core';
+	import { onMount } from 'svelte';
 	import { get } from 'svelte/store';
 	import { tenantStore } from '$lib/features/tenant';
+	import { catalogoStore, seriesOptionsPorTipo } from '$lib/features/catalogos';
 	import { readFile } from '@tauri-apps/plugin-fs';
 	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
 	import type { Voucher } from '$lib/features/vouchers';
@@ -33,6 +34,17 @@
 
 	const esBoleta = $derived(voucher?.numero_comprobante?.startsWith('B') ?? true);
 
+	// Series de notas de crédito configuradas en Configuración > Series.
+	const opcionesSerieNota = $derived(
+		$seriesOptionsPorTipo('07').filter((opcion) =>
+			esBoleta ? opcion.value.startsWith('B') : opcion.value.startsWith('F')
+		)
+	);
+
+	onMount(() => {
+		catalogoStore.load();
+	});
+
 	$effect(() => {
 		if (isOpen && voucher) {
 			step = 'form';
@@ -42,6 +54,15 @@
 			motivoError = '';
 			resultado = null;
 			cargando = false;
+		}
+	});
+
+	// Si la serie por defecto no está configurada, usa la primera disponible.
+	$effect(() => {
+		if (!isOpen || !voucher) return;
+		const disponibles = opcionesSerieNota;
+		if (disponibles.length > 0 && !disponibles.some((opcion) => opcion.value === serieNota)) {
+			serieNota = disponibles[0].value;
 		}
 	});
 
@@ -70,7 +91,8 @@
 				certPath = tenant?.certificado_path ?? '';
 				p12Password = localStorage.getItem('taxorium_cert_pwd') ?? '';
 			}
-			if (!certPath) throw new Error('La empresa no tiene un certificado digital (.p12) configurado.');
+			if (!certPath)
+				throw new Error('La empresa no tiene un certificado digital (.p12) configurado.');
 
 			const p12Bytes = await readFile(certPath);
 
@@ -124,9 +146,11 @@
 			<div
 				class="mb-4 rounded-sm border border-blue-500/30 bg-blue-950/30 px-3 py-2 text-xs text-blue-300"
 			>
-				<strong>Mecanismo Oficial SUNAT:</strong> Para anular {esBoleta ? 'una Boleta de Venta' : 'este comprobante'},
-				se emite una <strong>Nota de Crédito Electrónica</strong> referenciando el comprobante original.
-				Esto extingue la venta tanto en el sistema como en los servidores de SUNAT.
+				<strong>Mecanismo Oficial SUNAT:</strong> Para anular {esBoleta
+					? 'una Boleta de Venta'
+					: 'este comprobante'}, se emite una <strong>Nota de Crédito Electrónica</strong> referenciando
+				el comprobante original. Esto extingue la venta tanto en el sistema como en los servidores de
+				SUNAT.
 			</div>
 
 			{#if voucher}
@@ -141,7 +165,9 @@
 						</div>
 						<div>
 							<span class="text-brand-text-muted">Fecha de emisión:</span>
-							<p class="font-semibold text-brand-text-primary">{formatFecha(voucher.fecha_de_emision)}</p>
+							<p class="font-semibold text-brand-text-primary">
+								{formatFecha(voucher.fecha_de_emision)}
+							</p>
 						</div>
 						<div>
 							<span class="text-brand-text-muted">Cliente:</span>
@@ -150,7 +176,8 @@
 						<div>
 							<span class="text-brand-text-muted">Total de la operación:</span>
 							<p class="font-semibold text-emerald-400">
-								{voucher.moneda === 'USD' ? '$' : 'S/.'} {voucher.total.toFixed(2)}
+								{voucher.moneda === 'USD' ? '$' : 'S/.'}
+								{voucher.total.toFixed(2)}
 							</p>
 						</div>
 					</div>
@@ -159,9 +186,10 @@
 
 			<div class="space-y-3">
 				<div class="grid grid-cols-2 gap-3">
-					<Input
+					<Select
 						label="Serie de la Nota de Crédito"
 						bind:value={serieNota}
+						options={opcionesSerieNota}
 						disabled={cargando}
 						placeholder={esBoleta ? 'BC01' : 'FC01'}
 					/>
@@ -186,19 +214,10 @@
 			</div>
 
 			<div class="mt-5 flex items-center justify-end gap-2 border-t border-brand-border pt-4">
-				<Button
-					type="button"
-					onclick={onClose}
-					disabled={cargando}
-					variant="outline"
-				>
+				<Button type="button" onclick={onClose} disabled={cargando} variant="outline">
 					Cancelar
 				</Button>
-				<Button
-					onclick={confirmarEmision}
-					disabled={cargando}
-					variant="danger"
-				>
+				<Button onclick={confirmarEmision} disabled={cargando} variant="danger">
 					{#if cargando}
 						<span
 							class="inline-block size-3.5 animate-spin rounded-full border-2 border-rose-400 border-t-transparent"

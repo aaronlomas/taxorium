@@ -8,6 +8,7 @@ pub struct Serie {
     pub id: i64,
     pub codigo: String,
     pub tipo_documento: String,
+    pub descripcion: String,
     pub numero_actual: i64,
     pub activo: bool,
 }
@@ -16,20 +17,28 @@ pub struct Serie {
 pub struct CreateSeriePayload {
     pub codigo: String,
     pub tipo_documento: String,
+    #[serde(default)]
+    pub descripcion: String,
     pub numero_actual: i64,
+    /// `None` conserva el estado actual al actualizar; al crear, por defecto es activa.
+    #[serde(default)]
+    pub activo: Option<bool>,
 }
 
 // --- CONSTANTES PARA DATOS INICIALES ---
-pub const SERIES_DEFECTO: &[(&str, &str)] = &[
-    ("F001", "01"), // Factura
-    ("B001", "03"), // Boleta
-    ("FC01", "07"), // Nota de Crédito Factura
-    ("BC01", "07"), // Nota de Crédito Boleta
+// (código, tipo_documento, descripción)
+pub const SERIES_DEFECTO: &[(&str, &str, &str)] = &[
+    ("F001", "01", "Facturas - Sede principal"),
+    ("B001", "03", "Boletas - Sede principal"),
+    ("FC01", "07", "Notas de crédito de facturas"),
+    ("BC01", "07", "Notas de crédito de boletas"),
+    ("FD01", "08", "Notas de débito de facturas"),
+    ("BD01", "08", "Notas de débito de boletas"),
 ];
 
 /// Valida la serie según las reglas de SUNAT (ver apoyo/seriesDeComprobantes.png)
 pub fn is_valid_serie(codigo: &str, tipo_documento: &str) -> bool {
-    let codigo = codigo.to_uppercase();
+    let codigo = codigo.trim().to_uppercase();
     if codigo.len() != 4 {
         return false;
     }
@@ -52,14 +61,15 @@ pub fn is_valid_serie(codigo: &str, tipo_documento: &str) -> bool {
 }
 
 pub fn core_get_series(db: &Connection) -> Result<Vec<Serie>, String> {
-    // Asegurar que las series de Notas de Crédito por defecto existan
-    let _ = db.execute(
-        "INSERT OR IGNORE INTO series (codigo, tipo_documento, numero_actual, activo) VALUES ('BC01', '07', 1, 1), ('FC01', '07', 1, 1)",
-        [],
-    );
-
+    // Se devuelven también las inactivas para que el usuario pueda revisarlas y
+    // reactivarlas desde Configuración. Los selectores de venta filtran por
+    // `activo` en el frontend.
     let mut stmt = db
-        .prepare("SELECT id, codigo, tipo_documento, numero_actual, activo FROM series WHERE activo = 1 ORDER BY id DESC")
+        .prepare(
+            "SELECT id, codigo, tipo_documento, descripcion, numero_actual, activo
+             FROM series
+             ORDER BY tipo_documento, codigo",
+        )
         .map_err(|e| e.to_string())?;
 
     let series_iter = stmt
@@ -68,8 +78,9 @@ pub fn core_get_series(db: &Connection) -> Result<Vec<Serie>, String> {
                 id: row.get(0)?,
                 codigo: row.get(1)?,
                 tipo_documento: row.get(2)?,
-                numero_actual: row.get(3)?,
-                activo: row.get(4)?,
+                descripcion: row.get(3)?,
+                numero_actual: row.get(4)?,
+                activo: row.get(5)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -82,19 +93,42 @@ pub fn core_get_series(db: &Connection) -> Result<Vec<Serie>, String> {
 }
 
 pub fn core_create_serie(db: &Connection, payload: CreateSeriePayload) -> Result<Serie, String> {
-    if !is_valid_serie(&payload.codigo, &payload.tipo_documento) {
+    let codigo = payload.codigo.trim().to_uppercase();
+    let tipo_documento = payload.tipo_documento.trim().to_string();
+    let descripcion = payload.descripcion.trim().to_string();
+    let activo = payload.activo.unwrap_or(true);
+
+    if payload.numero_actual < 1 {
+        return Err("El próximo correlativo debe ser mayor o igual a 1.".to_string());
+    }
+
+    if !is_valid_serie(&codigo, &tipo_documento) {
         return Err(format!(
-            "La serie {} no es válida para el tipo de documento {}. Revisa los prefijos permitidos (F, B, T, V, E001, etc.)",
-            payload.codigo, payload.tipo_documento
+            "La serie {codigo} no es válida para el tipo de documento {tipo_documento}. Revisa los prefijos permitidos (F, B, T, V, E001, etc.)"
         ));
     }
 
+    let existe: i64 = db
+        .query_row(
+            "SELECT COUNT(*) FROM series WHERE codigo = ?1",
+            params![codigo],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+
+    if existe > 0 {
+        return Err(format!("Ya existe una serie con el código {codigo}."));
+    }
+
     db.execute(
-        "INSERT INTO series (codigo, tipo_documento, numero_actual) VALUES (?1, ?2, ?3)",
+        "INSERT INTO series (codigo, tipo_documento, descripcion, numero_actual, activo)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
-            payload.codigo.to_uppercase(),
-            payload.tipo_documento,
-            payload.numero_actual
+            codigo,
+            tipo_documento,
+            descripcion,
+            payload.numero_actual,
+            activo
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -102,10 +136,11 @@ pub fn core_create_serie(db: &Connection, payload: CreateSeriePayload) -> Result
     let id = db.last_insert_rowid();
     Ok(Serie {
         id,
-        codigo: payload.codigo.to_uppercase(),
-        tipo_documento: payload.tipo_documento,
+        codigo,
+        tipo_documento,
+        descripcion,
         numero_actual: payload.numero_actual,
-        activo: true,
+        activo,
     })
 }
 
@@ -114,36 +149,82 @@ pub fn core_update_serie(
     id: i64,
     payload: CreateSeriePayload,
 ) -> Result<Serie, String> {
-    if !is_valid_serie(&payload.codigo, &payload.tipo_documento) {
+    let codigo = payload.codigo.trim().to_uppercase();
+    let tipo_documento = payload.tipo_documento.trim().to_string();
+    let descripcion = payload.descripcion.trim().to_string();
+
+    if payload.numero_actual < 1 {
+        return Err("El próximo correlativo debe ser mayor o igual a 1.".to_string());
+    }
+
+    if !is_valid_serie(&codigo, &tipo_documento) {
         return Err(format!(
-            "La serie {} no es válida para el tipo de documento {}. Revisa los prefijos permitidos.",
-            payload.codigo, payload.tipo_documento
+            "La serie {codigo} no es válida para el tipo de documento {tipo_documento}. Revisa los prefijos permitidos."
         ));
     }
 
-    db.execute(
-        "UPDATE series SET codigo = ?1, tipo_documento = ?2, numero_actual = ?3 WHERE id = ?4",
-        params![
-            payload.codigo.to_uppercase(),
-            payload.tipo_documento,
-            payload.numero_actual,
-            id
-        ],
-    )
-    .map_err(|e| e.to_string())?;
+    let existe: i64 = db
+        .query_row(
+            "SELECT COUNT(*) FROM series WHERE codigo = ?1 AND id <> ?2",
+            params![codigo, id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+
+    if existe > 0 {
+        return Err(format!("Ya existe otra serie con el código {codigo}."));
+    }
+
+    let actualizadas = db
+        .execute(
+            "UPDATE series
+                SET codigo = ?1,
+                    tipo_documento = ?2,
+                    descripcion = ?3,
+                    numero_actual = ?4,
+                    activo = COALESCE(?5, activo)
+              WHERE id = ?6",
+            params![
+                codigo,
+                tipo_documento,
+                descripcion,
+                payload.numero_actual,
+                payload.activo,
+                id
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+
+    if actualizadas == 0 {
+        return Err(format!("La serie con id {id} no existe."));
+    }
+
+    let activo: bool = db
+        .query_row(
+            "SELECT activo FROM series WHERE id = ?1",
+            params![id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
 
     Ok(Serie {
         id,
-        codigo: payload.codigo.to_uppercase(),
-        tipo_documento: payload.tipo_documento,
+        codigo,
+        tipo_documento,
+        descripcion,
         numero_actual: payload.numero_actual,
-        activo: true,
+        activo,
     })
 }
 
 pub fn core_delete_serie(db: &Connection, id: i64) -> Result<(), String> {
-    db.execute("UPDATE series SET activo = 0 WHERE id = ?1", params![id])
+    let actualizadas = db
+        .execute("UPDATE series SET activo = 0 WHERE id = ?1", params![id])
         .map_err(|e| e.to_string())?;
+
+    if actualizadas == 0 {
+        return Err(format!("La serie con id {id} no existe."));
+    }
     Ok(())
 }
 

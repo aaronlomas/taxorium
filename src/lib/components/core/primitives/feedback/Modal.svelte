@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
 
 	interface Props {
 		isOpen: boolean;
@@ -120,9 +119,8 @@
 			</div>
 
 			<!-- Contenido principal -->
-			<Scroll orientation="vertical" class="min-h-0 flex-1">
+			
 				{@render children?.()}
-			</Scroll>
 		</div>
 	</div>
 {/if}

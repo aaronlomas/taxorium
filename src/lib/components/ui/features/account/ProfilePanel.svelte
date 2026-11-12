@@ -3,11 +3,18 @@
 	import { currentUser } from '$lib/features/auth';
 	import { currentTenant } from '$lib/features/tenant';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
-	import { licenseExpiry } from '$lib/features/license';
+	import {
+		licenseStore,
+		licenseExpiresAt,
+		licenseExpired,
+		licenseValid,
+		leaseExpiry
+	} from '$lib/features/license';
 	import { IconKey, IconMail, IconBuilding, IconEdit } from '@tabler/icons-svelte';
 	import ModalCompany from '$lib/components/ui/features/account/company/ModalCompany.svelte';
 
 	let modalCompanyOpen = $state(false);
+	let avatarShape = $state<'rounded' | 'square'>('rounded');
 	let dominioAsignado = $state('…');
 
 	function formatDate(date: Date | null): string {
@@ -50,7 +57,9 @@
 	});
 </script>
 
-<div class="grid grid-cols-2 gap-2 overflow-scroll rounded-xl border border-neutral-800">
+<div
+	class="grid w-full grid-cols-2 gap-2 overflow-scroll rounded-b-md bg-brand-bg-primary p-2 text-sm text-brand-text-secondary"
+>
 	<!-- EMPRESA -->
 	<!-- DETALLES -->
 	<div class="grid">
@@ -66,17 +75,12 @@
 			</div>
 		{/if}
 		{#if $currentTenant}
-			<div>
-				<div>
-					{$currentTenant.razon_social.charAt(0).toUpperCase()}
-				</div>
-				<div class="text-sm">
-					<p>{$currentTenant.razon_social}</p>
-					{#if $currentTenant.nombre_comercial}
-						<p>{$currentTenant.nombre_comercial}</p>
-					{/if}
-					<p>RUC {$currentTenant.ruc}</p>
-				</div>
+			<div class="text-sm">
+				<p>{$currentTenant.razon_social}</p>
+				{#if $currentTenant.nombre_comercial}
+					<p>{$currentTenant.nombre_comercial}</p>
+				{/if}
+				<p>RUC {$currentTenant.ruc}</p>
 			</div>
 		{/if}
 
@@ -92,19 +96,37 @@
 		<!-- Licencia -->
 		<div class="text-sm">
 			<h1 class="text-brand-text-sky">Licencia</h1>
-			<!-- Mientras que el usuario no desbloquee todas las funciones del sistema, el estado de licencia debe mostrar solo "Registrada" no "Activa" -->
 			<div class="flex w-full items-center gap-x-2 text-sm">
 				<IconKey size={14} />
-				<span>Registrada</span>
-				{#if $licenseExpiry}
-					<span>Vence {formatDate($licenseExpiry)}</span>
+				<span
+					>{$licenseStore.initialized
+						? $licenseValid
+							? 'Activa:'
+							: 'Sin activar'
+						: 'Verificando…'}</span
+				>
+				{#if $licenseValid}
+					{#if $licenseExpiresAt === null}
+						<span>Sin vencimiento</span>
+					{:else if $licenseExpiresAt}
+						{#if $licenseExpired}
+							<span>
+								Venció {formatDate($licenseExpiresAt)} · offline hasta
+								{formatDate($leaseExpiry)}
+							</span>
+						{:else}
+							<span>Vence {formatDate($licenseExpiresAt)}</span>
+						{/if}
+					{:else}
+						<span class="text-brand-text-secondary">Vencimiento por sincronizar</span>
+					{/if}
 				{/if}
 			</div>
 		</div>
 
 		<div>
 			<div>
-				<h1 class="text-sm text-brand-text-sky">Información de Usuario:</h1>
+				<h1 class="text-sm text-brand-text-sky">Alcance de Usuario:</h1>
 				<span class="text-sm">Administrador</span>
 			</div>
 			<div class="text-sm">
@@ -112,23 +134,35 @@
 				<span class="text-sm">{dominioAsignado}</span>
 			</div>
 		</div>
+		<button
+			class="flex cursor-pointer items-center justify-center gap-2 hover:text-green-400"
+			onclick={() => (modalCompanyOpen = true)}
+		>
+			<IconEdit size={18} />
+			<span>Editar Información</span>
+		</button>
 	</div>
 
 	<!-- PERFIL -->
 	<div
-		class="grid h-full items-center justify-center overflow-scroll rounded-md border border-neutral-800"
+		class="grid h-full items-center justify-center overflow-scroll rounded-md border border-brand-border"
 	>
 		<div
-			class="flex size-52 items-end justify-center overflow-hidden rounded-full border-2 border-neutral-700 text-center"
+			class={`flex size-52 items-center justify-center overflow-hidden border-2 border-brand-border text-center text-5xl font-semibold text-brand-text-primary ${
+				avatarShape === 'rounded' ? 'rounded-full' : 'rounded-md'
+			}`}
 		>
-			<button
-				class="flex w-full cursor-pointer justify-center border-t border-neutral-800 bg-transparent hover:text-green-400"
-				><IconEdit size={20} /></button
-			>
+			<span>{$currentTenant?.razon_social?.trim()?.charAt(0)?.toUpperCase() ?? 'T'}</span>
 		</div>
-		<div class="text-center">
-			<button class="cursor-pointer hover:text-white" onclick={() => (modalCompanyOpen = true)}>
-				Editar Información
+		<div class="flex justify-center gap-2 text-center">
+			<button>
+				Subir Logo
+			</button>
+			<button
+				class="cursor-pointer hover:text-brand-text-primary"
+				onclick={() => (avatarShape = avatarShape === 'rounded' ? 'square' : 'rounded')}
+			>
+				{avatarShape === 'rounded' ? 'Cambiar forma' : 'Revertir'}
 			</button>
 		</div>
 	</div>

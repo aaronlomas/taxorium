@@ -3,6 +3,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
+	import VoucherPreviewModal from '$lib/components/ui/features/print/VoucherPreviewModal.svelte';
 	import {
 		IconFileText,
 		IconFileCode,
@@ -17,19 +18,35 @@
 	import { customersStore } from '$lib/features/customers';
 	import { tenantStore } from '$lib/features/tenant';
 	import { voucherConfigStore, toIsoFecha, toIsoFechaHora } from '../state/voucherContext';
+	import { validateField, type ValidationName } from '$lib/components/core/validation';
 	import {
 		buildVoucherData,
 		type VoucherData,
 		type VoucherFormat
 	} from '../services/voucherGenerator';
-	import { openVoucherPreview } from '../services/pdfGenerator';
+	import { mapToPrintableData } from '../services/pdfGenerator';
 	import type { PaperFormat } from '../services/pdfTemplateConfig';
 	import { voucherClient } from '$lib/features/vouchers';
 	import { readFile } from '@tauri-apps/plugin-fs';
 	import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
+	import { taxoLog } from '$lib/features/taxoLog';
+	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoiceTypes';
+	import type { PrintWindowPayload } from '../services/pdfGenerator';
 
 	let { isOpen = $bindable(false), onClose }: { isOpen: boolean; onClose: () => void } = $props();
+
+	// ── Estado del modal de previsualización inline ──────────────────────────
+	let previewOpen = $state(false);
+	let previewPrintable = $state<PrintableInvoiceData | null>(null);
+	let previewRegistration = $state<PrintWindowPayload['registration'] | undefined>(undefined);
+	let previewPaperFormat = $state<PaperFormat>('a4');
+
+	function cerrarPreview() {
+		previewOpen = false;
+		previewPrintable = null;
+		previewRegistration = undefined;
+	}
 
 	const formatos: { value: VoucherFormat; label: string; descripcion: string }[] = [
 		{
@@ -54,10 +71,38 @@
 	const sinTipoCambio = $derived(
 		$voucherConfigStore.moneda !== 'PEN' && !(Number($voucherConfigStore.tipoCambio) > 0)
 	);
+
+	/** Códigos SUNAT de documento → regla de validación de `validation.ts`. */
+	const DOCUMENT_VALIDATION: Record<string, ValidationName> = {
+		'6': 'ruc',
+		'1': 'dni'
+	};
+
 	const sinRucEnFactura = $derived(
 		voucherData?.tipoComprobante === '01' &&
-			(!voucherData.cliente || voucherData.cliente.tipoDocumento !== '6')
+			(!voucherData.cliente ||
+				voucherData.cliente.tipoDocumento !== '6' ||
+				!voucherData.cliente.numeroDocumento?.trim() ||
+				!validateField('ruc', voucherData.cliente.numeroDocumento).valid)
 	);
+
+	/** Valida el documento del receptor para boletas u otros comprobantes. */
+	const documentoReceptorInvalido = $derived.by(() => {
+		if (voucherData?.tipoComprobante === '01') return '';
+
+		const cliente = voucherData?.cliente;
+		if (!cliente) return '';
+
+		const rule = DOCUMENT_VALIDATION[cliente.tipoDocumento];
+		const numero = cliente.numeroDocumento ?? '';
+		if (!rule) return '';
+		if (!numero.trim()) return 'El cliente seleccionado no tiene un documento válido.';
+
+		const result = validateField(rule, numero);
+		return result.valid ? '' : result.message;
+	});
+
+	const sinDocumentoInvalido = $derived(documentoReceptorInvalido !== '');
 
 	// Escuchar el evento que emite la ventana de preview cuando el usuario confirma.
 	// Los stores se limpian SOLO si el usuario realmente pulsó "Confirmar y Generar".
@@ -113,6 +158,30 @@
 	 */
 	async function abrirPreview() {
 		if (!voucherData || estado === 'preparando') return;
+
+		// Defensa adicional: el botón ya se deshabilita, pero evitamos ejecutar
+		// la generación si el estado cambió por otra vía.
+		if (sinItems) {
+			estado = 'error';
+			mensaje = 'Agrega al menos un producto antes de generar el comprobante.';
+			return;
+		}
+		if (sinRucEnFactura) {
+			estado = 'error';
+			mensaje = 'Para emitir una factura debes seleccionar un cliente con RUC válido.';
+			return;
+		}
+		if (documentoReceptorInvalido) {
+			estado = 'error';
+			mensaje = documentoReceptorInvalido;
+			return;
+		}
+		if (sinTipoCambio) {
+			estado = 'error';
+			mensaje = 'Debes indicar el tipo de cambio para comprobantes en moneda extranjera.';
+			return;
+		}
+
 		estado = 'preparando';
 		mensaje = '';
 
@@ -195,8 +264,28 @@
 						: []
 			};
 
-			openVoucherPreview(voucherData, registration, papelSeleccionado);
-			onClose(); // Cerrar modal — el usuario continúa en la ventana de preview
+			// Precalcular el hash para mostrar el QR en la vista previa (antes de confirmar).
+			// Si falla, se abre igualmente sin QR; el QR aparecerá al confirmar.
+			let hashCpe: string | undefined;
+			try {
+				const p12Bytes = await readFile(certPath).then((b) => Array.from(b));
+				// eslint-disable-next-line @typescript-eslint/no-unused-vars
+				const { certificado_path: _cp, p12_password: _pw, ...restRegistration } = registration;
+				hashCpe = await voucherClient.previewVoucherHash({
+					...restRegistration,
+					p12_bytes: p12Bytes,
+					p12_password: registration.p12_password
+				});
+			} catch {
+				// No bloquear el flujo si el hash previo falla
+			}
+
+			// Construir los datos de impresión con el hash pre-calculado
+			previewPrintable = mapToPrintableData(voucherData, papelSeleccionado, hashCpe);
+			previewRegistration = registration;
+			previewPaperFormat = papelSeleccionado;
+			previewOpen = true;
+			onClose(); // Cerrar el modal de selección de formato
 		} catch (e) {
 			estado = 'error';
 			mensaje = e instanceof Error ? e.message : String(e);
@@ -288,6 +377,13 @@
 			</div>
 		{/if}
 
+		{#if documentoReceptorInvalido}
+			<div class="flex items-center gap-2 text-sm text-red-400">
+				<IconAlertTriangle size={16} class="shrink-0" />
+				<span>{documentoReceptorInvalido}</span>
+			</div>
+		{/if}
+
 		{#if sinTipoCambio}
 			<div class="flex items-center gap-2 text-sm text-red-400">
 				<IconAlertTriangle size={16} class="shrink-0" />
@@ -312,7 +408,11 @@
 			<Button
 				variant="primary"
 				onclick={abrirPreview}
-				disabled={estado === 'preparando' || sinItems || sinRucEnFactura || sinTipoCambio}
+				disabled={estado === 'preparando' ||
+					sinItems ||
+					sinRucEnFactura ||
+					sinDocumentoInvalido ||
+					sinTipoCambio}
 			>
 				{#snippet children()}
 					<IconEye size={16} />
@@ -322,3 +422,14 @@
 		</div>
 	</div>
 </Modal>
+
+{#if previewOpen && previewPrintable}
+	<VoucherPreviewModal
+		bind:isOpen={previewOpen}
+		onClose={cerrarPreview}
+		printable={previewPrintable}
+		registration={previewRegistration}
+		paperFormat={previewPaperFormat}
+	/>
+{/if}
+

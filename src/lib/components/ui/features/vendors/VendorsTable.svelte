@@ -34,13 +34,14 @@
 	let isModalOpen = $state(false);
 	let searchTerm = $state('');
 	let searchBy = $state('');
+	let order = $state<'asc' | 'desc'>('asc');
 
 	onMount(() => {
 		vendorsStore.load();
 	});
 
-	let proveedoresFiltrados = $derived(
-		$vendorsStore.filter((p) => {
+	let proveedoresFiltrados = $derived.by(() => {
+		const filtrados = $vendorsStore.filter((p) => {
 			if (!searchTerm.trim()) return true;
 			const term = searchTerm.toLowerCase();
 
@@ -67,8 +68,13 @@
 				(p.correo && p.correo.toLowerCase().includes(term)) ||
 				(p.contacto && p.contacto.toLowerCase().includes(term))
 			);
-		})
-	);
+		});
+
+		return [...filtrados].sort((a, b) => {
+			const comparison = a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' });
+			return order === 'asc' ? comparison : comparison * -1;
+		});
+	});
 
 	function handleAdd() {
 		$editingVendor = null;
@@ -120,6 +126,7 @@
 		bind:columnas
 		bind:searchTerm
 		bind:searchBy
+		bind:order
 		onAdd={handleAdd}
 		onExport={handleExportFile}
 	/>

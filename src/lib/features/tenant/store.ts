@@ -10,6 +10,32 @@ interface TenantState {
 	error: string | null;
 }
 
+/**
+ * Datos de empresa capturados en el registro que aún no pudieron guardarse
+ * porque Supabase exige confirmar el correo antes de abrir sesión.
+ * Se reintenta el alta automáticamente en el primer inicio de sesión.
+ */
+interface PendingTenant {
+	user_id: string;
+	data: Partial<Tenant>;
+}
+
+const PENDING_KEY = 'taxorium_pending_tenant';
+
+function leerPendiente(userId: string): Partial<Tenant> | null {
+	try {
+		const raw = localStorage.getItem(PENDING_KEY);
+		if (!raw) return null;
+
+		const pending = JSON.parse(raw) as PendingTenant;
+		if (!pending.user_id || pending.user_id !== userId) return null;
+
+		return pending.data;
+	} catch {
+		return null;
+	}
+}
+
 function createTenantStore() {
 	const { subscribe, set, update } = writable<TenantState>({
 		tenant: null,
@@ -20,9 +46,13 @@ function createTenantStore() {
 	return {
 		subscribe,
 
-		async load() {
+		/**
+		 * Carga el tenant del usuario. Si todavía no tiene empresa pero dejó sus
+		 * datos durante el registro, los crea en este primer inicio de sesión.
+		 */
+		async load(userId?: string) {
 			update((s) => ({ ...s, loading: true, error: null }));
-			const { data, error } = await (supabase.from('tenants') as any)
+			const { data: tenant, error } = await (supabase.from('tenants') as any)
 				.select('*')
 				.eq('activo', true)
 				.maybeSingle();
@@ -31,8 +61,37 @@ function createTenantStore() {
 				update((s) => ({ ...s, loading: false, error: error.message }));
 				return null;
 			}
+
+			let data = tenant;
+
+			if (!data && userId) {
+				const pending = leerPendiente(userId);
+				if (pending) {
+					const { data: created, error: insertError } = await (supabase.from('tenants') as any)
+						.insert({ ...pending, user_id: userId, activo: true })
+						.select()
+						.single();
+
+					if (!insertError && created) {
+						data = created;
+						localStorage.removeItem(PENDING_KEY);
+					}
+				}
+			}
+
 			update((s) => ({ ...s, tenant: data, loading: false }));
 			return data;
+		},
+
+		/** Guarda los datos de empresa para crearlos cuando el usuario confirme su correo. */
+		savePending(userId: string, data: Partial<Tenant>) {
+			try {
+				const pending: PendingTenant = { user_id: userId, data };
+				localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
+			} catch {
+				// Sin localStorage no se puede diferir el alta; el usuario podrá
+				// completar los datos desde Mi Cuenta → Editar Información.
+			}
 		},
 
 		async create(userId: string, data: Partial<Tenant>) {

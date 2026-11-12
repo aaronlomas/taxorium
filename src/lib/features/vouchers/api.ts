@@ -28,6 +28,19 @@ class VoucherClient extends ApiClient {
 		return this.request<Voucher>('api/vouchers', 'create_voucher', { method: 'POST' }, payload);
 	}
 
+	/**
+	 * Digest SHA-256 del comprobante sin registrarlo. Permite pintar el QR en la
+	 * vista previa; al confirmar, el hash definitivo llega en el comprobante creado.
+	 */
+	async previewVoucherHash(payload: CreateVoucherPayload): Promise<string> {
+		return this.request<string>(
+			'api/vouchers/preview_hash',
+			'preview_voucher_hash',
+			{ method: 'POST' },
+			payload
+		);
+	}
+
 	/** Saldo, cronograma de cuotas y abonos de un comprobante. */
 	async getCobranza(comprobanteId: number): Promise<CobranzaResumen> {
 		return this.request<CobranzaResumen>(

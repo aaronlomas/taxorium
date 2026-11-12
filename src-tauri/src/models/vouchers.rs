@@ -3,7 +3,7 @@ use crate::validaciones::{
 };
 use crate::xml_builder::{
     canonicalize_signed_info, canonicalize_xml, generate_xml, hash_xml_sha256, items_de_venta,
-    remove_signature, totales_de, FacturaCuota, FacturaPayload, ItemVenta, Monto,
+    remove_signature, totales_de, FacturaCuota, FacturaPayload, ItemVenta, Monto, TotalesDocumento,
 };
 use crate::AppState;
 use base64::{engine::general_purpose, Engine as _};
@@ -12,6 +12,7 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
+use super::cash::core_vincular_venta_a_caja_activa;
 use super::series::is_valid_serie;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -172,12 +173,31 @@ pub fn core_get_vouchers(db: &Connection) -> Result<Vec<Voucher>, String> {
     Ok(vouchers)
 }
 
-/// Inserta un comprobante en la tabla `comprobantes` y avanza el correlativo de
-/// su serie de forma atómica (transacción).
-pub fn core_create_voucher(
-    db: &mut Connection,
-    payload: CreateVoucherPayload,
-) -> Result<Voucher, String> {
+/// Resultado de validar un payload de comprobante y armar su documento UBL.
+///
+/// Es la parte común entre registrar (`core_create_voucher`) y previsualizar
+/// (`core_preview_voucher_hash`): así el XML —y por tanto el digest que alimenta
+/// el QR— es exactamente el mismo en ambos caminos.
+struct FacturaPreparada {
+    f_payload: FacturaPayload,
+    fecha_emision: String,
+    fecha_de_emision_db: String,
+    fecha_vencimiento: Option<String>,
+    forma_pago: String,
+    estado_pago: String,
+    monto_neto_pendiente: Option<Monto>,
+    pago_inicial: f64,
+    totales: TotalesDocumento,
+    tipo_cambio: Option<Monto>,
+}
+
+/// Valida el payload y construye el documento UBL que se va a firmar.
+///
+/// No toca la base de datos ni el certificado: solo reglas de negocio, totales
+/// y el XML sin firma. Es determinista respecto al payload (incluida la hora de
+/// emisión), requisito para que el digest de la vista previa coincida con el
+/// del comprobante registrado.
+fn preparar_factura(payload: &CreateVoucherPayload) -> Result<FacturaPreparada, String> {
     if !is_valid_serie(&payload.serie, &payload.tipo_comprobante) {
         return Err(format!(
             "La serie {} no es válida para el tipo de comprobante {}.",
@@ -188,7 +208,7 @@ pub fn core_create_voucher(
     // --- Validaciones de Reglas de Negocio SUNAT ---
     // Las líneas se normalizan primero: de ahí salen la base imponible, el IGV de
     // cada ítem y los totales, todos con el mismo criterio (`tributo_de`).
-    let items = items_de_venta(payload.items, payload.tasa_icbper)?;
+    let items = items_de_venta(payload.items.clone(), payload.tasa_icbper)?;
     if items.is_empty() {
         return Err("Un comprobante no puede emitirse sin ítems.".into());
     }
@@ -216,8 +236,6 @@ pub fn core_create_voucher(
     // La fecha que se guarda en la BD conserva la hora y también queda en ISO.
     let fecha_emision = parse_fecha_emision_iso(&payload.fecha_de_emision)?;
     let fecha_de_emision_db = normalizar_fecha_hora(&payload.fecha_de_emision)?;
-    // El pago inicial se registra con la misma fecha normalizada del comprobante.
-    let fecha_pago_inicial = fecha_emision.clone();
 
     // Un comprobante en moneda extranjera debe declarar el tipo de cambio a soles.
     // En soles no aplica y se omite del XML.
@@ -326,7 +344,16 @@ pub fn core_create_voucher(
         Vec::new()
     };
 
-    let mut f_payload = FacturaPayload {
+    // La hora de emisión viaja en `fecha_de_emision`; no se toma del reloj para
+    // que la vista previa y el registro produzcan el mismo XML (y el mismo
+    // digest). Así el QR de la boleta/factura no cambia entre ambos pasos.
+    let hora_emision = fecha_de_emision_db
+        .split_whitespace()
+        .nth(1)
+        .map(|hora| format!("{hora}:00"))
+        .unwrap_or_else(|| "00:00:00".to_string());
+
+    let f_payload = FacturaPayload {
         hash_xml: String::new(),
         firma: String::new(),
         certificado: String::new(),
@@ -334,7 +361,7 @@ pub fn core_create_voucher(
         correlativo: format!("{:08}", payload.correlativo),
         establecimiento,
         fecha_emision: fecha_emision.clone(),
-        hora_emision: chrono::Local::now().format("%H:%M:%S").to_string(),
+        hora_emision,
         forma_pago: forma_pago.clone(),
         fecha_vencimiento: fecha_vencimiento.clone(),
         monto_neto_pendiente,
@@ -361,6 +388,49 @@ pub fn core_create_voucher(
         doc_referencia_numero: None,
         doc_referencia_tipo: None,
     };
+
+    Ok(FacturaPreparada {
+        f_payload,
+        fecha_emision,
+        fecha_de_emision_db,
+        fecha_vencimiento,
+        forma_pago,
+        estado_pago,
+        monto_neto_pendiente,
+        pago_inicial,
+        totales,
+        tipo_cambio,
+    })
+}
+
+/// Calcula el digest SHA-256 del XML sin firmar de un comprobante que todavía
+/// no se ha registrado. Es lo que alimenta el QR de la vista previa: el mismo
+/// valor que `core_create_voucher` guardará en `hash_cpe` al confirmar.
+pub fn core_preview_voucher_hash(payload: CreateVoucherPayload) -> Result<String, String> {
+    let preparada = preparar_factura(&payload)?;
+    let raw_xml = generate_xml(&preparada.f_payload)?;
+    let c14n_xml = canonicalize_xml(&raw_xml)?;
+    Ok(hash_xml_sha256(&c14n_xml))
+}
+
+/// Inserta un comprobante en la tabla `comprobantes` y avanza el correlativo de
+/// su serie de forma atómica (transacción).
+pub fn core_create_voucher(
+    db: &mut Connection,
+    payload: CreateVoucherPayload,
+) -> Result<Voucher, String> {
+    let FacturaPreparada {
+        mut f_payload,
+        fecha_emision,
+        fecha_de_emision_db,
+        fecha_vencimiento,
+        forma_pago,
+        estado_pago,
+        monto_neto_pendiente,
+        pago_inicial,
+        totales,
+        tipo_cambio,
+    } = preparar_factura(&payload)?;
 
     let raw_xml = generate_xml(&f_payload)?;
     let c14n_xml = canonicalize_xml(&raw_xml)?;
@@ -436,8 +506,11 @@ pub fn core_create_voucher(
     if forma_pago == "Credito" {
         if !payload.cuotas.is_empty() {
             for cuota in &payload.cuotas {
-                let fv = parse_fecha_emision_iso(&cuota.fecha_vencimiento)
-                    .unwrap_or_else(|_| fecha_vencimiento.clone().unwrap_or_else(|| fecha_emision.clone()));
+                let fv = parse_fecha_emision_iso(&cuota.fecha_vencimiento).unwrap_or_else(|_| {
+                    fecha_vencimiento
+                        .clone()
+                        .unwrap_or_else(|| fecha_emision.clone())
+                });
                 tx.execute(
                     "INSERT INTO cuotas (comprobante_id, numero, monto, fecha_vencimiento, estado) \
                      VALUES (?1, ?2, ?3, ?4, 'pendiente')",
@@ -464,7 +537,7 @@ pub fn core_create_voucher(
         tx.execute(
             "INSERT INTO pagos (comprobante_id, monto, fecha_pago, metodo_pago, nota) \
              VALUES (?1, ?2, ?3, ?4, 'Pago inicial')",
-            params![id, pago_inicial, fecha_pago_inicial, payload.metodo_pago],
+            params![id, pago_inicial, fecha_emision.clone(), payload.metodo_pago],
         )
         .map_err(|e| format!("No se pudo registrar el pago inicial: {e}"))?;
     }
@@ -475,6 +548,26 @@ pub fn core_create_voucher(
         params![payload.correlativo + 1, payload.serie.to_uppercase()],
     )
     .map_err(|e| e.to_string())?;
+
+    // Si hay una caja abierta, registrar el cobro en el arqueo del turno
+    let monto_cobrado = if forma_pago == "Credito" {
+        pago_inicial
+    } else if pago_inicial > 0.0 {
+        pago_inicial
+    } else {
+        totales.total_pagar
+    };
+    if monto_cobrado > 0.0 {
+        let _ = core_vincular_venta_a_caja_activa(
+            &tx,
+            id,
+            &payload.numero_comprobante,
+            &payload.cliente,
+            monto_cobrado,
+            &payload.metodo_pago,
+            &payload.emisor_razon_social,
+        );
+    }
 
     tx.commit().map_err(|e| e.to_string())?;
 
@@ -515,6 +608,15 @@ pub fn get_vouchers(state: State<'_, AppState>) -> Result<Vec<Voucher>, String> 
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Database not initialized.")?;
     core_get_vouchers(db)
+}
+
+/// Calcula el digest del comprobante sin registrarlo, para que la ventana de
+/// vista previa pueda mostrar el QR desde el primer render.
+#[tauri::command]
+pub async fn preview_voucher_hash(payload: CreateVoucherPayload) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || core_preview_voucher_hash(payload))
+        .await
+        .map_err(|e| format!("La tarea de previsualización no se pudo ejecutar: {e}"))?
 }
 
 /// Registra el comprobante desde el frontend.

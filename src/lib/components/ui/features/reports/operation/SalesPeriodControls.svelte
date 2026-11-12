@@ -19,6 +19,7 @@
 		columnas: ColumnConfig[];
 		agrupacion: AgrupacionPeriodo;
 		searchTerm: string;
+		order?: 'asc' | 'desc';
 		onReload: () => void;
 		onExport: (format: ExportFormat) => void;
 	}
@@ -27,6 +28,7 @@
 		columnas = $bindable(),
 		agrupacion = $bindable('mes'),
 		searchTerm = $bindable(''),
+		order = $bindable('desc'),
 		onReload,
 		onExport
 	}: Props = $props();
@@ -66,6 +68,13 @@
 			{/snippet}
 		</Dropdown>
 		<TableFilter bind:items={columnas} storageKey="reporte_ventas_periodo_v2" />
+		<TableFilter
+			label={order === 'asc' ? 'Creciente' : 'Decreciente'}
+			{order}
+			onOrderChange={(next) => {
+				order = next;
+			}}
+		/>
 	{/snippet}
 
 	{#snippet filters()}

@@ -69,7 +69,7 @@ Deno.serve(async (req: Request) => {
 		.maybeSingle();
 
 	if (licenseError || !license) {
-		return json({ error: 'Licencia no encontrada para este dispositivo' }, 404);
+		return json({ error: 'Licencia no válida o no asignada a este dispositivo.' }, 403);
 	}
 
 	if (license.revocada || !license.activa) {
@@ -86,9 +86,17 @@ Deno.serve(async (req: Request) => {
 		.update({ last_heartbeat_at: new Date().toISOString() })
 		.eq('id', license.id);
 
-	// Emitir nuevo lease token con +7 días
-	const newExpiresAt = new Date();
-	newExpiresAt.setDate(newExpiresAt.getDate() + LEASE_DURATION_DAYS);
+	// Emitir nuevo lease token limitado por LEASE_DURATION_DAYS o expiry_at
+	const leaseLimit = new Date();
+	leaseLimit.setDate(leaseLimit.getDate() + LEASE_DURATION_DAYS);
+
+	let newExpiresAt = leaseLimit;
+	if (license.expiry_at) {
+		const licenseExpiry = new Date(license.expiry_at);
+		if (licenseExpiry < leaseLimit) {
+			newExpiresAt = licenseExpiry;
+		}
+	}
 
 	const newLeaseToken = btoa(
 		JSON.stringify({
@@ -96,13 +104,16 @@ Deno.serve(async (req: Request) => {
 			tenant_id: leasePayload.tenant_id,
 			device_id,
 			expires_at: newExpiresAt.toISOString(),
-			issued_at: new Date().toISOString()
+			issued_at: new Date().toISOString(),
+			// Se relee de la BD en cada renovación; null = sin vencimiento.
+			license_expiry_at: license.expiry_at
 		})
 	);
 
 	return json({
 		success: true,
 		lease_token: newLeaseToken,
-		expires_at: newExpiresAt.toISOString()
+		expires_at: newExpiresAt.toISOString(),
+		license_expiry_at: license.expiry_at
 	});
 });

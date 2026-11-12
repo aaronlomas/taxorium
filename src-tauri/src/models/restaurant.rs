@@ -167,7 +167,10 @@ pub fn core_get_ambientes_con_mesas(db: &Connection) -> Result<Vec<Ambiente>, St
     Ok(ambientes)
 }
 
-pub fn core_create_ambiente(db: &Connection, payload: CreateAmbientePayload) -> Result<Ambiente, String> {
+pub fn core_create_ambiente(
+    db: &Connection,
+    payload: CreateAmbientePayload,
+) -> Result<Ambiente, String> {
     let codigo_sede = payload.codigo_sede.unwrap_or_else(|| "0000".to_string());
     let nombre = payload.nombre.trim();
     if nombre.is_empty() {
@@ -220,7 +223,11 @@ pub fn core_create_mesa(db: &Connection, payload: CreateMesaPayload) -> Result<M
     })
 }
 
-pub fn core_update_mesa(db: &Connection, mesa_id: i64, payload: UpdateMesaPayload) -> Result<Mesa, String> {
+pub fn core_update_mesa(
+    db: &Connection,
+    mesa_id: i64,
+    payload: UpdateMesaPayload,
+) -> Result<Mesa, String> {
     if let Some(ref num) = payload.numero {
         let trimmed = num.trim();
         if !trimmed.is_empty() {
@@ -275,7 +282,9 @@ pub fn core_delete_mesa(db: &Connection, mesa_id: i64) -> Result<(), String> {
         .unwrap_or(0);
 
     if count_activas > 0 {
-        return Err("No se puede eliminar la mesa porque tiene una comanda activa en curso.".to_string());
+        return Err(
+            "No se puede eliminar la mesa porque tiene una comanda activa en curso.".to_string(),
+        );
     }
 
     db.execute(
@@ -509,7 +518,13 @@ pub fn core_update_mesa_estado(
     mesa_id: i64,
     payload: UpdateMesaEstadoPayload,
 ) -> Result<Mesa, String> {
-    let estados_validos = ["libre", "ocupada", "reservada", "cuenta_solicitada", "sucia"];
+    let estados_validos = [
+        "libre",
+        "ocupada",
+        "reservada",
+        "cuenta_solicitada",
+        "sucia",
+    ];
     if !estados_validos.contains(&payload.estado.as_str()) {
         return Err(format!("Estado de mesa inválido: {}", payload.estado));
     }
@@ -545,9 +560,7 @@ pub fn core_finalizar_comanda(
     comanda_id: i64,
     payload: FinalizarComandaPayload,
 ) -> Result<(), String> {
-    let tx = db
-        .transaction()
-        .map_err(|e| e.to_string())?;
+    let tx = db.transaction().map_err(|e| e.to_string())?;
 
     // 1. Verificar que la comanda existe y no está ya facturada
     let (mesa_id, estado_comanda): (i64, String) = tx
@@ -664,7 +677,11 @@ pub fn core_finalizar_comanda(
     .map_err(|e| e.to_string())?;
 
     // 5. Actualizar estado de la mesa
-    let nuevo_estado_mesa = if payload.limpiar_mesa { "libre" } else { "sucia" };
+    let nuevo_estado_mesa = if payload.limpiar_mesa {
+        "libre"
+    } else {
+        "sucia"
+    };
     tx.execute(
         "UPDATE mesas SET estado = ?1 WHERE id = ?2",
         params![nuevo_estado_mesa, mesa_id],

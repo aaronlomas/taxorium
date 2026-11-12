@@ -4,8 +4,10 @@
 	import NumberInput from '$lib/components/core/primitives/forms/Number.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import { salesStore } from '$lib/features/sales';
+	import { customersStore } from '$lib/features/customers';
 	import { icbperStore } from '$lib/features/settings';
 	import { catalogoStore } from '$lib/features/catalogos';
+	import { validateField, type ValidationName } from '$lib/components/core/validation';
 	import VoucherModal from '$lib/components/ui/features/vouchers/components/VoucherModal.svelte';
 	import SalesDetailsModal from './SalesDetailsModal.svelte';
 	import {
@@ -14,7 +16,8 @@
 		type VoucherConfig
 	} from '$lib/components/ui/features/vouchers/state/voucherContext';
 	import { calculateSalesTaxes, type SalesTaxesSummary } from './salesTaxes';
-	import { IconArrowUpRight } from '@tabler/icons-svelte';
+	import { IconArrowUpRight, IconAlertTriangle } from '@tabler/icons-svelte';
+	import { cashStore } from '$lib/features/cash';
 
 	const medioDePagoContado = [
 		{ value: '008', label: 'Efectivo' },
@@ -40,8 +43,20 @@
 
 	const esCredito = $derived($voucherConfigStore.tipoPago === 'Credito');
 
+	let error = $state('');
+
+	const DOCUMENT_VALIDATION: Record<string, ValidationName> = {
+		RUC: 'ruc',
+		DNI: 'dni'
+	};
+
+	const clienteSeleccionado = $derived(
+		$customersStore.find((c) => String(c.id) === String($voucherConfigStore.clienteId))
+	);
+
 	onMount(() => {
 		catalogoStore.load();
+		cashStore.load();
 	});
 
 	const opcionMedio = $derived(medioDePagoContado.find((m) => m.value === medioSeleccionado));
@@ -79,6 +94,12 @@
 	// lo encuentre definido en su primera evaluación.
 	const taxes = $derived<SalesTaxesSummary>(
 		calculateSalesTaxes($salesStore, $catalogoStore.afectacionesVenta, $icbperStore)
+	);
+
+	// Ley N.° 28194: Medios de pago bancarizados obligatorios para operaciones >= S/ 2,000 o US$ 500
+	const limiteBancarizacion = $derived(moneda === 'PEN' ? 2000 : 500);
+	const requiereBancarizacion = $derived(
+		taxes.totalPagable >= limiteBancarizacion && medioSeleccionado === '008'
 	);
 
 	const opGravadas = $derived(taxes.opGravadas);
@@ -169,35 +190,128 @@
 			voucherConfigStore.update((curr) => ({ ...curr, ...payload }));
 		});
 	});
+
+	/** Devuelve el primer error que impide generar la venta, o cadena vacía. */
+	function validarVenta(): string {
+		if ($salesStore.length === 0) {
+			return 'Agregue al menos un producto antes de generar la venta.';
+		}
+
+		if ($voucherConfigStore.tipoComprobante === '01') {
+			if (!$voucherConfigStore.clienteId || !clienteSeleccionado) {
+				return 'Seleccione un cliente con RUC para emitir una factura.';
+			}
+			if (clienteSeleccionado.tipo_documento !== 'RUC') {
+				return 'Para emitir una factura, seleccione un cliente con RUC.';
+			}
+		}
+
+		if (clienteSeleccionado) {
+			const rule = DOCUMENT_VALIDATION[clienteSeleccionado.tipo_documento];
+			const numero = clienteSeleccionado.numero_documento ?? '';
+			if (rule) {
+				if (!numero.trim()) {
+					return 'El cliente seleccionado no tiene un documento válido.';
+				}
+
+				const result = validateField(rule, numero);
+				if (!result.valid) return result.message;
+			}
+		}
+
+		if (esCredito) {
+			const cuotas = Math.floor(Number(numeroCuotas) || 0);
+			if (cuotas < 1) {
+				return 'El número de cuotas debe ser al menos 1.';
+			}
+
+			const inicial = Number(pagoInicialCredito) || 0;
+			if (inicial > taxes.totalPagable) {
+				return 'El pago inicial no puede superar el total de la venta.';
+			}
+		} else {
+			const recibido = Number(montoRecibido) || 0;
+			if (taxes.totalPagable > 0 && recibido < taxes.totalPagable) {
+				return `El monto recibido (${symbol} ${recibido.toFixed(2)}) no cubre el total (${symbol} ${taxes.totalPagable.toFixed(2)}).`;
+			}
+		}
+
+		if ($cashStore.moduloActivo && !$cashStore.sesionActiva) {
+			return 'Debe abrir un turno de caja antes de realizar ventas (o desactive el control de caja en Configuración).';
+		}
+
+		if (requiereBancarizacion) {
+			return `Ley N.° 28194 (Bancarización): Operaciones a partir de ${symbol} ${limiteBancarizacion.toLocaleString()} no pueden pagarse en efectivo. Seleccione un medio de pago bancarizado (Tarjeta, Transferencia o Yape/Plin).`;
+		}
+
+		return '';
+	}
+
+	function handleGenerarVenta() {
+		const message = validarVenta();
+		if (message) {
+			error = message;
+			return;
+		}
+
+		error = '';
+		isVoucherModalOpen = true;
+	}
+
+	// Al corregir cualquier dato se limpia el mensaje anterior.
+	$effect(() => {
+		void $salesStore.length;
+		void $voucherConfigStore.clienteId;
+		void $voucherConfigStore.tipoComprobante;
+		void $voucherConfigStore.tipoPago;
+		void montoRecibido;
+		void numeroCuotas;
+		void pagoInicialCredito;
+		error = '';
+	});
 </script>
 
-<div
-	class="relative grid h-full grid-cols-[420px_1fr] rounded-md bg-brand-bg-primary p-2"
->
+<div class="relative grid h-full grid-cols-[420px_1fr] rounded-md bg-brand-bg-primary p-2">
 	<!-- Controles -->
 
-	<div class="grid grid-cols-3 grid-rows-2 items-end gap-2">
-		<Select
-			id="medioDePago"
-			label="Medio de Pago"
-			options={medioDePagoContado}
-			bind:value={medioSeleccionado}
-		/>
-		{#if esCredito}
-			<NumberInput label="N° de Cuotas" bind:value={numeroCuotas} min={1} />
+	<div class="flex flex-col gap-1">
+		<div class="grid grid-cols-3 grid-rows-2 items-end gap-2">
 			<Select
-				id="frecuenciaCuotas"
-				label="Frecuencia"
-				options={frecuenciaCuotasOptions}
-				bind:value={frecuenciaCuotas}
+				id="medioDePago"
+				label="Medio de Pago"
+				options={medioDePagoContado}
+				bind:value={medioSeleccionado}
 			/>
-			<NumberInput label="Pago Inicial" bind:value={pagoInicialCredito} />
-			<Button onclick={() => (isVoucherModalOpen = true)}>Generar Venta</Button>
-		{:else}
-			<NumberInput label="Monto Recibido" bind:value={montoRecibido} />
-			<Button onclick={() => (isVoucherModalOpen = true)}>Generar Venta</Button>
+			{#if esCredito}
+				<NumberInput label="N° de Cuotas" bind:value={numeroCuotas} min={1} />
+				<Select
+					id="frecuenciaCuotas"
+					label="Frecuencia"
+					options={frecuenciaCuotasOptions}
+					bind:value={frecuenciaCuotas}
+				/>
+				<NumberInput label="Pago Inicial" bind:value={pagoInicialCredito} min={0} />
+				<Button onclick={handleGenerarVenta}>Generar Venta</Button>
+			{:else}
+				<NumberInput label="Monto Recibido" bind:value={montoRecibido} min={0} />
+				<Button onclick={handleGenerarVenta}>Generar Venta</Button>
+			{/if}
+		</div>
+		{#if requiereBancarizacion}
+			<div class="flex items-center gap-1.5 rounded bg-amber-500/10 px-2 py-1 text-xs text-amber-400 border border-amber-500/20">
+				<IconAlertTriangle size={14} class="shrink-0" />
+				<span>Ley N.° 28194: Operaciones desde {symbol} {limiteBancarizacion.toLocaleString()} requieren pago bancarizado.</span>
+			</div>
 		{/if}
-
+		{#if $cashStore.moduloActivo && !$cashStore.sesionActiva}
+			<div class="flex items-center gap-1.5 rounded bg-amber-500/10 px-2 py-1 text-xs text-amber-400 border border-amber-500/20">
+				<IconAlertTriangle size={14} class="shrink-0" />
+				<span>Control de caja activo: debe abrir un turno en el módulo de Caja.</span>
+			</div>
+		{/if}
+		{#if error}
+			<span class="text-xs text-red-400">{error}</span>
+		{/if}
 	</div>
 
 	<!-- Cálculos Dinámicos -->

@@ -19,6 +19,7 @@
 		columnas: ColumnConfig[];
 		searchTerm: string;
 		filtroTipo: string;
+		order?: 'asc' | 'desc';
 		onRefresh: () => void;
 		onExport: (format: ExportFormat) => void;
 	}
@@ -27,6 +28,7 @@
 		columnas = $bindable(),
 		searchTerm = $bindable(''),
 		filtroTipo = $bindable(''),
+		order = $bindable('desc'),
 		onRefresh,
 		onExport
 	}: Props = $props();
@@ -70,6 +72,13 @@
 	{#snippet filters()}
 		<div class="flex flex-wrap items-center gap-2">
 			<TableFilter bind:items={columnas} storageKey="kardex_movements_v1" />
+			<TableFilter
+				label={order === 'asc' ? 'Creciente' : 'Decreciente'}
+				{order}
+				onOrderChange={(next) => {
+					order = next;
+				}}
+			/>
 			<div class="w-48">
 				<Select bind:value={filtroTipo} options={TIPO_OPTIONS} placeholder="Tipo de movimiento" />
 			</div>

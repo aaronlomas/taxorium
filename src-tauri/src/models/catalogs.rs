@@ -1,5 +1,5 @@
 use crate::AppState;
-use rusqlite::Connection;
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -19,8 +19,18 @@ pub struct CatalogoUnidad {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct CatalogoSede {
+    pub id: i64,
     pub codigo: String,
     pub label: String,
+    pub activo: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct UpdateSedePayload {
+    pub label: String,
+    /// `None` conserva el estado actual.
+    #[serde(default)]
+    pub activo: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -112,15 +122,19 @@ pub fn core_get_unidades(db: &Connection) -> Result<Vec<CatalogoUnidad>, String>
 }
 
 pub fn core_get_sedes(db: &Connection) -> Result<Vec<CatalogoSede>, String> {
+    // Se devuelven también las sedes inactivas para poder renombrarlas o
+    // reactivarlas desde Configuración. Los selectores filtran por `activo`.
     let mut stmt = db
-        .prepare("SELECT codigo, label FROM sedes WHERE activo = 1 ORDER BY codigo")
+        .prepare("SELECT id, codigo, label, activo FROM sedes ORDER BY codigo")
         .map_err(|e| e.to_string())?;
 
     let rows = stmt
         .query_map([], |row| {
             Ok(CatalogoSede {
-                codigo: row.get(0)?,
-                label: row.get(1)?,
+                id: row.get(0)?,
+                codigo: row.get(1)?,
+                label: row.get(2)?,
+                activo: row.get(3)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -130,6 +144,46 @@ pub fn core_get_sedes(db: &Connection) -> Result<Vec<CatalogoSede>, String> {
         sedes.push(row.map_err(|e| e.to_string())?);
     }
     Ok(sedes)
+}
+
+pub fn core_update_sede(
+    db: &Connection,
+    id: i64,
+    payload: UpdateSedePayload,
+) -> Result<CatalogoSede, String> {
+    let label = payload.label.trim().to_string();
+
+    if label.is_empty() {
+        return Err("El nombre de la sede no puede estar vacío.".to_string());
+    }
+
+    let actualizadas = db
+        .execute(
+            "UPDATE sedes
+                SET label = ?1,
+                    activo = COALESCE(?2, activo)
+              WHERE id = ?3",
+            params![label, payload.activo, id],
+        )
+        .map_err(|e| e.to_string())?;
+
+    if actualizadas == 0 {
+        return Err(format!("La sede con id {id} no existe."));
+    }
+
+    db.query_row(
+        "SELECT id, codigo, label, activo FROM sedes WHERE id = ?1",
+        params![id],
+        |row| {
+            Ok(CatalogoSede {
+                id: row.get(0)?,
+                codigo: row.get(1)?,
+                label: row.get(2)?,
+                activo: row.get(3)?,
+            })
+        },
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub fn core_get_afectaciones_venta(db: &Connection) -> Result<Vec<CatalogoAfectacion>, String> {
@@ -195,6 +249,17 @@ pub fn get_sedes(state: State<'_, AppState>) -> Result<Vec<CatalogoSede>, String
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Database not initialized.")?;
     core_get_sedes(db)
+}
+
+#[tauri::command]
+pub fn update_sede(
+    id: i64,
+    payload: UpdateSedePayload,
+    state: State<'_, AppState>,
+) -> Result<CatalogoSede, String> {
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    core_update_sede(db, id, payload)
 }
 
 #[tauri::command]
@@ -301,4 +366,61 @@ pub fn get_tipos_comprobante(
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Database not initialized.")?;
     core_get_tipos_comprobante(db)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn db_con_sedes() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE sedes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                codigo TEXT NOT NULL UNIQUE,
+                label TEXT NOT NULL,
+                activo BOOLEAN NOT NULL DEFAULT 1
+            );
+            INSERT INTO sedes (codigo, label)
+            VALUES ('0000', 'Oficina Principal'), ('0001', 'Sucursal');",
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn actualiza_el_nombre_y_estado_de_una_sede() {
+        let conn = db_con_sedes();
+
+        let sede = core_update_sede(
+            &conn,
+            1,
+            UpdateSedePayload {
+                label: "  Tienda Centro  ".to_string(),
+                activo: Some(false),
+            },
+        )
+        .unwrap();
+
+        assert_eq!(sede.codigo, "0000");
+        assert_eq!(sede.label, "Tienda Centro");
+        assert!(!sede.activo);
+    }
+
+    #[test]
+    fn rechaza_nombre_de_sede_vacio() {
+        let conn = db_con_sedes();
+
+        let error = core_update_sede(
+            &conn,
+            1,
+            UpdateSedePayload {
+                label: "   ".to_string(),
+                activo: None,
+            },
+        )
+        .unwrap_err();
+
+        assert!(error.contains("vacío"));
+    }
 }

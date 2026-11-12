@@ -11,13 +11,27 @@ export interface Unidad {
 }
 
 export interface Sede {
+	id: number;
 	codigo: string;
 	label: string;
+	activo: boolean;
+}
+
+export interface UpdateSedePayload {
+	label: string;
+	activo?: boolean;
 }
 
 export interface Afectacion {
 	codigo: string;
 	descripcion: string;
+}
+
+export interface Ubigeo {
+	codigo: string;
+	departamento: string;
+	provincia: string;
+	distrito: string;
 }
 
 export interface TipoOperacion {
@@ -39,6 +53,15 @@ export interface Serie {
 	id: number;
 	codigo: string;
 	tipo_documento: string;
+	descripcion: string;
 	numero_actual: number;
 	activo: boolean;
+}
+
+export interface CreateSeriePayload {
+	codigo: string;
+	tipo_documento: string;
+	descripcion: string;
+	numero_actual: number;
+	activo?: boolean;
 }

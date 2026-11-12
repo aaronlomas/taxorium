@@ -28,6 +28,7 @@
 		auditoriaStockStore,
 		sireStore
 	} from '$lib/features/reports';
+	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 
 	import { InputDate } from '$lib/components/core/primitives';
 
@@ -124,6 +125,7 @@
 
 	// Pestañas del módulo que pertenecen a la categoría abierta desde el sidebar.
 	const tabsDeCategoria = $derived(TABS.filter((t) => t.categoria === categoria));
+	const shouldShowTabs = $derived(tabsDeCategoria.length > 1);
 
 	let tabActiva = $state<TabId>(
 		TABS.find((t) => t.categoria === categoria)?.id ?? 'ventas_periodo'
@@ -160,92 +162,99 @@
 	function aplicarFiltroFecha() {
 		cargarTab(tabActiva);
 	}
+  
 
 	// Atajos rápidos de fechas
 	function setPreset(tipo: 'mes_actual' | 'mes_anterior' | 'anio_actual') {
-		const ahora = new Date();
-		if (tipo === 'mes_actual') {
-			fechaInicio = toIsoDate(new Date(ahora.getFullYear(), ahora.getMonth(), 1));
-			fechaFin = toIsoDate(ahora);
-		} else if (tipo === 'mes_anterior') {
-			fechaInicio = toIsoDate(new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1));
-			fechaFin = toIsoDate(new Date(ahora.getFullYear(), ahora.getMonth(), 0));
-		} else if (tipo === 'anio_actual') {
-			fechaInicio = toIsoDate(new Date(ahora.getFullYear(), 0, 1));
-			fechaFin = toIsoDate(ahora);
-		}
-		aplicarFiltroFecha();
+presetActivo = tipo;
+
+    const ahora = new Date();
+    if (tipo === 'mes_actual') {
+      fechaInicio = toIsoDate(new Date(ahora.getFullYear(), ahora.getMonth(), 1));
+      fechaFin = toIsoDate(ahora);
+    } else if (tipo === 'mes_anterior') {
+      fechaInicio = toIsoDate(new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1));
+      fechaFin = toIsoDate(new Date(ahora.getFullYear(), ahora.getMonth(), 0));
+    } else if (tipo === 'anio_actual') {
+      fechaInicio = toIsoDate(new Date(ahora.getFullYear(), 0, 1));
+      fechaFin = toIsoDate(ahora);
+    }
+    aplicarFiltroFecha();
 	}
+
+  let presetActivo = $state<'mes_actual' | 'mes_anterior' | 'anio_actual' | null>('mes_actual');
 </script>
 
 <div class="flex h-full flex-col bg-brand-bg-secondary text-brand-text-primary">
 	<!-- Encabezado con sub-pestañas de la categoría y filtros -->
-	<header class="flex flex-col gap-2 bg-brand-bg-secondary">
+	<header class="flex flex-col gap-1 bg-brand-bg-secondary">
 		<!-- Fila 1: Sub-pestañas de la categoría activa y rango de fechas -->
-		<div class="flex flex-wrap items-center gap-2 bg-brand-bg-primary p-2">
+		{#if shouldShowTabs}
+			<div class="flex flex-wrap justify-center items-center gap-2 bg-brand-bg-primary p-2">
+				<div
+					class="flex flex-wrap gap-1 rounded-lg border border-brand-border/60 bg-brand-bg-primary/60 p-1 text-xs"
+				>
+					{#each tabsDeCategoria as tab (tab.id)}
+						<button
+							type="button"
+							onclick={() => cambiarTab(tab.id)}
+							class="flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 font-medium {tabActiva ===
+							tab.id
+								? 'bg-brand-bg-secondary font-semibold text-brand-text-primary'
+								: 'text-brand-text-secondary hover:text-brand-text-primary'}"
+						>
+							<tab.icono size={14} class={tabActiva === tab.id ? 'text-sky-400' : ''} />
+							<span>{tab.label}</span>
+						</button>
+					{/each}
+				</div>
+			</div>
+		{/if}
+
+		<!-- FILTROS -->
+
+		<div class="flex w-full items-center justify-between gap-2 text-xs bg-brand-bg-primary p-2">
 			<div
-				class="flex flex-wrap gap-1 rounded-lg border border-brand-border/60 bg-brand-bg-primary/60 p-1 text-xs"
+				class="hidden items-center gap-1 rounded-lg border border-brand-border p-1 sm:flex"
 			>
-				{#each tabsDeCategoria as tab (tab.id)}
-					<button
-						type="button"
-						onclick={() => cambiarTab(tab.id)}
-						class="flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 font-medium {tabActiva ===
-						tab.id
-							? 'border border-brand-border bg-brand-bg-secondary font-semibold text-brand-text-primary shadow'
-							: 'text-brand-text-secondary hover:text-brand-text-primary'}"
-					>
-						<tab.icono size={14} class={tabActiva === tab.id ? 'text-sky-400' : ''} />
-						<span>{tab.label}</span>
-					</button>
-				{/each}
+				<button
+          type="button"
+          onclick={() => setPreset('mes_actual')}
+          class="cursor-pointer rounded px-2 py-1 transition-colors {presetActivo === 'mes_actual'
+            ? 'bg-brand-bg-secondary font-semibold text-brand-text-primary'
+            : 'text-brand-text-secondary hover:bg-brand-bg-secondary hover:text-brand-text-primary'}"
+        >
+          Mes actual
+        </button>
+        <button
+          type="button"
+          onclick={() => setPreset('mes_anterior')}
+          class="cursor-pointer rounded px-2 py-1 transition-colors {presetActivo === 'mes_anterior'
+            ? 'bg-brand-bg-secondary font-semibold text-brand-text-primary'
+            : 'text-brand-text-secondary hover:bg-brand-bg-secondary hover:text-brand-text-primary'}"
+        >
+          Mes anterior
+        </button>
+        <button
+          type="button"
+          onclick={() => setPreset('anio_actual')}
+          class="cursor-pointer rounded px-2 py-1 transition-colors {presetActivo === 'anio_actual'
+            ? 'bg-brand-bg-secondary font-semibold text-brand-text-primary'
+            : 'text-brand-text-secondary hover:bg-brand-bg-secondary hover:text-brand-text-primary'}"
+        >
+          Año actual
+        </button>
 			</div>
 
-			<!-- FILTROS -->
-
-			<div class="flex w-full items-center justify-between gap-2 text-xs">
-				<div
-					class="hidden items-center gap-1 rounded-lg border border-brand-border bg-brand-bg-primary p-1 sm:flex"
-				>
-					<button
-						type="button"
-						onclick={() => setPreset('mes_actual')}
-						class="cursor-pointer rounded px-2 py-1 text-[11px] text-brand-text-secondary hover:bg-brand-bg-secondary hover:text-brand-text-primary"
-					>
-						Mes actual
-					</button>
-					<button
-						type="button"
-						onclick={() => setPreset('mes_anterior')}
-						class="cursor-pointer rounded px-2 py-1 text-[11px] text-brand-text-secondary hover:bg-brand-bg-secondary hover:text-brand-text-primary"
-					>
-						Mes anterior
-					</button>
-					<button
-						type="button"
-						onclick={() => setPreset('anio_actual')}
-						class="cursor-pointer rounded px-2 py-1 text-[11px] text-brand-text-secondary hover:bg-brand-bg-secondary hover:text-brand-text-primary"
-					>
-						Año actual
-					</button>
+			<div class="flex items-center gap-1.5">
+				<div class="w-32">
+					<InputDate bind:value={fechaInicio} />
 				</div>
-
-				<div class="flex items-center gap-1.5">
-					<div class="w-32">
-						<InputDate bind:value={fechaInicio} />
-					</div>
-					<span class="text-brand-text-secondary">—</span>
-					<div class="w-32">
-						<InputDate bind:value={fechaFin} />
-					</div>
-					<button
-						type="button"
-						onclick={aplicarFiltroFecha}
-						class="h-8 cursor-pointer rounded-sm border border-sky-500/30 bg-sky-500/10 px-3 text-xs font-semibold text-sky-400 hover:bg-sky-500/20"
-					>
-						Filtrar
-					</button>
+				<span class="text-brand-text-secondary">—</span>
+				<div class="w-32">
+					<InputDate bind:value={fechaFin} />
 				</div>
+				<Button onclick={aplicarFiltroFecha} variant="outline">Filtrar</Button>
 			</div>
 		</div>
 	</header>

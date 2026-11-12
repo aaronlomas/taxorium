@@ -59,7 +59,12 @@ export interface PrintableInvoiceData {
 	estado_pago?: string;
 
 	// Extra SUNAT
+	/** Hash de la firma digital (DigestValue); el QR usa sus primeros 28 caracteres. */
 	hash_cpe?: string;
-	qr_code_data?: string; // Cadena para generar el QR si lo necesitan
+	/**
+	 * Cadena ya armada para el QR. Si se omite, `InvoiceTemplate` la construye
+	 * desde los datos del comprobante con `buildInvoiceQrString`.
+	 */
+	qr_code_data?: string;
 	resolucion_sunat?: string; // Texto legal requerido
 }

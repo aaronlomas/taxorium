@@ -247,8 +247,11 @@ pub fn core_update_vendor(
 }
 
 pub fn core_delete_vendor(db: &Connection, id: i64) -> Result<(), String> {
-    db.execute("UPDATE proveedores SET activo = 0 WHERE id = ?1", params![id])
-        .map_err(|e| e.to_string())?;
+    db.execute(
+        "UPDATE proveedores SET activo = 0 WHERE id = ?1",
+        params![id],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -262,7 +265,10 @@ pub fn get_vendors(state: State<'_, AppState>) -> Result<Vec<Vendor>, String> {
 }
 
 #[tauri::command]
-pub fn create_vendor(payload: CreateVendorPayload, state: State<'_, AppState>) -> Result<Vendor, String> {
+pub fn create_vendor(
+    payload: CreateVendorPayload,
+    state: State<'_, AppState>,
+) -> Result<Vendor, String> {
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Database not initialized.")?;
     core_create_vendor(db, payload)

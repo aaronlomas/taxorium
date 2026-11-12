@@ -713,7 +713,10 @@ fn la_factura_declara_forma_pago_contado_por_defecto() {
     let xml = generate_xml(&payload).unwrap();
     assert!(xml.contains("<cac:PaymentTerms>"), "{xml}");
     assert!(xml.contains("<cbc:ID>FormaPago</cbc:ID>"), "{xml}");
-    assert!(xml.contains("<cbc:PaymentMeansID>Contado</cbc:PaymentMeansID>"), "{xml}");
+    assert!(
+        xml.contains("<cbc:PaymentMeansID>Contado</cbc:PaymentMeansID>"),
+        "{xml}"
+    );
 }
 
 #[test]
@@ -724,9 +727,18 @@ fn la_factura_al_credito_declara_monto_pendiente_y_cuotas() {
     payload.monto_neto_pendiente = Some(118.0.into());
 
     let xml = generate_xml(&payload).unwrap();
-    assert!(xml.contains("<cbc:PaymentMeansID>Credito</cbc:PaymentMeansID>"), "{xml}");
-    assert!(xml.contains("<cbc:PaymentMeansID>Cuota001</cbc:PaymentMeansID>"), "{xml}");
-    assert!(xml.contains("<cbc:PaymentDueDate>2023-11-24</cbc:PaymentDueDate>"), "{xml}");
+    assert!(
+        xml.contains("<cbc:PaymentMeansID>Credito</cbc:PaymentMeansID>"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<cbc:PaymentMeansID>Cuota001</cbc:PaymentMeansID>"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<cbc:PaymentDueDate>2023-11-24</cbc:PaymentDueDate>"),
+        "{xml}"
+    );
     assert!(xml.contains("118.00"), "{xml}");
 }
 
@@ -749,11 +761,26 @@ fn la_factura_al_credito_con_multiples_cuotas_declara_todas_las_cuotas() {
     ];
 
     let xml = generate_xml(&payload).unwrap();
-    assert!(xml.contains("<cbc:PaymentMeansID>Credito</cbc:PaymentMeansID>"), "{xml}");
-    assert!(xml.contains("<cbc:PaymentMeansID>Cuota001</cbc:PaymentMeansID>"), "{xml}");
-    assert!(xml.contains("<cbc:PaymentMeansID>Cuota002</cbc:PaymentMeansID>"), "{xml}");
-    assert!(xml.contains("<cbc:PaymentDueDate>2023-11-24</cbc:PaymentDueDate>"), "{xml}");
-    assert!(xml.contains("<cbc:PaymentDueDate>2023-12-24</cbc:PaymentDueDate>"), "{xml}");
+    assert!(
+        xml.contains("<cbc:PaymentMeansID>Credito</cbc:PaymentMeansID>"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<cbc:PaymentMeansID>Cuota001</cbc:PaymentMeansID>"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<cbc:PaymentMeansID>Cuota002</cbc:PaymentMeansID>"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<cbc:PaymentDueDate>2023-11-24</cbc:PaymentDueDate>"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<cbc:PaymentDueDate>2023-12-24</cbc:PaymentDueDate>"),
+        "{xml}"
+    );
     assert!(xml.contains("59.00"), "{xml}");
 }
 
@@ -789,20 +816,38 @@ fn generate_xml_nota_credito_cumple_ubl21() {
     // ID de la nota
     assert!(xml.contains("<cbc:ID>BC01-00000001</cbc:ID>"));
     // NO debe contener CreditNoteTypeCode según especificación SUNAT UBL 2.1
-    assert!(!xml.contains("CreditNoteTypeCode"), "no debe contener CreditNoteTypeCode");
+    assert!(
+        !xml.contains("CreditNoteTypeCode"),
+        "no debe contener CreditNoteTypeCode"
+    );
     // cac:DiscrepancyResponse con motivo y referencia
-    assert!(xml.contains("<cac:DiscrepancyResponse>"), "falta cac:DiscrepancyResponse");
+    assert!(
+        xml.contains("<cac:DiscrepancyResponse>"),
+        "falta cac:DiscrepancyResponse"
+    );
     assert!(xml.contains("<cbc:ReferenceID>B001-00000005</cbc:ReferenceID>"));
     assert!(xml.contains("<cbc:ResponseCode>01</cbc:ResponseCode>"));
     assert!(xml.contains("ANULACION DE LA OPERACION"));
     // cac:BillingReference con tipo y número
-    assert!(xml.contains("<cac:BillingReference>"), "falta cac:BillingReference");
-    assert!(xml.contains("<cbc:DocumentTypeCode"), "falta cbc:DocumentTypeCode");
-    assert!(xml.contains(">03<"), "tipo documento referenciado debe ser 03");
+    assert!(
+        xml.contains("<cac:BillingReference>"),
+        "falta cac:BillingReference"
+    );
+    assert!(
+        xml.contains("<cbc:DocumentTypeCode"),
+        "falta cbc:DocumentTypeCode"
+    );
+    assert!(
+        xml.contains(">03<"),
+        "tipo documento referenciado debe ser 03"
+    );
     // DiscrepancyResponse debe ir ANTES de BillingReference en el XSD
     let disc_pos = xml.find("<cac:DiscrepancyResponse>").unwrap();
     let bill_pos = xml.find("<cac:BillingReference>").unwrap();
-    assert!(disc_pos < bill_pos, "DiscrepancyResponse debe preceder a BillingReference");
+    assert!(
+        disc_pos < bill_pos,
+        "DiscrepancyResponse debe preceder a BillingReference"
+    );
 }
 
 /// Devuelve el texto del primer elemento `<nombre ...>`, tolerando atributos.

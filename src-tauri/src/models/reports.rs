@@ -177,18 +177,15 @@ pub fn core_get_ventas_periodo(
     let mut stmt = db.prepare(&sql).map_err(|e| e.to_string())?;
 
     let iter = stmt
-        .query_map(
-            params![filtro.fecha_inicio, filtro.fecha_fin],
-            |row| {
-                Ok(VentasPeriodo {
-                    periodo: row.get(0)?,
-                    documentos: row.get(1)?,
-                    gravado: row.get(2)?,
-                    igv: row.get(3)?,
-                    total: row.get(4)?,
-                })
-            },
-        )
+        .query_map(params![filtro.fecha_inicio, filtro.fecha_fin], |row| {
+            Ok(VentasPeriodo {
+                periodo: row.get(0)?,
+                documentos: row.get(1)?,
+                gravado: row.get(2)?,
+                igv: row.get(3)?,
+                total: row.get(4)?,
+            })
+        })
         .map_err(|e| e.to_string())?;
 
     let mut lista = Vec::new();
@@ -281,23 +278,20 @@ pub fn core_get_estado_cpe(
     let mut stmt = db.prepare(&sql).map_err(|e| e.to_string())?;
 
     let iter = stmt
-        .query_map(
-            params![filtro.fecha_inicio, filtro.fecha_fin],
-            |row| {
-                Ok(EstadoCpe {
-                    id: row.get(0)?,
-                    fecha_de_emision: row.get(1)?,
-                    numero_comprobante: row.get(2)?,
-                    cliente: row.get(3)?,
-                    total: row.get(4)?,
-                    moneda: row.get(5)?,
-                    estado_validez: row.get(6)?,
-                    estado_sunat: row.get(7)?,
-                    codigo_cdr: row.get(8)?,
-                    descripcion_cdr: row.get(9)?,
-                })
-            },
-        )
+        .query_map(params![filtro.fecha_inicio, filtro.fecha_fin], |row| {
+            Ok(EstadoCpe {
+                id: row.get(0)?,
+                fecha_de_emision: row.get(1)?,
+                numero_comprobante: row.get(2)?,
+                cliente: row.get(3)?,
+                total: row.get(4)?,
+                moneda: row.get(5)?,
+                estado_validez: row.get(6)?,
+                estado_sunat: row.get(7)?,
+                codigo_cdr: row.get(8)?,
+                descripcion_cdr: row.get(9)?,
+            })
+        })
         .map_err(|e| e.to_string())?;
 
     let mut lista = Vec::new();
@@ -335,21 +329,18 @@ pub fn core_get_registro_ventas_sire(
     let mut stmt = db.prepare(&sql).map_err(|e| e.to_string())?;
 
     let iter = stmt
-        .query_map(
-            params![filtro.fecha_inicio, filtro.fecha_fin],
-            |row| {
-                Ok(RegistroVentasSire {
-                    fecha_de_emision: row.get(0)?,
-                    numero_comprobante: row.get(1)?,
-                    cliente: row.get(2)?,
-                    moneda: row.get(3)?,
-                    gravado: row.get(4)?,
-                    igv: row.get(5)?,
-                    total: row.get(6)?,
-                    estado_validez: row.get(7)?,
-                })
-            },
-        )
+        .query_map(params![filtro.fecha_inicio, filtro.fecha_fin], |row| {
+            Ok(RegistroVentasSire {
+                fecha_de_emision: row.get(0)?,
+                numero_comprobante: row.get(1)?,
+                cliente: row.get(2)?,
+                moneda: row.get(3)?,
+                gravado: row.get(4)?,
+                igv: row.get(5)?,
+                total: row.get(6)?,
+                estado_validez: row.get(7)?,
+            })
+        })
         .map_err(|e| e.to_string())?;
 
     let mut lista = Vec::new();
@@ -396,16 +387,13 @@ pub fn core_get_ventas_metodo_pago(
 
     let mut stmt = db.prepare(&sql).map_err(|e| e.to_string())?;
     let iter = stmt
-        .query_map(
-            params![filtro.fecha_inicio, filtro.fecha_fin],
-            |row| {
-                Ok(VentasMetodoPago {
-                    metodo: row.get(0)?,
-                    transacciones: row.get(1)?,
-                    total: row.get(2)?,
-                })
-            },
-        )
+        .query_map(params![filtro.fecha_inicio, filtro.fecha_fin], |row| {
+            Ok(VentasMetodoPago {
+                metodo: row.get(0)?,
+                transacciones: row.get(1)?,
+                total: row.get(2)?,
+            })
+        })
         .map_err(|e| e.to_string())?;
 
     let mut lista = Vec::new();
@@ -449,22 +437,19 @@ pub fn core_get_anulaciones_cpe(
 
     let mut stmt = db.prepare(&sql).map_err(|e| e.to_string())?;
     let iter = stmt
-        .query_map(
-            params![filtro.fecha_inicio, filtro.fecha_fin],
-            |row| {
-                Ok(AnulacionCpe {
-                    id: row.get(0)?,
-                    fecha_anulacion: row.get(1)?,
-                    numero_comprobante: row.get(2)?,
-                    cliente: row.get(3)?,
-                    total: row.get(4)?,
-                    moneda: row.get(5)?,
-                    tipo: row.get(6)?,
-                    motivo: row.get(7)?,
-                    ticket: row.get(8)?,
-                })
-            },
-        )
+        .query_map(params![filtro.fecha_inicio, filtro.fecha_fin], |row| {
+            Ok(AnulacionCpe {
+                id: row.get(0)?,
+                fecha_anulacion: row.get(1)?,
+                numero_comprobante: row.get(2)?,
+                cliente: row.get(3)?,
+                total: row.get(4)?,
+                moneda: row.get(5)?,
+                tipo: row.get(6)?,
+                motivo: row.get(7)?,
+                ticket: row.get(8)?,
+            })
+        })
         .map_err(|e| e.to_string())?;
 
     let mut lista = Vec::new();
@@ -511,21 +496,18 @@ pub fn core_get_auditoria_stock(
 
     let mut stmt = db.prepare(&sql).map_err(|e| e.to_string())?;
     let iter = stmt
-        .query_map(
-            params![filtro.fecha_inicio, filtro.fecha_fin],
-            |row| {
-                Ok(AuditoriaStock {
-                    producto_id: row.get(0)?,
-                    nombre: row.get(1)?,
-                    codigo_interno: row.get(2)?,
-                    codigo_unidad: row.get(3)?,
-                    stock_actual: row.get(4)?,
-                    stock_minimo: row.get(5)?,
-                    cantidad_vendida: row.get(6)?,
-                    estado_consistencia: row.get(7)?,
-                })
-            },
-        )
+        .query_map(params![filtro.fecha_inicio, filtro.fecha_fin], |row| {
+            Ok(AuditoriaStock {
+                producto_id: row.get(0)?,
+                nombre: row.get(1)?,
+                codigo_interno: row.get(2)?,
+                codigo_unidad: row.get(3)?,
+                stock_actual: row.get(4)?,
+                stock_minimo: row.get(5)?,
+                cantidad_vendida: row.get(6)?,
+                estado_consistencia: row.get(7)?,
+            })
+        })
         .map_err(|e| e.to_string())?;
 
     let mut lista = Vec::new();
@@ -563,21 +545,18 @@ pub fn core_get_rotacion_kardex(
 
     let mut stmt = db.prepare(&sql).map_err(|e| e.to_string())?;
     let iter = stmt
-        .query_map(
-            params![filtro.fecha_inicio, filtro.fecha_fin],
-            |row| {
-                Ok(RotacionKardex {
-                    producto_id: row.get(0)?,
-                    nombre: row.get(1)?,
-                    codigo_interno: row.get(2)?,
-                    codigo_unidad: row.get(3)?,
-                    stock_actual: row.get(4)?,
-                    total_entradas: row.get(5)?,
-                    total_salidas: row.get(6)?,
-                    total_ajustes: row.get(7)?,
-                })
-            },
-        )
+        .query_map(params![filtro.fecha_inicio, filtro.fecha_fin], |row| {
+            Ok(RotacionKardex {
+                producto_id: row.get(0)?,
+                nombre: row.get(1)?,
+                codigo_interno: row.get(2)?,
+                codigo_unidad: row.get(3)?,
+                stock_actual: row.get(4)?,
+                total_entradas: row.get(5)?,
+                total_salidas: row.get(6)?,
+                total_ajustes: row.get(7)?,
+            })
+        })
         .map_err(|e| e.to_string())?;
 
     let mut lista = Vec::new();
@@ -600,7 +579,12 @@ pub fn get_ventas_periodo(
 ) -> Result<Vec<VentasPeriodo>, String> {
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Base de datos no inicializada.")?;
-    let filtro = FiltroFechas { fecha_inicio, fecha_fin, agrupacion, limite: None };
+    let filtro = FiltroFechas {
+        fecha_inicio,
+        fecha_fin,
+        agrupacion,
+        limite: None,
+    };
     core_get_ventas_periodo(db, &filtro)
 }
 
@@ -613,7 +597,12 @@ pub fn get_top_productos(
 ) -> Result<Vec<TopProducto>, String> {
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Base de datos no inicializada.")?;
-    let filtro = FiltroFechas { fecha_inicio, fecha_fin, agrupacion: None, limite };
+    let filtro = FiltroFechas {
+        fecha_inicio,
+        fecha_fin,
+        agrupacion: None,
+        limite,
+    };
     core_get_top_productos(db, &filtro)
 }
 
@@ -625,7 +614,12 @@ pub fn get_estado_cpe(
 ) -> Result<Vec<EstadoCpe>, String> {
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Base de datos no inicializada.")?;
-    let filtro = FiltroFechas { fecha_inicio, fecha_fin, agrupacion: None, limite: None };
+    let filtro = FiltroFechas {
+        fecha_inicio,
+        fecha_fin,
+        agrupacion: None,
+        limite: None,
+    };
     core_get_estado_cpe(db, &filtro)
 }
 
@@ -637,7 +631,12 @@ pub fn get_registro_ventas_sire(
 ) -> Result<Vec<RegistroVentasSire>, String> {
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Base de datos no inicializada.")?;
-    let filtro = FiltroFechas { fecha_inicio, fecha_fin, agrupacion: None, limite: None };
+    let filtro = FiltroFechas {
+        fecha_inicio,
+        fecha_fin,
+        agrupacion: None,
+        limite: None,
+    };
     core_get_registro_ventas_sire(db, &filtro)
 }
 
@@ -649,7 +648,12 @@ pub fn get_ventas_metodo_pago(
 ) -> Result<Vec<VentasMetodoPago>, String> {
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Base de datos no inicializada.")?;
-    let filtro = FiltroFechas { fecha_inicio, fecha_fin, agrupacion: None, limite: None };
+    let filtro = FiltroFechas {
+        fecha_inicio,
+        fecha_fin,
+        agrupacion: None,
+        limite: None,
+    };
     core_get_ventas_metodo_pago(db, &filtro)
 }
 
@@ -661,7 +665,12 @@ pub fn get_anulaciones_cpe(
 ) -> Result<Vec<AnulacionCpe>, String> {
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Base de datos no inicializada.")?;
-    let filtro = FiltroFechas { fecha_inicio, fecha_fin, agrupacion: None, limite: None };
+    let filtro = FiltroFechas {
+        fecha_inicio,
+        fecha_fin,
+        agrupacion: None,
+        limite: None,
+    };
     core_get_anulaciones_cpe(db, &filtro)
 }
 
@@ -673,7 +682,12 @@ pub fn get_auditoria_stock(
 ) -> Result<Vec<AuditoriaStock>, String> {
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Base de datos no inicializada.")?;
-    let filtro = FiltroFechas { fecha_inicio, fecha_fin, agrupacion: None, limite: None };
+    let filtro = FiltroFechas {
+        fecha_inicio,
+        fecha_fin,
+        agrupacion: None,
+        limite: None,
+    };
     core_get_auditoria_stock(db, &filtro)
 }
 
@@ -685,7 +699,12 @@ pub fn get_rotacion_kardex(
 ) -> Result<Vec<RotacionKardex>, String> {
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Base de datos no inicializada.")?;
-    let filtro = FiltroFechas { fecha_inicio, fecha_fin, agrupacion: None, limite: None };
+    let filtro = FiltroFechas {
+        fecha_inicio,
+        fecha_fin,
+        agrupacion: None,
+        limite: None,
+    };
     core_get_rotacion_kardex(db, &filtro)
 }
 

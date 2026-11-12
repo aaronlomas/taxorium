@@ -278,7 +278,11 @@ pub fn core_create_inventory_movement(
             }
             payload.cantidad
         }
-        _ => return Err("Tipo de movimiento inválido (use 'entrada', 'salida' o 'ajuste')".to_string()),
+        _ => {
+            return Err(
+                "Tipo de movimiento inválido (use 'entrada', 'salida' o 'ajuste')".to_string(),
+            )
+        }
     };
 
     let tipo_final = payload.tipo.to_lowercase();

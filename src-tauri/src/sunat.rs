@@ -101,9 +101,9 @@ pub fn partir_id_comprobante(id: &str) -> Result<(String, String, String), Strin
             b'B' => ("03", serie[1..].chars().all(|c| c.is_ascii_digit())),
             otro => {
                 return Err(format!(
-                    "La serie '{}' no corresponde a una factura (F), boleta (B) o nota (FC/BC/FD/BD).",
-                    otro as char
-                ))
+                "La serie '{}' no corresponde a una factura (F), boleta (B) o nota (FC/BC/FD/BD).",
+                otro as char
+            ))
             }
         }
     };
@@ -256,7 +256,6 @@ fn decode_html_entities(s: &str) -> String {
         .replace("&apos;", "'")
 }
 
-
 /// Extrae el contenido XML de la respuesta CDR de SUNAT.
 ///
 /// SUNAT puede devolver el CDR en tres formatos distintos:
@@ -289,8 +288,11 @@ fn extraer_xml_de_zip(zip_bytes: &[u8]) -> Result<String, String> {
         }
     }
 
-    Err("El CDR devuelto por SUNAT no es un ZIP válido ni XML UTF-8. \
-         Puede ser que el ambiente beta no haya procesado la respuesta aún.".to_string())
+    Err(
+        "El CDR devuelto por SUNAT no es un ZIP válido ni XML UTF-8. \
+         Puede ser que el ambiente beta no haya procesado la respuesta aún."
+            .to_string(),
+    )
 }
 
 /// Parsea el XML del CDR de SUNAT para extraer código y descripción.
@@ -364,6 +366,25 @@ pub struct EnviarSunatPayload {
     /// "beta" | "produccion"
     pub ambiente: String,
     pub voucher_id: i64,
+}
+
+fn estado_sunat_por_contexto(codigo: &str, contexto: &str) -> i64 {
+    match contexto {
+        "anular" => {
+            if codigo == "0" {
+                4
+            } else {
+                3
+            }
+        }
+        _ => {
+            if codigo == "0" {
+                2
+            } else {
+                3
+            }
+        }
+    }
 }
 
 /// Comando Tauri que el frontend invoca para enviar un comprobante a SUNAT.
@@ -456,7 +477,7 @@ pub async fn enviar_a_sunat(
         } else {
             "rechazado"
         };
-        let estado_sunat = if cdr.codigo == "0" { 1 } else { 2 };
+        let estado_sunat = estado_sunat_por_contexto(&cdr.codigo, "emitir");
 
         db.execute(
             "UPDATE comprobantes SET estado_validez = ?1, estado_sunat = ?2, codigo_cdr = ?3, descripcion_cdr = ?4, xml_cdr = ?5 WHERE id = ?6",
@@ -553,9 +574,9 @@ pub fn descargar_documento_sunat(
                 .optional()
                 .map_err(|e| e.to_string())?
                 .flatten();
-            content
-                .map(|s| s.into_bytes())
-                .ok_or_else(|| "No se encontró CDR de baja/anulación para este comprobante.".to_string())
+            content.map(|s| s.into_bytes()).ok_or_else(|| {
+                "No se encontró CDR de baja/anulación para este comprobante.".to_string()
+            })
         }
         "XML_BAJA" => {
             let mut stmt = db
@@ -568,9 +589,9 @@ pub fn descargar_documento_sunat(
                 .optional()
                 .map_err(|e| e.to_string())?
                 .flatten();
-            content
-                .map(|s| s.into_bytes())
-                .ok_or_else(|| "No se encontró XML firmado de la baja para este comprobante.".to_string())
+            content.map(|s| s.into_bytes()).ok_or_else(|| {
+                "No se encontró XML firmado de la baja para este comprobante.".to_string()
+            })
         }
         _ => Err(format!("Tipo de documento desconocido: {}", tipo)),
     }
@@ -687,9 +708,7 @@ impl AmbienteSunat {
     /// URL del endpoint `sendSummary` (Comunicaciones de Baja y Resúmenes).
     fn summary_url(&self) -> &'static str {
         match self {
-            AmbienteSunat::Beta => {
-                "https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService"
-            }
+            AmbienteSunat::Beta => "https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService",
             AmbienteSunat::Produccion => {
                 "https://e-factura.sunat.gob.pe/ol-ti-itcpfegem/billService"
             }
@@ -932,9 +951,14 @@ async fn consultar_ticket_sunat(
         .map_err(|e| format!("Error leyendo respuesta getStatus: {e}"))?;
 
     if let Some(fi) = resp_xml.find("<faultstring>") {
-        let ei = resp_xml[fi..].find("</faultstring>").unwrap_or(resp_xml.len() - fi);
+        let ei = resp_xml[fi..]
+            .find("</faultstring>")
+            .unwrap_or(resp_xml.len() - fi);
         let raw = &resp_xml[fi + 13..fi + ei];
-        return Err(format!("Error SUNAT (Fault): {}", decode_html_entities(raw)));
+        return Err(format!(
+            "Error SUNAT (Fault): {}",
+            decode_html_entities(raw)
+        ));
     }
 
     // statusCode del getStatus de SUNAT:
@@ -942,11 +966,13 @@ async fn consultar_ticket_sunat(
     //   "98"  = aún en proceso (retry)
     //   "99"  = error de procesamiento
     //   otros = códigos de observación/info como "0127" → también son aceptados
-    let status_code = extraer_texto_etiqueta(&resp_xml, "statusCode")
-        .unwrap_or_else(|| "0".to_string());
+    let status_code =
+        extraer_texto_etiqueta(&resp_xml, "statusCode").unwrap_or_else(|| "0".to_string());
 
     if status_code == "98" {
-        return Err("SUNAT aún está procesando el comprobante (código 98). Intente más tarde.".to_string());
+        return Err(
+            "SUNAT aún está procesando el comprobante (código 98). Intente más tarde.".to_string(),
+        );
     }
 
     // Intentar extraer el CDR del campo <content> (puede estar vacío o ausente)
@@ -1030,24 +1056,32 @@ pub async fn enviar_baja_sunat(
             .prepare(
                 "SELECT numero_comprobante, fecha_de_emision
                  FROM comprobantes
-                 WHERE id = ?1 AND (estado_sunat = 1 OR (estado_sunat = 3 AND EXISTS (SELECT 1 FROM anulaciones WHERE comprobante_id = ?1 AND tipo = 'local')))",
+                 WHERE id = ?1 AND (estado_sunat = 2 OR (estado_sunat = 4 AND EXISTS (SELECT 1 FROM anulaciones WHERE comprobante_id = ?1 AND tipo = 'local')))",
             )
             .map_err(|e| e.to_string())?;
 
-        let mut rows = stmt.query([payload.voucher_id]).map_err(|e| e.to_string())?;
+        let mut rows = stmt
+            .query([payload.voucher_id])
+            .map_err(|e| e.to_string())?;
         if let Some(row) = rows.next().map_err(|e| e.to_string())? {
             let nc: String = row.get(0).map_err(|e| e.to_string())?;
             let fe: String = row.get(1).map_err(|e| e.to_string())?;
             (nc, fe)
         } else {
-            return Err("Comprobante no encontrado o no está en un estado válido para anular ante SUNAT.".to_string());
+            return Err(
+                "Comprobante no encontrado o no está en un estado válido para anular ante SUNAT."
+                    .to_string(),
+            );
         }
     };
 
     // 2. Descomponer el número de comprobante
     let (serie, tipo_doc, correlativo) =
-        partir_id_comprobante(&numero_comprobante)
-            .or_else(|_| partir_id_comprobante(&extraer_id_comprobante(&numero_comprobante).unwrap_or(numero_comprobante.clone())))?;
+        partir_id_comprobante(&numero_comprobante).or_else(|_| {
+            partir_id_comprobante(
+                &extraer_id_comprobante(&numero_comprobante).unwrap_or(numero_comprobante.clone()),
+            )
+        })?;
 
     // Las Boletas de Venta (tipo "03") NO pueden anularse mediante VoidedDocuments.
     // SUNAT error 2308: DocumentTypeCode "03" no está permitido en VoidedDocumentsLine.
@@ -1117,7 +1151,8 @@ pub async fn enviar_baja_sunat(
     )?;
 
     // 5. Enviar via sendSummary → obtener ticket
-    let ticket = enviar_summary_sunat(&creds, ambiente, &payload.ruc, &id_baja, &xml_firmado).await?;
+    let ticket =
+        enviar_summary_sunat(&creds, ambiente, &payload.ruc, &id_baja, &xml_firmado).await?;
 
     // 6. Esperar y consultar el ticket (hasta 5 intentos con 3s de pausa)
     let mut cdr_result: Option<CdrSunat> = None;
@@ -1138,9 +1173,13 @@ pub async fn enviar_baja_sunat(
     })?;
 
     // 7. Actualizar comprobante y registrar anulación con CDR en la tabla anulaciones
-    let estado_validez = if cdr.codigo == "0" { "anulado" } else { "rechazado" };
-    // estado_sunat: 3 = anulado confirmado, 2 = rechazado
-    let nuevo_estado_sunat = if cdr.codigo == "0" { 3i64 } else { 2i64 };
+    let estado_validez = if cdr.codigo == "0" {
+        "anulado"
+    } else {
+        "rechazado"
+    };
+    // estado_sunat: 2 = aceptado, 3 = rechazado, 4 = anulado
+    let nuevo_estado_sunat = estado_sunat_por_contexto(&cdr.codigo, "anular");
 
     {
         let mut db_guard = db_state
@@ -1159,23 +1198,25 @@ pub async fn enviar_baja_sunat(
         .map_err(|e| e.to_string())?;
 
         // Si existía un registro local previo, actualizarlo con los datos del CDR y ticket
-        let updated = db.execute(
-            "UPDATE anulaciones SET
+        let updated = db
+            .execute(
+                "UPDATE anulaciones SET
                 tipo = 'baja', motivo = ?1, id_baja = ?2, ticket = ?3,
                 codigo_cdr = ?4, descripcion_cdr = ?5, xml_cdr = ?6, xml_baja_firmado = ?7,
                 fecha_anulacion = datetime('now')
              WHERE comprobante_id = ?8 AND tipo = 'local'",
-            rusqlite::params![
-                payload.motivo,
-                id_baja,
-                ticket,
-                cdr.codigo,
-                cdr.descripcion,
-                cdr.xml_cdr,
-                xml_firmado,
-                payload.voucher_id,
-            ],
-        ).unwrap_or(0);
+                rusqlite::params![
+                    payload.motivo,
+                    id_baja,
+                    ticket,
+                    cdr.codigo,
+                    cdr.descripcion,
+                    cdr.xml_cdr,
+                    xml_firmado,
+                    payload.voucher_id,
+                ],
+            )
+            .unwrap_or(0);
 
         if updated == 0 {
             db.execute(
@@ -1228,7 +1269,7 @@ pub fn anular_voucher(
 
     let rows_affected = db
         .execute(
-            "UPDATE comprobantes SET estado_validez = 'anulado', estado_sunat = 3 WHERE id = ?1 AND estado_sunat = 1",
+            "UPDATE comprobantes SET estado_validez = 'anulado', estado_sunat = 4 WHERE id = ?1 AND estado_sunat = 2",
             rusqlite::params![payload.voucher_id],
         )
         .map_err(|e| e.to_string())?;
@@ -1303,14 +1344,18 @@ fn parsear_xml_para_nota_credito(xml: &str) -> Result<DatosXmlNota, String> {
     // 1. Emisor
     let sup_party = extraer_tag(xml, "cac:AccountingSupplierParty").unwrap_or_default();
     let emisor_ubigeo = extraer_tag(&sup_party, "cbc:ID").unwrap_or_else(|| "150101".to_string());
-    let emisor_direccion = extraer_tag(&sup_party, "cbc:Line").unwrap_or_else(|| "LIMA".to_string());
-    let establecimiento = extraer_tag(&sup_party, "cbc:AddressTypeCode").unwrap_or_else(|| "0000".to_string());
+    let emisor_direccion =
+        extraer_tag(&sup_party, "cbc:Line").unwrap_or_else(|| "LIMA".to_string());
+    let establecimiento =
+        extraer_tag(&sup_party, "cbc:AddressTypeCode").unwrap_or_else(|| "0000".to_string());
 
     // 2. Cliente
     let cust_party = extraer_tag(xml, "cac:AccountingCustomerParty").unwrap_or_default();
-    let cliente_tipo_doc = extraer_attr(&cust_party, "<cbc:ID", "schemeID").unwrap_or_else(|| "0".to_string());
+    let cliente_tipo_doc =
+        extraer_attr(&cust_party, "<cbc:ID", "schemeID").unwrap_or_else(|| "0".to_string());
     let cliente_num_doc = extraer_tag(&cust_party, "cbc:ID").unwrap_or_else(|| "0".to_string());
-    let cliente_nombre = extraer_tag(&cust_party, "cbc:RegistrationName").unwrap_or_else(|| "Clientes Varios".to_string());
+    let cliente_nombre = extraer_tag(&cust_party, "cbc:RegistrationName")
+        .unwrap_or_else(|| "Clientes Varios".to_string());
 
     // 3. Moneda y tipo de cambio
     let moneda = extraer_tag(xml, "cbc:DocumentCurrencyCode").unwrap_or_else(|| "PEN".to_string());
@@ -1350,7 +1395,11 @@ fn parsear_xml_para_nota_credito(xml: &str) -> Result<DatosXmlNota, String> {
         let price_block = extraer_tag(line_content, "cac:Price").unwrap_or_default();
         let valor_unitario: f64 = extraer_tag(&price_block, "cbc:PriceAmount")
             .and_then(|s| s.parse().ok())
-            .unwrap_or(if cantidad > 0.0 { subtotal / cantidad } else { 0.0 });
+            .unwrap_or(if cantidad > 0.0 {
+                subtotal / cantidad
+            } else {
+                0.0
+            });
 
         let igv: f64 = extraer_tag(line_content, "cbc:TaxAmount")
             .and_then(|s| s.parse().ok())
@@ -1360,8 +1409,8 @@ fn parsear_xml_para_nota_credito(xml: &str) -> Result<DatosXmlNota, String> {
             .unwrap_or_else(|| "10".to_string());
 
         let item_block = extraer_tag(line_content, "cac:Item").unwrap_or_default();
-        let descripcion = extraer_tag(&item_block, "cbc:Description")
-            .unwrap_or_else(|| "Ítem".to_string());
+        let descripcion =
+            extraer_tag(&item_block, "cbc:Description").unwrap_or_else(|| "Ítem".to_string());
 
         items.push(crate::xml_builder::FacturaItem {
             unidad,
@@ -1377,7 +1426,9 @@ fn parsear_xml_para_nota_credito(xml: &str) -> Result<DatosXmlNota, String> {
     }
 
     if items.is_empty() {
-        return Err("No se encontraron ítems válidos en el XML del comprobante original.".to_string());
+        return Err(
+            "No se encontraron ítems válidos en el XML del comprobante original.".to_string(),
+        );
     }
 
     Ok(DatosXmlNota {
@@ -1463,11 +1514,16 @@ pub async fn emitir_nota_credito_anulacion(
             )
             .map_err(|e| e.to_string())?;
 
-        let mut rows = stmt.query([payload.voucher_id]).map_err(|e| e.to_string())?;
+        let mut rows = stmt
+            .query([payload.voucher_id])
+            .map_err(|e| e.to_string())?;
         if let Some(row) = rows.next().map_err(|e| e.to_string())? {
             let nc: String = row.get(0).map_err(|e| e.to_string())?;
             let xml: Option<String> = row.get(1).map_err(|e| e.to_string())?;
-            (nc, xml.ok_or_else(|| "El comprobante no tiene XML firmado.".to_string())?)
+            (
+                nc,
+                xml.ok_or_else(|| "El comprobante no tiene XML firmado.".to_string())?,
+            )
         } else {
             return Err("Comprobante no encontrado.".to_string());
         }
@@ -1478,7 +1534,11 @@ pub async fn emitir_nota_credito_anulacion(
 
     // 3. Determinar y validar la serie de la Nota de Crédito
     let serie_nota = if payload.serie_nota.trim().is_empty() {
-        if orig_tipo == "03" { "BC01".to_string() } else { "FC01".to_string() }
+        if orig_tipo == "03" {
+            "BC01".to_string()
+        } else {
+            "FC01".to_string()
+        }
     } else {
         payload.serie_nota.trim().to_uppercase()
     };
@@ -1500,17 +1560,17 @@ pub async fn emitir_nota_credito_anulacion(
             .as_mut()
             .ok_or("Base de datos no inicializada".to_string())?;
 
-        let _ = db.execute(
-            "INSERT OR IGNORE INTO series (codigo, tipo_documento, numero_actual, activo) VALUES (?1, '07', 1, 1)",
-            rusqlite::params![serie_nota],
-        );
-
         db.query_row(
-            "SELECT numero_actual FROM series WHERE codigo = ?1",
+            "SELECT numero_actual FROM series
+              WHERE codigo = ?1 AND tipo_documento = '07' AND activo = 1",
             [&serie_nota],
             |r| r.get(0),
         )
-        .unwrap_or(1)
+        .map_err(|_| {
+            format!(
+                "La serie {serie_nota} no existe, está inactiva o no es una serie de Nota de Crédito. Configúrala en Configuración > Series antes de emitir la nota."
+            )
+        })?
     };
     let correlativo_str = format!("{:08}", correlativo_actual);
     let numero_nota = format!("{}-{}", serie_nota, correlativo_str);
@@ -1625,7 +1685,7 @@ pub async fn emitir_nota_credito_anulacion(
                 estado_pago, moneda, tipo_cambio, gravado, igv, total,
                 forma_pago, monto_neto_pendiente, hash_cpe, xml_firmado,
                 estado_sunat, codigo_cdr, descripcion_cdr, xml_cdr
-            ) VALUES (?1, ?2, ?3, 'aceptado', 'pagado', ?4, ?5, ?6, ?7, ?8, 'Contado', 0, ?9, ?10, 1, ?11, ?12, ?13)",
+            ) VALUES (?1, ?2, ?3, 'aceptado', 'pagado', ?4, ?5, ?6, ?7, ?8, 'Contado', 0, ?9, ?10, 2, ?11, ?12, ?13)",
             rusqlite::params![
                 hoy,
                 datos_xml.cliente_nombre,
@@ -1817,6 +1877,14 @@ mod tests {
     }
 
     #[test]
+    fn mapea_estado_sunat_según_la_respuesta_de_sunat() {
+        assert_eq!(estado_sunat_por_contexto("0", "emitir"), 2);
+        assert_eq!(estado_sunat_por_contexto("2335", "emitir"), 3);
+        assert_eq!(estado_sunat_por_contexto("0", "anular"), 4);
+        assert_eq!(estado_sunat_por_contexto("2335", "anular"), 3);
+    }
+
+    #[test]
     fn test_parsear_cdr_aceptado() {
         let cdr_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
         <ApplicationResponse>
@@ -1870,7 +1938,9 @@ mod tests {
         assert!(xml.contains("<cbc:DocumentTypeCode>01</cbc:DocumentTypeCode>"));
         assert!(xml.contains("<sac:DocumentSerialID>F001</sac:DocumentSerialID>"));
         assert!(xml.contains("<sac:DocumentNumberID>00000002</sac:DocumentNumberID>"));
-        assert!(xml.contains("<sac:VoidReasonDescription><![CDATA[ERROR EN RUC]]></sac:VoidReasonDescription>"));
+        assert!(xml.contains(
+            "<sac:VoidReasonDescription><![CDATA[ERROR EN RUC]]></sac:VoidReasonDescription>"
+        ));
         assert!(!xml.contains("<cbc:DocumentSerialID>"));
         assert!(!xml.contains("<cbc:DocumentNumberID>"));
     }

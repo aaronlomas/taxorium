@@ -16,11 +16,18 @@
 	interface Props {
 		columnas: ColumnConfig[];
 		searchTerm: string;
+		order?: 'asc' | 'desc';
 		onReload: () => void;
 		onExport: (format: ExportFormat) => void;
 	}
 
-	let { columnas = $bindable(), searchTerm = $bindable(''), onReload, onExport }: Props = $props();
+	let {
+		columnas = $bindable(),
+		searchTerm = $bindable(''),
+		order = $bindable('desc'),
+		onReload,
+		onExport
+	}: Props = $props();
 </script>
 
 <TableToolbar>
@@ -47,6 +54,13 @@
 			{/snippet}
 		</Dropdown>
 		<TableFilter bind:items={columnas} storageKey="reporte_rotacion_kardex_v1" />
+		<TableFilter
+			label={order === 'asc' ? 'Creciente' : 'Decreciente'}
+			{order}
+			onOrderChange={(next) => {
+				order = next;
+			}}
+		/>
 	{/snippet}
 
 	{#snippet filters()}

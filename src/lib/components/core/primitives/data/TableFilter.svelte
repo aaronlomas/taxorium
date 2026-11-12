@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { IconAdjustments, IconCheck, IconSquare } from '@tabler/icons-svelte';
+	import {
+		IconAdjustments,
+		IconArrowDown,
+		IconArrowUp,
+		IconCheck,
+		IconSquare
+	} from '@tabler/icons-svelte';
 	import Hint from './Hint.svelte';
 
 	export interface CheckItem {
@@ -8,6 +14,8 @@
 		checked: boolean;
 	}
 
+	type SortOrder = 'asc' | 'desc';
+
 	interface Props {
 		label?: string;
 		items?: CheckItem[];
@@ -15,6 +23,8 @@
 		legacyStorageKeys?: string[];
 		containerClass?: string;
 		class?: string;
+		order?: SortOrder;
+		onOrderChange?: (value: SortOrder) => void;
 	}
 
 	let {
@@ -23,7 +33,9 @@
 		storageKey = '',
 		legacyStorageKeys = [],
 		containerClass = '',
-		class: className = ''
+		class: className = '',
+		order = $bindable(undefined),
+		onOrderChange
 	}: Props = $props();
 
 	let isOpen = $state(false);
@@ -32,6 +44,12 @@
 
 	function toggleDropdown() {
 		isOpen = !isOpen;
+	}
+
+	function toggleOrder() {
+		const nextOrder: SortOrder = order === 'asc' ? 'desc' : 'asc';
+		order = nextOrder;
+		onOrderChange?.(nextOrder);
 	}
 
 	function toggleItem(id: string) {
@@ -105,50 +123,65 @@
 <svelte:window onclick={handleWindowClick} />
 
 <div class="relative flex flex-col {containerClass}" bind:this={wrapperElement}>
-	<!-- BOTÓN PRINCIPAL -->
-	<Hint text="Columnas" side="bottom">
-		<button
-			type="button"
-			onclick={toggleDropdown}
-			class="flex items-center rounded-sm border border-brand-border bg-brand-bg-secondary p-1 text-sm text-brand-text-primary hover:bg-brand-bg-hover hover:text-brand-text-primary focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none {className}"
-		>
-			<IconAdjustments size={20} class="text-brand-text-secondary" />
-			<span class="font-medium">{label}</span>
-		</button>
-	</Hint>
+	{#if order !== undefined}
+		<Hint text={order === 'asc' ? 'Orden creciente' : 'Orden decreciente'} side="bottom">
+			<button
+				type="button"
+				onclick={toggleOrder}
+				class="flex items-center gap-1 rounded-sm border border-brand-border bg-brand-bg-secondary p-1 text-xs text-brand-text-primary hover:bg-brand-bg-hover hover:text-brand-text-primary {className}"
+			>
+				{#if order === 'asc'}
+					<IconArrowUp size={20} class="text-brand-text-secondary" />
+				{:else}
+					<IconArrowDown size={20} class="text-brand-text-secondary" />
+				{/if}
+			</button>
+		</Hint>
+	{:else}
+		<!-- BOTÓN PRINCIPAL -->
+		<Hint text="Columnas" side="bottom">
+			<button
+				type="button"
+				onclick={toggleDropdown}
+				class="flex items-center rounded-sm border border-brand-border bg-brand-bg-secondary p-1 text-sm text-brand-text-primary hover:bg-brand-bg-hover hover:text-brand-text-primary {className}"
+			>
+				<IconAdjustments size={20} class="text-brand-text-secondary" />
+				<span class="font-medium">{label}</span>
+			</button>
+		</Hint>
 
-	<!-- LISTA DESPLEGABLE DE CHECKBOXES -->
-	{#if isOpen}
-		<div
-			class="absolute top-full z-10 min-w-48 rounded-sm border border-brand-border bg-brand-bg-primary py-1 text-sm shadow-lg focus:outline-none"
-		>
-			<div class="flex flex-col">
-				{#each items as item (item.id)}
-					<button
-						type="button"
-						onclick={() => toggleItem(item.id)}
-						class="flex items-center justify-between px-3 py-1 text-left text-brand-text-primary hover:bg-brand-bg-hover hover:text-brand-text-primary"
-					>
-						<span class="truncate pr-2">{item.label}</span>
+		<!-- LISTA DESPLEGABLE DE CHECKBOXES -->
+		{#if isOpen}
+			<div
+				class="absolute top-full z-10 max-h-60 min-h-12 min-w-48 overflow-y-auto rounded-sm border border-brand-border bg-brand-bg-primary py-1 text-sm shadow-lg focus:outline-none"
+			>
+				<div class="flex flex-col">
+					{#each items as item (item.id)}
+						<button
+							type="button"
+							onclick={() => toggleItem(item.id)}
+							class="flex items-center justify-between px-3 py-1 text-left text-brand-text-primary hover:bg-brand-bg-hover hover:text-brand-text-primary"
+						>
+							<span class="truncate pr-2">{item.label}</span>
 
-						<!-- CHECKBOX PERSONALIZADO CON TABLER ICONS -->
-						<div class="flex items-center justify-center text-blue-400">
-							{#if item.checked}
-								<div
-									class="flex size-4 items-center justify-center rounded bg-blue-600/20 text-blue-400"
-								>
-									<IconCheck size={14} stroke={2.5} />
-								</div>
-							{:else}
-								<IconSquare
-									size={16}
-									class="text-brand-text-secondary hover:text-brand-text-primary"
-								/>
-							{/if}
-						</div>
-					</button>
-				{/each}
+							<div class="flex items-center justify-center text-blue-400">
+								{#if item.checked}
+									<div
+										class="flex size-4 items-center justify-center rounded bg-blue-600/20 text-blue-400"
+									>
+										<IconCheck size={14} stroke={2.5} />
+									</div>
+								{:else}
+									<IconSquare
+										size={16}
+										class="text-brand-text-secondary hover:text-brand-text-primary"
+									/>
+								{/if}
+							</div>
+						</button>
+					{/each}
+				</div>
 			</div>
-		</div>
+		{/if}
 	{/if}
 </div>

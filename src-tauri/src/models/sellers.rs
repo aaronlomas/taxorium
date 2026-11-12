@@ -312,8 +312,8 @@ mod tests {
         let seller = core_create_seller(&conn, payload, device_id).expect("Should create seller");
         assert_eq!(seller.usuario, "cgomez");
 
-        let decrypted = core_get_seller_password(&conn, seller.id, device_id)
-            .expect("Should decrypt password");
+        let decrypted =
+            core_get_seller_password(&conn, seller.id, device_id).expect("Should decrypt password");
         assert_eq!(decrypted, "MiClaveSecreta123");
     }
 }

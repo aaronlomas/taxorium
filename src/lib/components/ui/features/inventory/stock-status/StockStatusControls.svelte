@@ -1,10 +1,5 @@
 <script lang="ts">
-	import {
-		IconPlus,
-		IconMinus,
-		IconAdjustments,
-		IconDatabaseExport
-	} from '@tabler/icons-svelte';
+	import { IconPlus, IconMinus, IconAdjustments, IconDatabaseExport } from '@tabler/icons-svelte';
 	import TableToolbar from '$lib/components/core/primitives/data/TableToolbar.svelte';
 	import TableFilter, {
 		type CheckItem
@@ -24,6 +19,7 @@
 		columnas: ColumnConfig[];
 		searchTerm: string;
 		filtroEstado: string;
+		order?: 'asc' | 'desc';
 		onOpenInbound: () => void;
 		onOpenOutbound: () => void;
 		onOpenAdjustment: () => void;
@@ -34,6 +30,7 @@
 		columnas = $bindable(),
 		searchTerm = $bindable(''),
 		filtroEstado = $bindable(''),
+		order = $bindable('asc'),
 		onOpenInbound,
 		onOpenOutbound,
 		onOpenAdjustment,
@@ -104,15 +101,18 @@
 	{/snippet}
 
 	{#snippet filters()}
-	<TableFilter bind:items={columnas} storageKey="stock_status_v1" />
+		<TableFilter bind:items={columnas} storageKey="stock_status_v1" />
+		<TableFilter
+			label={order === 'asc' ? 'Creciente' : 'Decreciente'}
+			{order}
+			onOrderChange={(next) => {
+				order = next;
+			}}
+		/>
 		<div class="flex flex-wrap items-center gap-2">
 			<!-- Selector de filtro de estado -->
 			<div class="w-44">
-				<Select
-					bind:value={filtroEstado}
-					options={ESTADO_OPTIONS}
-					placeholder="Estado de stock"
-				/>
+				<Select bind:value={filtroEstado} options={ESTADO_OPTIONS} placeholder="Estado de stock" />
 			</div>
 
 			<!-- Búsqueda por texto libre -->

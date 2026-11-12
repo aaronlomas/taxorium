@@ -39,3 +39,4 @@ export const unreadNotificationsCount = derived(
 	notificationsStore,
 	($items) => $items.filter((n) => !n.read).length
 );
+

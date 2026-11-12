@@ -90,11 +90,11 @@
 <Modal isOpen variant="fullscreen" title="Taxorium POS" closable={false} onClose={() => {}}>
 	<div class="p-8">
 		<div class="mb-8 text-center">
-			<p class="text-neutral-400">Selecciona tu usuario para iniciar turno</p>
+			<p class="text-brand-text-secondary">Selecciona tu usuario para iniciar turno</p>
 		</div>
 
 		{#if loading}
-			<div class="flex h-48 items-center justify-center text-neutral-500">
+			<div class="flex h-48 items-center justify-center text-brand-text-secondary">
 				Cargando vendedores...
 			</div>
 		{:else if errorMsg}
@@ -117,7 +117,7 @@
 					{#each sellers as seller (seller.id)}
 						<button
 							onclick={() => selectSeller(seller)}
-							class="group flex flex-col items-center justify-center gap-3 rounded-xl border border-neutral-800 bg-neutral-900 p-6 transition-all hover:border-blue-500 hover:bg-neutral-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+							class="group flex flex-col items-center justify-center gap-3 rounded-xl border border-brand-border bg-brand-bg-secondary p-6 transition-all hover:border-blue-500 hover:bg-brand-bg-hover focus:ring-2 focus:ring-blue-500 focus:outline-none"
 						>
 							<div
 								class="flex h-16 w-16 items-center justify-center rounded-full bg-blue-500/10 text-xl font-bold text-blue-400 transition-transform group-hover:scale-110"
@@ -125,8 +125,8 @@
 								{getInitials(seller)}
 							</div>
 							<div class="text-center">
-								<p class="font-medium text-neutral-200">{getName(seller)}</p>
-								<p class="text-xs text-neutral-500">{seller.dominio || 'Sin caja asignada'}</p>
+								<p class="font-medium text-brand-text-primary">{getName(seller)}</p>
+								<p class="text-xs text-brand-text-secondary">{seller.dominio || 'Sin caja asignada'}</p>
 							</div>
 						</button>
 					{/each}
@@ -136,7 +136,7 @@
 			<div class="mx-auto w-full max-w-sm">
 				<button
 					onclick={cancelLogin}
-					class="mb-6 flex items-center gap-2 text-sm text-neutral-400 transition-colors hover:text-neutral-200"
+					class="mb-6 flex items-center gap-2 text-sm text-brand-text-secondary transition-colors hover:text-brand-text-primary"
 				>
 					<IconArrowLeft size={16} />
 					Volver a la lista
@@ -149,8 +149,8 @@
 						{getInitials(selectedSeller)}
 					</div>
 					<div>
-						<h2 class="text-xl font-bold text-neutral-200">{getName(selectedSeller)}</h2>
-						<p class="text-sm text-neutral-500">{selectedSeller.usuario}</p>
+						<h2 class="text-xl font-bold text-brand-text-primary">{getName(selectedSeller)}</h2>
+						<p class="text-sm text-brand-text-secondary">{selectedSeller.usuario}</p>
 					</div>
 				</div>
 

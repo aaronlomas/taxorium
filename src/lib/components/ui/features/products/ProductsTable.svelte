@@ -44,14 +44,15 @@
 	let isModalOpen = $state(false);
 	let searchTerm = $state('');
 	let searchBy = $state('');
+	let order = $state<'asc' | 'desc'>('asc');
 
 	onMount(() => {
 		productsStore.load();
 		catalogoStore.load();
 	});
 
-	let productosFiltrados = $derived(
-		$productsStore.filter((p) => {
+	let productosFiltrados = $derived.by(() => {
+		const filtrados = $productsStore.filter((p) => {
 			if (!searchTerm.trim()) return true;
 			const term = searchTerm.toLowerCase();
 
@@ -70,8 +71,13 @@
 				(p.marca && p.marca.toLowerCase().includes(term)) ||
 				(p.categoria && p.categoria.toLowerCase().includes(term))
 			);
-		})
-	);
+		});
+
+		return [...filtrados].sort((a, b) => {
+			const comparison = a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' });
+			return order === 'asc' ? comparison : comparison * -1;
+		});
+	});
 
 	function handleAdd() {
 		$editingProduct = null;
@@ -140,6 +146,7 @@
 		bind:columnas
 		bind:searchTerm
 		bind:searchBy
+		bind:order
 		onAdd={handleAdd}
 		onExport={handleExportFile}
 	/>

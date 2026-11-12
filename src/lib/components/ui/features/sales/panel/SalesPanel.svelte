@@ -1,10 +1,12 @@
 <script lang="ts">
 	import Select from '$lib/components/core/primitives/forms/Select.svelte';
 	import Input from '$lib/components/core/primitives/forms/Input.svelte';
-	import Number from '$lib/components/core/primitives/forms/Number.svelte';
+	import NumberInput from '$lib/components/core/primitives/forms/Number.svelte';
 	import Fecha from '$lib/components/core/primitives/forms/InputDate.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
+	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import SalesModal from '$lib/components/ui/features/sales/SalesModal.svelte';
+	import CashCloseModal from '$lib/components/ui/features/cash/CashCloseModal.svelte';
 	import { onMount } from 'svelte';
 	import {
 		catalogoStore,
@@ -13,16 +15,31 @@
 		tiposOperacionOptions,
 		monedasOptions,
 		tiposPagoOptions,
-		tiposComprobanteOptions
+		tiposComprobanteOperacionOptions
 	} from '$lib/features/catalogos';
 	import { customersStore } from '$lib/features/customers';
 	import type { Customer } from '$lib/features/customers';
 	import CustomersModal from '$lib/components/ui/features/customers/CustomersModal.svelte';
 	import { voucherConfigStore } from '$lib/components/ui/features/vouchers/state/voucherContext';
+	import { isValidField, type ValidationName } from '$lib/components/core/validation';
+	import { cashStore, cajasStore } from '$lib/features/cash';
+	import { sellerAuth } from '$lib/features/sellerAuth';
+	import { auth } from '$lib/features/auth';
 
 	onMount(() => {
 		catalogoStore.load();
 		customersStore.load();
+		cashStore.load();
+		cajasStore.load();
+	});
+
+	/** Solo factura ('01') o boleta ('03') son válidas para una venta. */
+	const TIPOS_COMPROBANTE_VALIDOS = new Set(['01', '03']);
+
+	$effect(() => {
+		if (!TIPOS_COMPROBANTE_VALIDOS.has($voucherConfigStore.tipoComprobante)) {
+			voucherConfigStore.updateField('tipoComprobante', '01');
+		}
 	});
 
 	/**
@@ -49,6 +66,92 @@
 
 	let isModalOpen = $state(false);
 	let isCustomersModalOpen = $state(false);
+
+	// Acceso rápido a caja desde el panel de ventas
+	let isAperturaOpen = $state(false);
+	let isCierreOpen = $state(false);
+	let montoApertura = $state<number | string>(0);
+	let notaApertura = $state('');
+	let abriendoCaja = $state(false);
+	let errorApertura = $state('');
+
+	const sesionCaja = $derived($cashStore.sesionActiva);
+
+	const nombreCaja = $derived(
+		$sellerAuth?.dominio ||
+			$cajasStore.find(
+				(c) => c.nombre.toLowerCase() === 'admin' || c.nombre.toLowerCase() === 'administrador'
+			)?.nombre ||
+			$cajasStore[0]?.nombre ||
+			'Caja Principal'
+	);
+
+	const nombreCajero = $derived(
+		$sellerAuth?.nombres || $sellerAuth?.usuario || $auth?.user?.email || 'Administrador'
+	);
+
+	function abrirApertura() {
+		montoApertura = 0;
+		notaApertura = '';
+		errorApertura = '';
+		isAperturaOpen = true;
+	}
+
+	async function confirmarApertura() {
+		const monto = Number(montoApertura);
+		if (!Number.isFinite(monto) || monto < 0) {
+			errorApertura = 'El fondo inicial debe ser 0 o superior.';
+			return;
+		}
+
+		abriendoCaja = true;
+		errorApertura = '';
+		try {
+			await cashStore.abrirCaja({
+				nombre: nombreCaja,
+				vendedor_id: $sellerAuth?.id ?? null,
+				vendedor_nombre: nombreCajero,
+				monto_apertura: monto,
+				nota_apertura: notaApertura.trim() || undefined
+			});
+			isAperturaOpen = false;
+		} catch (e) {
+			errorApertura = e instanceof Error ? e.message : String(e);
+		} finally {
+			abriendoCaja = false;
+		}
+	}
+
+	const DOCUMENT_VALIDATION: Record<string, ValidationName> = {
+		RUC: 'ruc',
+		DNI: 'dni'
+	};
+
+	const clienteSeleccionado = $derived(
+		$customersStore.find((c: Customer) => String(c.id) === String($voucherConfigStore.clienteId))
+	);
+
+	/** Valida el documento del cliente elegido directamente en el panel. */
+	const errorCliente = $derived.by(() => {
+		const cliente = clienteSeleccionado;
+		if (!cliente) return '';
+
+		if (esFactura && cliente.tipo_documento !== 'RUC') {
+			return 'Para emitir una factura, seleccione un cliente con RUC.';
+		}
+
+		const rule = DOCUMENT_VALIDATION[cliente.tipo_documento];
+		const numero = cliente.numero_documento ?? '';
+		if (!rule) return '';
+		if (!numero.trim()) {
+			return `El ${cliente.tipo_documento} del cliente no es válido.`;
+		}
+		if (!isValidField(rule, numero)) {
+			return `El ${cliente.tipo_documento} del cliente no es válido.`;
+		}
+
+		return '';
+	});
 
 	/** El tipo de cambio solo aplica cuando la moneda es dólares. */
 	const esDolar = $derived($voucherConfigStore.moneda === 'USD');
@@ -88,7 +191,7 @@
 			<div class="flex gap-x-2">
 				<Select
 					id="tipoComprobante"
-					options={$tiposComprobanteOptions}
+					options={$tiposComprobanteOperacionOptions}
 					label="Tipo de Comprobante"
 					bind:value={$voucherConfigStore.tipoComprobante}
 				/>
@@ -106,6 +209,7 @@
 					placeholder="Seleccionar cliente..."
 					required
 					search
+					error={errorCliente}
 					options={clientesOptions}
 					bind:value={$voucherConfigStore.clienteId}
 				/>
@@ -121,10 +225,17 @@
 			/>
 		</div>
 		<!-- BOTONES DEL PANEL -->
-		<div>
+		<div class="flex items-center gap-2">
 			<Button variant="secondary" size="md" onclick={() => (isModalOpen = true)}
 				>Agregar Producto</Button
 			>
+			{#if sesionCaja}
+				<Button variant="danger" size="md" onclick={() => (isCierreOpen = true)}
+					>Cerrar Caja</Button
+				>
+			{:else}
+				<Button variant="outline" size="md" onclick={abrirApertura}>Aperturar Caja</Button>
+			{/if}
 		</div>
 	</div>
 
@@ -148,7 +259,7 @@
 				options={$monedasOptions}
 				bind:value={$voucherConfigStore.moneda}
 			/>
-			<Number
+			<NumberInput
 				id="tipoCambio"
 				label="Tipo de Cambio"
 				step={0.01}
@@ -190,4 +301,63 @@
 		bind:isOpen={isCustomersModalOpen}
 		onClose={() => (isCustomersModalOpen = false)}
 	/>
+
+	<Modal
+		bind:isOpen={isAperturaOpen}
+		onClose={() => (isAperturaOpen = false)}
+		title="Aperturar Caja"
+	>
+		<div class="grid w-100 gap-3 p-3">
+			<div
+				class="rounded-md border border-brand-border bg-brand-bg-secondary p-2 text-xs text-brand-text-secondary"
+			>
+				<div>
+					Caja:
+					<span class="font-mono font-semibold text-brand-text-primary">{nombreCaja}</span>
+				</div>
+				<div>
+					Cajero:
+					<span class="font-semibold text-brand-text-primary">{nombreCajero}</span>
+				</div>
+			</div>
+
+			<NumberInput
+				id="montoApertura"
+				label="Fondo inicial en efectivo (S/)"
+				bind:value={montoApertura}
+				min={0}
+				step={0.5}
+			/>
+
+			<Input
+				id="notaApertura"
+				label="Nota de apertura (opcional)"
+				bind:value={notaApertura}
+				placeholder="Ej. Turno mañana"
+			/>
+		</div>
+
+		{#if errorApertura}
+			<div class="px-3 pb-1 text-xs text-red-400">
+				{errorApertura}
+			</div>
+		{/if}
+
+		<div class="flex items-center justify-end gap-3 p-3">
+			<Button variant="outline" onclick={() => (isAperturaOpen = false)} disabled={abriendoCaja}>
+				Cancelar
+			</Button>
+			<Button variant="primary" onclick={confirmarApertura} disabled={abriendoCaja}>
+				{abriendoCaja ? 'Aperturando...' : 'Aperturar'}
+			</Button>
+		</div>
+	</Modal>
+
+	{#if sesionCaja}
+		<CashCloseModal
+			bind:isOpen={isCierreOpen}
+			onClose={() => (isCierreOpen = false)}
+			sesion={sesionCaja}
+		/>
+	{/if}
 </div>

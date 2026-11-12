@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { auth } from '$lib/features/auth';
+	import { tenantStore } from '$lib/features/tenant';
+	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
 	import Input from '$lib/components/core/primitives/forms/Input.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import FormCompany from '$lib/components/ui/features/account/company/FormCompany.svelte';
 	import { open } from '@tauri-apps/plugin-dialog';
+	import IconoTx from '$lib/components/core/primitives/icon/IconoTx.svelte';
 
 	// ─── Tipos ─────────────────────────────────────────────────────────────────
 	// 'login'    → formulario de inicio de sesión
@@ -51,9 +54,7 @@
 		usuarioSol: '',
 		claveSol: '',
 		certificadoPath: '',
-		certificadoPassword: '',
-		rucValid: null as boolean | null,
-		rucValidating: false
+		certificadoPassword: ''
 	});
 
 	// UI
@@ -69,15 +70,6 @@
 	function goToMode(next: Mode) {
 		mode = next;
 		resetMessages();
-	}
-
-	function validateRuc() {
-		// Mock de validación básica de RUC
-		if (companyData.ruc.length === 11) {
-			companyData.rucValid = true;
-		} else {
-			companyData.rucValid = null;
-		}
 	}
 
 	async function handleSelectCertificado() {
@@ -112,18 +104,71 @@
 	}
 
 	// ─── Paso 2 → Crear cuenta en Supabase ─────────────────────────────────────
+	async function guardarCertificadoLocal() {
+		// El certificado y su clave se guardan en SQLite local, nunca en Supabase.
+		// Mismo criterio que Mi Cuenta → Editar Información.
+		try {
+			if (companyData.certificadoPath.trim()) {
+				await configLocalClient.set('certificado_path', companyData.certificadoPath.trim());
+			}
+			if (companyData.certificadoPassword) {
+				await configLocalClient.set('clave_cert', companyData.certificadoPassword);
+			}
+		} catch {
+			if (companyData.certificadoPath) {
+				localStorage.setItem('taxorium_cert_path', companyData.certificadoPath);
+			}
+			if (companyData.certificadoPassword) {
+				localStorage.setItem('taxorium_cert_pwd', companyData.certificadoPassword);
+			}
+		}
+	}
+
+	function datosDelTenant() {
+		return {
+			ruc: companyData.ruc.trim(),
+			razon_social: companyData.razonSocial.trim(),
+			nombre_comercial: companyData.nombreComercial.trim() || null,
+			direccion: companyData.direccion.trim(),
+			departamento: companyData.departamento.trim() || null,
+			telefono: companyData.telefono.trim() || null,
+			email: companyData.email.trim() || null,
+			ubigeo: companyData.ubigeo.trim() || null,
+			usuario_sol: companyData.usuarioSol.trim() || null,
+			clave_sol: companyData.claveSol.trim() || null,
+			configurado: true,
+			activo: true
+		};
+	}
+
 	async function handleCreateAccount() {
 		resetMessages();
 		loading = true;
 
 		try {
 			// 1. Crear el usuario en auth
-			await auth.signUp(email, password);
+			const { user, session } = await auth.signUp(email, password);
 
-			// 2. TODO: Guardar los datos de la empresa (companyData) en tu API/BD
+			if (user) {
+				// 2. Guardar los datos de la empresa y el certificado local
+				await guardarCertificadoLocal();
+				const datos = datosDelTenant();
 
-			successMsg =
-				'Cuenta y empresa creadas. Revisa tu correo para confirmar y luego inicia sesión.';
+				if (session) {
+					// Confirmación de correo desactivada: hay sesión y se puede insertar.
+					try {
+						await tenantStore.create(user.id, { ...datos, user_id: user.id });
+					} catch {
+						// Se reintenta al iniciar sesión.
+						tenantStore.savePending(user.id, datos);
+					}
+				} else {
+					// Confirmación de correo activada: aún no hay sesión, por lo que
+					// las políticas RLS impiden insertar. Se difiere al primer login.
+					tenantStore.savePending(user.id, datos);
+				}
+			}
+
 			// Limpiar todo y volver al login
 			email = '';
 			password = '';
@@ -141,11 +186,13 @@
 				usuarioSol: '',
 				claveSol: '',
 				certificadoPath: '',
-				certificadoPassword: '',
-				rucValid: null,
-				rucValidating: false
+				certificadoPassword: ''
 			};
 			goToMode('login');
+			successMsg = session
+				? 'Cuenta y empresa creadas. Tu sesión ya está iniciada.'
+				: 'Cuenta y empresa creadas. Revisa tu correo para confirmar y luego inicia sesión.';
+			if (session) onSuccess?.();
 		} catch (err: unknown) {
 			const msg = err instanceof Error ? err.message : 'Error desconocido';
 			if (msg.includes('User already registered')) {
@@ -189,103 +236,90 @@
 	}
 </script>
 
-<div class="flex flex-col gap-5 p-5">
-	<div class="flex items-center gap-2.5 border-b border-white/6 pb-3">
-		<div class="shrink-0">
-			<svg width="28" height="28" fill="none" viewBox="0 0 48 48"
-				><rect width="48" height="48" fill="url(#pl-grad)" rx="12" /><path
-					fill="#fff"
-					stroke="#fff"
-					stroke-linejoin="round"
-					stroke-width=".5"
-					d="M14 10h14l-4 11h8L18 38l4-14h-8z"
-				/><defs
-					><linearGradient id="pl-grad" x1="0" x2="48" y1="0" y2="48" gradientUnits="userSpaceOnUse"
-						><stop stop-color="#3b82f6" /><stop offset="1" stop-color="#06b6d4" /></linearGradient
-					></defs
-				></svg
-			>
-		</div>
-		<div class="flex flex-col gap-0.5">
-			<span class="text-[0.9375rem] font-bold tracking-[-0.02em] text-slate-100">Taxorium</span>
-			<span class="text-[0.6875rem] text-slate-600">Facturación Electrónica SUNAT</span>
+<div class="flex flex-col gap-4 p-4">
+	<div class="flex">
+		<div class="m-auto">
+			<IconoTx size={32} />
 		</div>
 	</div>
 
-	<div class="flex flex-col gap-1">
+	<div class="flex flex-col items-center">
+		<h2 class="text-base font-bold tracking-[-0.02em] text-brand-text-primary">
+			{STEP_LABELS[mode]}
+		</h2>
+		<p class="text-xs text-brand-text-secondary">
+			{STEP_SUBTITLES[mode]}
+		</p>
 		{#if mode === 'register' || mode === 'company'}
 			<!-- Indicador de pasos -->
-			<div class="mb-1 flex items-center gap-1.5 text-[0.6875rem]">
+			<div class="flex items-center gap-2 py-4 text-[0.6875rem]">
 				<span
 					class="flex size-4 items-center justify-center rounded-full text-[0.6rem] font-bold
 					{mode === 'company' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-blue-500/20 text-blue-400'}"
 				>
 					{mode === 'company' ? '✓' : '1'}
 				</span>
-				<span class={mode === 'company' ? 'text-slate-500' : 'text-blue-400'}>Cuenta</span>
-				<span class="text-slate-700">→</span>
+
+				<span class={mode === 'company' ? 'text-brand-text-secondary' : 'text-blue-400'}
+					>Cuenta</span
+				>
+
 				<span
 					class="flex size-4 items-center justify-center rounded-full text-[0.6rem] font-bold
-					{mode === 'company' ? 'bg-blue-500/20 text-blue-400' : 'bg-white/6 text-slate-600'}">2</span
+					{mode === 'company'
+						? 'bg-blue-500/20 text-blue-400'
+						: 'bg-brand-bg-secondary text-brand-text-secondary'}">2</span
 				>
-				<span class={mode === 'company' ? 'text-blue-400' : 'text-slate-600'}>Empresa</span>
+				<span class={mode === 'company' ? 'text-blue-400' : 'text-brand-text-secondary'}
+					>Empresa</span
+				>
 			</div>
 		{/if}
-		<h2 class="m-0 text-base font-bold tracking-[-0.02em] text-slate-100">
-			{STEP_LABELS[mode]}
-		</h2>
-		<p class="m-0 text-xs text-slate-500">
-			{STEP_SUBTITLES[mode]}
-		</p>
 	</div>
 
 	{#if mode === 'company'}
 		<!-- Paso 2: datos de la empresa -->
 		<!-- Renderizamos FormCompany, omitiendo su título interno si es necesario, 
 		     pero reutilizando todos los campos y su botón de submit -->
-		<div class="custom-scrollbar max-h-[50vh] overflow-y-auto pr-2">
-			<FormCompany
-				bind:ruc={companyData.ruc}
-				bind:razonSocial={companyData.razonSocial}
-				bind:nombreComercial={companyData.nombreComercial}
-				bind:departamento={companyData.departamento}
-				bind:direccion={companyData.direccion}
-				bind:telefono={companyData.telefono}
-				bind:email={companyData.email}
-				bind:ubigeo={companyData.ubigeo}
-				bind:usuarioSol={companyData.usuarioSol}
-				bind:claveSol={companyData.claveSol}
-				bind:certificadoPath={companyData.certificadoPath}
-				bind:certificadoPassword={companyData.certificadoPassword}
-				bind:rucValid={companyData.rucValid}
-				bind:rucValidating={companyData.rucValidating}
-				{validateRuc}
-				onSelectCertificado={handleSelectCertificado}
-				onSave={handleCreateAccount}
-				saving={loading}
-				submitLabel="Crear Cuenta"
-				savingLabel="Creando cuenta..."
-			>
-				{#snippet messages()}
-					{#if errorMsg}
-						<div
-							role="alert"
-							class="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/8 px-3 py-1.5 text-xs leading-relaxed text-red-300"
-						>
-							{errorMsg}
-						</div>
-					{/if}
-					{#if successMsg}
-						<div
-							role="status"
-							class="flex items-start gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/8 px-3 py-1.5 text-xs leading-relaxed text-emerald-300"
-						>
-							{successMsg}
-						</div>
-					{/if}
-				{/snippet}
-			</FormCompany>
-		</div>
+
+		<FormCompany
+			bind:ruc={companyData.ruc}
+			bind:razonSocial={companyData.razonSocial}
+			bind:nombreComercial={companyData.nombreComercial}
+			bind:departamento={companyData.departamento}
+			bind:direccion={companyData.direccion}
+			bind:telefono={companyData.telefono}
+			bind:email={companyData.email}
+			bind:ubigeo={companyData.ubigeo}
+			bind:usuarioSol={companyData.usuarioSol}
+			bind:claveSol={companyData.claveSol}
+			bind:certificadoPath={companyData.certificadoPath}
+			bind:certificadoPassword={companyData.certificadoPassword}
+			onSelectCertificado={handleSelectCertificado}
+			onSave={handleCreateAccount}
+			saving={loading}
+			submitLabel="Crear Cuenta"
+			savingLabel="Creando cuenta..."
+		>
+			{#snippet messages()}
+				{#if errorMsg}
+					<div
+						role="alert"
+						class="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/8 px-3 py-1.5 text-xs leading-relaxed text-red-300"
+					>
+						{errorMsg}
+					</div>
+				{/if}
+				{#if successMsg}
+					<div
+						role="status"
+						class="flex items-start gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/8 px-3 py-1.5 text-xs leading-relaxed text-emerald-300"
+					>
+						{successMsg}
+					</div>
+				{/if}
+			{/snippet}
+		</FormCompany>
 	{:else}
 		<form onsubmit={handleSubmit} class="flex flex-col gap-3.5">
 			<!-- Paso 1: datos del usuario -->
@@ -326,15 +360,14 @@
 					role="alert"
 					class="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/8 px-3 py-1.5 text-xs leading-relaxed text-red-300"
 				>
-					<svg width="14" height="14" viewBox="0 0 16 16" fill="none" class="mt-px shrink-0">
-						<circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" />
-						<path
-							d="M8 5v4M8 11v.5"
+					<svg width="14" height="14" fill="none" class="mt-px shrink-0" viewBox="0 0 16 16"
+						><circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" /><path
 							stroke="currentColor"
-							stroke-width="1.5"
 							stroke-linecap="round"
-						/>
-					</svg>
+							stroke-width="1.5"
+							d="M8 5v4m0 2v.5"
+						/></svg
+					>
 					{errorMsg}
 				</div>
 			{/if}
@@ -344,16 +377,15 @@
 					role="status"
 					class="flex items-start gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/8 px-3 py-1.5 text-xs leading-relaxed text-emerald-300"
 				>
-					<svg width="14" height="14" viewBox="0 0 16 16" fill="none" class="mt-px shrink-0">
-						<circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" />
-						<path
-							d="M5 8l2 2 4-4"
+					<svg width="14" height="14" fill="none" class="mt-px shrink-0" viewBox="0 0 16 16"
+						><circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" /><path
 							stroke="currentColor"
-							stroke-width="1.5"
 							stroke-linecap="round"
 							stroke-linejoin="round"
-						/>
-					</svg>
+							stroke-width="1.5"
+							d="m5 8 2 2 4-4"
+						/></svg
+					>
 					{successMsg}
 				</div>
 			{/if}
@@ -373,7 +405,7 @@
 		</form>
 	{/if}
 
-	<div class="text-center text-xs text-slate-500">
+	<div class="text-center text-xs text-brand-text-secondary">
 		{#if mode === 'login'}
 			<p class="m-0">
 				¿Primera vez? <button
@@ -397,7 +429,7 @@
 				<button
 					id="pl-back-register"
 					type="button"
-					class="cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-medium text-slate-400 transition-colors hover:text-slate-300 hover:underline"
+					class="cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-medium text-brand-text-secondary transition-colors hover:text-brand-text-primary hover:underline"
 					onclick={() => goToMode('register')}>← Volver al paso anterior</button
 				>
 			</p>

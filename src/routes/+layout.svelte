@@ -62,7 +62,7 @@
 		await auth.init();
 		// Cargar datos del tenant si el usuario ya está autenticado
 		if ($auth.user) {
-			await tenantStore.load();
+			await tenantStore.load($auth.user.id);
 		}
 	});
 
@@ -96,11 +96,11 @@
 	<div
 		class="flex h-screen w-full flex-col overflow-hidden bg-brand-bg-primary {$isMaximized
 			? ''
-			: 'rounded-md border border-brand-border'}"
+			: 'rounded-md'}"
 	>
 		<ResizeBorder />
 		<TitleBar />
-		<div class="relative h-full w-full flex-1">
+		<div class="relative min-h-0 w-full flex-1 overflow-hidden">
 			{@render children()}
 		</div>
 		<Log />

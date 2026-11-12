@@ -1,11 +1,11 @@
 use crate::emit;
-use crate::models::tax_types::{DESTINO_AFECTACION_COMPRAS, TIPOS_AFECTACION_VENTAS};
 use crate::models::branch::SEDES;
 use crate::models::catalogs::{TIPOS_COMPROBANTE, TIPOS_OPERACION, TIPOS_PAGO};
 use crate::models::currency::TIPO_MONEDA;
 use crate::models::series::SERIES_DEFECTO;
+use crate::models::tax_types::{DESTINO_AFECTACION_COMPRAS, TIPOS_AFECTACION_VENTAS};
 use crate::models::units::UNITS;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use rusqlite_migration::{Migrations, M};
 use std::fs;
 use tauri::{AppHandle, Manager};
@@ -331,6 +331,21 @@ pub(crate) fn obtener_migraciones() -> Migrations<'static> {
                     END
               WHERE fecha_de_emision LIKE '__/__/____%';",
         ),
+        // Migración 6: completa las series de comprobantes.
+        //
+        // Antes, las series por defecto solo se sembraban cuando la tabla estaba
+        // vacía; por eso las bases existentes nunca recibían las series de notas
+        // de crédito/débito. `INSERT OR IGNORE` respeta las series que el usuario
+        // ya tenga configuradas (el código es único).
+        M::up(
+            "INSERT OR IGNORE INTO series (codigo, tipo_documento, numero_actual) VALUES
+                 ('F001', '01', 1),
+                 ('B001', '03', 1),
+                 ('FC01', '07', 1),
+                 ('BC01', '07', 1),
+                 ('FD01', '08', 1),
+                 ('BD01', '08', 1);",
+        ),
     ])
 }
 
@@ -350,6 +365,116 @@ mod tests {
         let migraciones = obtener_migraciones();
         let mut conn = rusqlite::Connection::open_in_memory().unwrap();
         migraciones.to_latest(&mut conn).unwrap();
+    }
+
+    /// Devuelve las tablas cuyo DDL todavía referencia `_comprobantes_old`.
+    fn tablas_con_fk_rota(conn: &rusqlite::Connection) -> Vec<String> {
+        let mut stmt = conn
+            .prepare(
+                "SELECT name FROM sqlite_master
+                 WHERE type = 'table' AND sql LIKE '%_comprobantes_old%'
+                 ORDER BY name",
+            )
+            .unwrap();
+        stmt.query_map([], |row| row.get::<_, String>(0))
+            .unwrap()
+            .map(|fila| fila.unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn repara_fks_que_apuntan_a_comprobantes_old() {
+        let migraciones = obtener_migraciones();
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+
+        // La migración 2 renombra `comprobantes` y SQLite reescribe las FK de las
+        // tablas hijas hacia el nombre temporal. La migración 4 solo repara algunas,
+        // así que el estado final es el mismo que tiene una base real en producción.
+        migraciones.to_latest(&mut conn).unwrap();
+        assert_eq!(
+            tablas_con_fk_rota(&conn),
+            vec![
+                "cajas_movimientos".to_string(),
+                "comandas".to_string(),
+                "guias_remision".to_string(),
+                "movimientos_inventario".to_string(),
+            ],
+            "el escenario debe reproducir FKs apuntando a `_comprobantes_old`"
+        );
+
+        // Filas previas que deben sobrevivir a la reconstrucción de las tablas.
+        // La reparación real corre con las FK desactivadas (las filas pueden
+        // referenciar padres que aún no existen), así que el test hace lo mismo.
+        conn.pragma_update(None, "foreign_keys", false).unwrap();
+        conn.execute(
+            "INSERT INTO comandas (mesa_id, numero_comanda, codigo_sede)
+             VALUES (1, 'CMD-001', '0000')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO movimientos_inventario (producto_id, tipo, cantidad_base, descripcion)
+             VALUES (1, 'entrada', 5, 'stock inicial')",
+            [],
+        )
+        .unwrap();
+
+        super::reparar_fks_comprobantes(&conn).unwrap();
+
+        assert!(
+            tablas_con_fk_rota(&conn).is_empty(),
+            "ninguna tabla debe conservar la FK hacia `_comprobantes_old`"
+        );
+
+        let comandas: i64 = conn
+            .query_row("SELECT COUNT(*) FROM comandas", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(comandas, 1, "las filas de comandas deben conservarse");
+
+        let movimientos: i64 = conn
+            .query_row("SELECT COUNT(*) FROM movimientos_inventario", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(movimientos, 1, "las filas de inventario deben conservarse");
+
+        // La reparación es idempotente: una segunda pasada no debe fallar.
+        super::reparar_fks_comprobantes(&conn).unwrap();
+    }
+
+    #[test]
+    fn migracion_6_agrega_series_de_notas_sin_pisar_las_existentes() {
+        let migraciones = obtener_migraciones();
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        migraciones.to_version(&mut conn, 5).unwrap();
+
+        // Una base antigua puede tener series configuradas con correlativos propios.
+        conn.execute(
+            "INSERT INTO series (codigo, tipo_documento, numero_actual)
+             VALUES ('F001', '01', 42)",
+            [],
+        )
+        .unwrap();
+
+        migraciones.to_latest(&mut conn).unwrap();
+
+        let correlativo: i64 = conn
+            .query_row(
+                "SELECT numero_actual FROM series WHERE codigo = 'F001'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(correlativo, 42, "no debe reiniciar series existentes");
+
+        let notas: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM series WHERE tipo_documento IN ('07', '08')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(notas, 4, "deben existir 2 series de NC y 2 de ND");
     }
 
     #[test]
@@ -455,7 +580,10 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(existe_existencia, 1, "falta productos.codigo_tipo_existencia");
+        assert_eq!(
+            existe_existencia, 1,
+            "falta productos.codigo_tipo_existencia"
+        );
 
         // Las filas existentes reciben los valores por defecto.
         let (almacen, operacion): (String, String) = conn
@@ -682,6 +810,7 @@ pub fn init_db(app: &AppHandle, password: &str) -> Result<Connection, String> {
     seed_tipos_pago(&mut conn, app)?;
     seed_tipos_comprobante(&mut conn, app)?;
     seed_series(&mut conn, app)?;
+    seed_ubigeos(&mut conn, app)?;
     seed_restaurant(&mut conn, app)?;
 
     Ok(conn)
@@ -707,6 +836,25 @@ fn run_migrations(conn: &mut Connection, app: &AppHandle) -> Result<(), String> 
         emit::error(app, "db", &msg);
         msg
     })?;
+
+    // Bases creadas antes de la migración 6 no tienen `descripcion` en `series`.
+    // La migración inicial sí la incluye, así que se agrega de forma idempotente.
+    let series_tiene_descripcion: bool = conn
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('series') WHERE name = 'descripcion'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .map(|n| n > 0)
+        .map_err(|e| e.to_string())?;
+
+    if !series_tiene_descripcion {
+        conn.execute(
+            "ALTER TABLE series ADD COLUMN descripcion TEXT NOT NULL DEFAULT ''",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    }
 
     // Bases creadas con la primera versión del esquema no tienen esta columna.
     // `rusqlite_migration` ya marcó la migración inicial como aplicada, así que se
@@ -752,8 +900,11 @@ fn run_migrations(conn: &mut Connection, app: &AppHandle) -> Result<(), String> 
         .map_err(|e| e.to_string())?;
 
     if !tiene_monto_pendiente {
-        conn.execute("ALTER TABLE comprobantes ADD COLUMN monto_neto_pendiente REAL", [])
-            .map_err(|e| e.to_string())?;
+        conn.execute(
+            "ALTER TABLE comprobantes ADD COLUMN monto_neto_pendiente REAL",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
     }
 
     let tiene_fecha_venc: bool = conn
@@ -766,9 +917,28 @@ fn run_migrations(conn: &mut Connection, app: &AppHandle) -> Result<(), String> 
         .map_err(|e| e.to_string())?;
 
     if !tiene_fecha_venc {
-        conn.execute("ALTER TABLE comprobantes ADD COLUMN fecha_vencimiento TEXT", [])
-            .map_err(|e| e.to_string())?;
+        conn.execute(
+            "ALTER TABLE comprobantes ADD COLUMN fecha_vencimiento TEXT",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
     }
+
+    // Estados SUNAT legados: el backend antiguo grababa 1 al aceptar, 2 al
+    // rechazar y 3 al anular (local o por baja confirmada). El esquema vigente
+    // es 2=Aceptado, 3=Rechazado, 4=Anulado. Se normalizan los comprobantes
+    // existentes usando `codigo_cdr` como discriminador ('0' = SUNAT lo
+    // procesó sin error). Es idempotente: el código nuevo nunca vuelve a
+    // escribir los valores antiguos.
+    conn.execute_batch(
+        "UPDATE comprobantes SET estado_sunat = 2
+          WHERE estado_sunat = 1 AND codigo_cdr = '0';
+         UPDATE comprobantes SET estado_sunat = 3
+          WHERE estado_sunat = 2 AND codigo_cdr IS NOT NULL AND codigo_cdr <> '0';
+         UPDATE comprobantes SET estado_sunat = 4
+          WHERE estado_sunat = 3 AND estado_validez = 'anulado';",
+    )
+    .map_err(|e| e.to_string())?;
 
     // Asegurar catálogos y tablas SUNAT para Inventario y GRE
     conn.execute_batch(
@@ -1021,8 +1191,191 @@ fn run_migrations(conn: &mut Connection, app: &AppHandle) -> Result<(), String> 
     // índices/vistas que dependen de esas columnas.
     asegurar_esquema_inventario(conn)?;
     asegurar_esquema_restaurant(conn)?;
+    asegurar_esquema_caja(conn)?;
+
+    // La migración 2 renombró `comprobantes` a `_comprobantes_old` y SQLite
+    // reescribió las cláusulas REFERENCES de varias tablas hijas. La migración 4
+    // solo reparó algunas, por lo que bases existentes pueden conservar FKs hacia
+    // una tabla que ya no existe. Se reparan al final, con las FK desactivadas.
+    conn.execute_batch("PRAGMA foreign_keys = OFF;")
+        .map_err(|e| e.to_string())?;
+    let reparacion = reparar_fks_comprobantes(conn);
+    conn.execute_batch("PRAGMA foreign_keys = ON;")
+        .map_err(|e| e.to_string())?;
+
+    reparacion.map_err(|e| {
+        let msg = format!("Error reparando claves foráneas de comprobantes: {e}");
+        emit::error(app, "db", &msg);
+        msg
+    })?;
 
     Ok(())
+}
+
+/// Repara las tablas hijas que quedaron referenciando `_comprobantes_old`.
+///
+/// SQLite reescribe las cláusulas `REFERENCES` de otras tablas cuando se renombra
+/// una tabla padre. La migración 2 hizo ese rename y la migración 4 solo reparó
+/// `comprobantes_detalles`, `cuotas` y `pagos`. Las tablas listadas aquí se
+/// reconstruyen conservando sus filas, índices y triggers. Las vistas que dependen
+/// de ellas se eliminan y recrean porque SQLite valida el esquema al hacer
+/// `DROP TABLE`.
+///
+/// Es idempotente: si ninguna tabla referencia `_comprobantes_old`, no hace nada.
+fn reparar_fks_comprobantes(conn: &Connection) -> Result<(), String> {
+    const TABLAS_AFECTADAS: [&str; 4] = [
+        "cajas_movimientos",
+        "comandas",
+        "guias_remision",
+        "movimientos_inventario",
+    ];
+
+    // Primero se determina qué tablas requieren reparación. En un arranque normal
+    // no hay ninguna y la función termina sin tocar el esquema.
+    let mut pendientes: Vec<(&str, String)> = Vec::new();
+    for tabla in TABLAS_AFECTADAS {
+        let ddl: Option<String> = conn
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                params![tabla],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+
+        if let Some(ddl) = ddl {
+            if ddl.contains("_comprobantes_old") {
+                pendientes.push((tabla, ddl));
+            }
+        }
+    }
+
+    if pendientes.is_empty() {
+        return Ok(());
+    }
+
+    // Las vistas que leen de estas tablas deben quitarse antes de reconstruirlas.
+    let vistas = vistas_dependientes(conn, &TABLAS_AFECTADAS)?;
+    for (nombre, _) in &vistas {
+        conn.execute_batch(&format!("DROP VIEW IF EXISTS \"{nombre}\";"))
+            .map_err(|e| e.to_string())?;
+    }
+
+    for (tabla, ddl) in pendientes {
+        // Reemplaza únicamente el nombre de la tabla en el CREATE TABLE.
+        let tabla_nueva = format!("{tabla}_fk_tmp");
+        let ddl_nueva = match ddl.find(tabla) {
+            Some(pos) => format!(
+                "{}{}{}",
+                &ddl[..pos],
+                tabla_nueva,
+                &ddl[pos + tabla.len()..]
+            ),
+            None => ddl.clone(),
+        };
+        let ddl_nueva = corregir_referencia_comprobantes(&ddl_nueva);
+
+        // Guarda índices y triggers para recrearlos tras reconstruir la tabla.
+        let indices = sentencias_de_esquema(conn, "index", tabla)?;
+        let triggers = sentencias_de_esquema(conn, "trigger", tabla)?;
+
+        let columnas = {
+            let mut stmt = conn
+                .prepare(&format!("PRAGMA table_info({tabla})"))
+                .map_err(|e| e.to_string())?;
+            let filas = stmt
+                .query_map([], |row| row.get::<_, String>(1))
+                .map_err(|e| e.to_string())?;
+            let mut cols = Vec::new();
+            for fila in filas {
+                cols.push(fila.map_err(|e| e.to_string())?);
+            }
+            cols
+        };
+        let columnas_sql = columnas.join(", ");
+
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(&format!("DROP TABLE IF EXISTS {tabla_nueva};"))
+            .map_err(|e| e.to_string())?;
+        tx.execute_batch(&ddl_nueva).map_err(|e| e.to_string())?;
+        tx.execute(
+            &format!(
+                "INSERT INTO {tabla_nueva} ({columnas_sql}) SELECT {columnas_sql} FROM {tabla}"
+            ),
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        tx.execute_batch(&format!(
+            "DROP TABLE {tabla}; ALTER TABLE {tabla_nueva} RENAME TO {tabla};"
+        ))
+        .map_err(|e| e.to_string())?;
+        for sql in indices.iter().chain(triggers.iter()) {
+            tx.execute_batch(&corregir_referencia_comprobantes(sql))
+                .map_err(|e| e.to_string())?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+
+        log::warn!("FK de `{tabla}` reparada: apuntaba a `_comprobantes_old`.");
+    }
+
+    for (_, sql) in &vistas {
+        conn.execute_batch(&corregir_referencia_comprobantes(sql))
+            .map_err(|e| e.to_string())?;
+    }
+
+    Ok(())
+}
+
+/// Sustituye el nombre temporal por la tabla `comprobantes` definitiva.
+fn corregir_referencia_comprobantes(sql: &str) -> String {
+    sql.replace("\"_comprobantes_old\"", "comprobantes")
+        .replace("_comprobantes_old", "comprobantes")
+}
+
+/// Devuelve las vistas cuyo SQL menciona alguna de las tablas indicadas.
+fn vistas_dependientes(
+    conn: &Connection,
+    tablas: &[&str],
+) -> Result<Vec<(String, String)>, String> {
+    let mut stmt = conn
+        .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'view' AND sql IS NOT NULL")
+        .map_err(|e| e.to_string())?;
+    let filas = stmt
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut vistas = Vec::new();
+    for fila in filas {
+        let (nombre, sql) = fila.map_err(|e| e.to_string())?;
+        if tablas.iter().any(|tabla| sql.contains(tabla)) {
+            vistas.push((nombre, sql));
+        }
+    }
+    Ok(vistas)
+}
+
+/// Devuelve las sentencias SQL de índices o triggers asociados a una tabla.
+fn sentencias_de_esquema(
+    conn: &Connection,
+    tipo: &str,
+    tabla: &str,
+) -> Result<Vec<String>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT sql FROM sqlite_master
+             WHERE type = ?1 AND tbl_name = ?2 AND sql IS NOT NULL",
+        )
+        .map_err(|e| e.to_string())?;
+    let filas = stmt
+        .query_map(params![tipo, tabla], |row| row.get::<_, String>(0))
+        .map_err(|e| e.to_string())?;
+    let mut sentencias = Vec::new();
+    for fila in filas {
+        sentencias.push(fila.map_err(|e| e.to_string())?);
+    }
+    Ok(sentencias)
 }
 
 /// Ajusta bases de datos creadas con versiones anteriores del esquema.
@@ -1235,10 +1588,22 @@ fn asegurar_esquema_restaurant(conn: &Connection) -> Result<(), String> {
     }
 
     let columnas_borrador = [
-        ("ventas_borrador", "codigo_sede", "TEXT NOT NULL DEFAULT '0000'"),
-        ("ventas_borrador", "forma_pago", "TEXT NOT NULL DEFAULT 'contado'"),
+        (
+            "ventas_borrador",
+            "codigo_sede",
+            "TEXT NOT NULL DEFAULT '0000'",
+        ),
+        (
+            "ventas_borrador",
+            "forma_pago",
+            "TEXT NOT NULL DEFAULT 'contado'",
+        ),
         ("detalles_borrador", "notas_cocina", "TEXT"),
-        ("detalles_borrador", "estado_producto", "TEXT NOT NULL DEFAULT 'pedido'"),
+        (
+            "detalles_borrador",
+            "estado_producto",
+            "TEXT NOT NULL DEFAULT 'pedido'",
+        ),
     ];
 
     for (tabla, columna, definicion) in columnas_borrador {
@@ -1256,11 +1621,105 @@ fn asegurar_esquema_restaurant(conn: &Connection) -> Result<(), String> {
 
         if !existe {
             conn.execute(
-                &format!("ALTER TABLE {} ADD COLUMN {} {}", tabla, columna, definicion),
+                &format!(
+                    "ALTER TABLE {} ADD COLUMN {} {}",
+                    tabla, columna, definicion
+                ),
                 [],
             )
             .map_err(|e| e.to_string())?;
         }
+    }
+
+    Ok(())
+}
+
+/// Asegura las tablas e índices del módulo de control de caja de forma idempotente.
+fn asegurar_esquema_caja(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS cajas (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            ip          TEXT,
+            activo      INTEGER NOT NULL DEFAULT 1,
+            creado_en   TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+        );
+
+        INSERT OR IGNORE INTO cajas (id, nombre) VALUES
+            (1, 'Admin'),
+            (2, 'CAJA-1'),
+            (3, 'CAJA-2'),
+            (4, 'CAJA-3');
+
+        CREATE TABLE IF NOT EXISTS cajas_sesiones (
+            id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre                      TEXT NOT NULL DEFAULT 'Caja Principal',
+            vendedor_id                 INTEGER REFERENCES vendedores(id),
+            vendedor_nombre             TEXT NOT NULL,
+            fecha_apertura              TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            monto_apertura              REAL NOT NULL DEFAULT 0.0 CHECK (monto_apertura >= 0),
+            fecha_cierre                TEXT,
+            monto_cierre_efectivo       REAL,
+            monto_esperado_efectivo     REAL,
+            diferencia_efectivo         REAL,
+            total_ventas_efectivo       REAL NOT NULL DEFAULT 0.0,
+            total_ventas_tarjeta        REAL NOT NULL DEFAULT 0.0,
+            total_ventas_billetera      REAL NOT NULL DEFAULT 0.0,
+            total_ventas_transferencia  REAL NOT NULL DEFAULT 0.0,
+            total_ingresos_manuales     REAL NOT NULL DEFAULT 0.0,
+            total_egresos_manuales      REAL NOT NULL DEFAULT 0.0,
+            estado                      TEXT NOT NULL DEFAULT 'abierta' CHECK (estado IN ('abierta', 'cerrada')),
+            nota_apertura               TEXT,
+            nota_cierre                 TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS cajas_movimientos (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            sesion_id       INTEGER NOT NULL REFERENCES cajas_sesiones(id) ON DELETE CASCADE,
+            tipo            TEXT NOT NULL CHECK (tipo IN ('ingreso', 'egreso')),
+            origen          TEXT NOT NULL CHECK (origen IN ('apertura', 'venta', 'pago', 'devolucion', 'manual')),
+            metodo_pago     TEXT NOT NULL DEFAULT 'Efectivo',
+            monto           REAL NOT NULL CHECK (monto > 0),
+            comprobante_id  INTEGER REFERENCES comprobantes(id),
+            motivo          TEXT NOT NULL,
+            fecha           TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            usuario         TEXT
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_cajas_sesiones_estado ON cajas_sesiones(estado);
+        CREATE INDEX IF NOT EXISTS idx_cajas_movimientos_sesion ON cajas_movimientos(sesion_id);
+        CREATE INDEX IF NOT EXISTS idx_cajas_movimientos_comprobante ON cajas_movimientos(comprobante_id);
+        CREATE INDEX IF NOT EXISTS idx_cajas_movimientos_fecha ON cajas_movimientos(fecha);",
+    )
+    .map_err(|e| format!("Error asegurando esquema de caja: {e}"))?;
+
+    // Bases creadas antes de la IP por punto de venta no tienen esta columna.
+    let cajas_tiene_ip: bool = conn
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('cajas') WHERE name = 'ip'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .map(|n| n > 0)
+        .map_err(|e| e.to_string())?;
+
+    if !cajas_tiene_ip {
+        conn.execute("ALTER TABLE cajas ADD COLUMN ip TEXT", [])
+            .map_err(|e| e.to_string())?;
+    }
+
+    // Asegurar que la caja principal 'Admin' exista y tenga la IP real del nodo
+    let _ = conn.execute(
+        "UPDATE OR IGNORE cajas SET nombre = 'Admin' WHERE LOWER(nombre) = 'administrador'",
+        [],
+    );
+    let _ = conn.execute("INSERT OR IGNORE INTO cajas (nombre) VALUES ('Admin')", []);
+
+    if let Ok(local_ip) = crate::config::get_local_ip() {
+        let _ = conn.execute(
+            "UPDATE cajas SET ip = ?1 WHERE LOWER(nombre) = 'admin' AND (ip IS NULL OR ip = '' OR ip != ?1)",
+            params![local_ip],
+        );
     }
 
     Ok(())
@@ -1511,25 +1970,111 @@ fn seed_tipos_comprobante(conn: &mut Connection, app: &AppHandle) -> Result<(), 
     Ok(())
 }
 
-fn seed_series(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
+fn seed_ubigeos(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
+    // Bases creadas antes de agregar `ubigeos` al esquema inicial ya tienen la
+    // migración 1 aplicada, por lo que la tabla se crea aquí de forma
+    // idempotente antes de sembrar.
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS ubigeos (
+             codigo TEXT PRIMARY KEY,
+             departamento TEXT NOT NULL,
+             provincia TEXT NOT NULL,
+             distrito TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_ubigeos_departamento ON ubigeos(departamento);
+         CREATE INDEX IF NOT EXISTS idx_ubigeos_provincia ON ubigeos(departamento, provincia);",
+    )
+    .map_err(|e| e.to_string())?;
+
     let count: i64 = conn
-        .query_row("SELECT COUNT(*) FROM series", [], |row| row.get(0))
+        .query_row("SELECT COUNT(*) FROM ubigeos", [], |row| row.get(0))
         .unwrap_or(0);
 
     if count > 0 {
         return Ok(());
     }
 
+    let contenido = include_str!("../data/ubigeos.tsv");
     let tx = conn.transaction().map_err(|e| e.to_string())?;
+
+    let sembrados;
     {
         let mut stmt = tx
             .prepare(
-                "INSERT INTO series (codigo, tipo_documento, numero_actual) VALUES (?1, ?2, ?3)",
+                "INSERT OR IGNORE INTO ubigeos (codigo, departamento, provincia, distrito)
+                 VALUES (?1, ?2, ?3, ?4)",
+            )
+            .map_err(|e| e.to_string())?;
+
+        let mut total = 0usize;
+        for linea in contenido.lines().skip(1) {
+            let mut campos = linea.split('\t');
+            let (Some(codigo), Some(departamento), Some(provincia), Some(distrito)) =
+                (campos.next(), campos.next(), campos.next(), campos.next())
+            else {
+                continue;
+            };
+
+            if codigo.is_empty() || distrito.is_empty() {
+                continue;
+            }
+
+            stmt.execute(params![
+                codigo.trim(),
+                departamento.trim(),
+                provincia.trim(),
+                distrito.trim()
+            ])
+            .map_err(|e| e.to_string())?;
+            total += 1;
+        }
+        sembrados = total;
+    }
+
+    tx.commit().map_err(|e| e.to_string())?;
+
+    emit::info(app, "db", format!("Se sembraron {sembrados} ubigeos"));
+    Ok(())
+}
+
+fn seed_series(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
+    let count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM series", [], |row| row.get(0))
+        .unwrap_or(0);
+
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    {
+        // Solo se siembran todas las series cuando la tabla está vacía. Si ya
+        // existen, la migración 6 se encargó de agregar las faltantes sin
+        // re-crear series que el usuario haya renombrado.
+        if count == 0 {
+            let mut stmt = tx
+                .prepare(
+                    "INSERT INTO series (codigo, tipo_documento, descripcion, numero_actual)
+                     VALUES (?1, ?2, ?3, 1)",
+                )
+                .map_err(|e| e.to_string())?;
+
+            for item in SERIES_DEFECTO {
+                stmt.execute(params![item.0, item.1, item.2])
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+
+        // Completa descripciones vacías de las series conocidas sin pisar las
+        // descripciones personalizadas por el usuario.
+        let mut completar = tx
+            .prepare(
+                "UPDATE series
+                    SET descripcion = ?1
+                  WHERE codigo = ?2
+                    AND (descripcion IS NULL OR trim(descripcion) = '')",
             )
             .map_err(|e| e.to_string())?;
 
         for item in SERIES_DEFECTO {
-            stmt.execute(params![item.0, item.1, 1])
+            completar
+                .execute(params![item.2, item.0])
                 .map_err(|e| e.to_string())?;
         }
     }
@@ -1538,16 +2083,14 @@ fn seed_series(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
     emit::info(
         app,
         "db",
-        format!("Se sembraron {} series por defecto", SERIES_DEFECTO.len()),
+        format!("Series por defecto verificadas ({})", SERIES_DEFECTO.len()),
     );
     Ok(())
 }
 
 fn seed_restaurant(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
     let count: i64 = conn
-        .query_row("SELECT COUNT(*) FROM ambientes_mesas", [], |row| {
-            row.get(0)
-        })
+        .query_row("SELECT COUNT(*) FROM ambientes_mesas", [], |row| row.get(0))
         .unwrap_or(0);
 
     if count > 0 {
@@ -1590,6 +2133,10 @@ fn seed_restaurant(conn: &mut Connection, app: &AppHandle) -> Result<(), String>
     }
     tx.commit().map_err(|e| e.to_string())?;
 
-    emit::info(app, "db", "Se sembraron ambientes y mesas por defecto para pollería");
+    emit::info(
+        app,
+        "db",
+        "Se sembraron ambientes y mesas por defecto para pollería",
+    );
     Ok(())
 }

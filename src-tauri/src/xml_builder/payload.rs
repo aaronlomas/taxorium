@@ -231,4 +231,3 @@ pub(super) fn payload_para_render(
 fn forma_pago_default() -> String {
     "Contado".to_string()
 }
-

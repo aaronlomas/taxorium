@@ -18,6 +18,7 @@
 		columnas: ColumnConfig[];
 		searchTerm: string;
 		filtroEstadoSunat: string;
+		order?: 'asc' | 'desc';
 		onReload: () => void;
 		onExport: (format: ExportFormat) => void;
 	}
@@ -26,6 +27,7 @@
 		columnas = $bindable(),
 		searchTerm = $bindable(''),
 		filtroEstadoSunat = $bindable(''),
+		order = $bindable('desc'),
 		onReload,
 		onExport
 	}: Props = $props();
@@ -67,6 +69,13 @@
 			{/snippet}
 		</Dropdown>
 		<TableFilter bind:items={columnas} storageKey="reporte_estado_cpe_v2" />
+		<TableFilter
+			label={order === 'asc' ? 'Creciente' : 'Decreciente'}
+			{order}
+			onOrderChange={(next) => {
+				order = next;
+			}}
+		/>
 	{/snippet}
 
 	{#snippet filters()}

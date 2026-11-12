@@ -21,6 +21,7 @@ import type { VoucherData } from './voucherGenerator';
 import type { PaperFormat, PdfTemplateConfig } from './pdfTemplateConfig';
 import type { PrintableInvoiceData } from '../../print/invoiceTypes';
 import type { CreateVoucherPayload } from '$lib/features/vouchers';
+import { formatAmountInWords } from '../../print/amountToText';
 
 // ─── Tipos exportados que consume +page.svelte ───────────────────────────────
 
@@ -60,7 +61,11 @@ const ESTADO_PAGO_LABEL: Record<string, string> = {
 	pendiente: 'Pendiente'
 };
 
-function mapToPrintableData(data: VoucherData, format: PaperFormat): PrintableInvoiceData {
+export function mapToPrintableData(
+	data: VoucherData,
+	format: PaperFormat,
+	hashCpe?: string
+): PrintableInvoiceData {
 	return {
 		formato: format === 'ticket80mm' ? 'TICKET' : 'A4',
 		tipo_comprobante: data.tipoComprobanteLabel,
@@ -105,12 +110,13 @@ function mapToPrintableData(data: VoucherData, format: PaperFormat): PrintableIn
 			igv: data.igv,
 			exonerado: data.opExoneradas,
 			total: data.total,
-			total_letras: `SON: ${data.total.toFixed(2)} ${data.moneda === 'PEN' ? 'SOLES' : data.moneda}`
+			total_letras: formatAmountInWords(data.total, data.moneda)
 		},
 		forma_pago: [data.metodoPago, data.condicionPago].filter(Boolean).join(' - '),
 		estado_pago: ESTADO_PAGO_LABEL[data.estadoPago] ?? data.estadoPago,
-		hash_cpe: '[Generado al enviar a SUNAT]',
-		qr_code_data: '123456789'
+		// Digest calculado sin registrar el comprobante (vista previa) o el real
+		// que devuelve el backend al confirmar. Sin él no se dibuja el QR.
+		hash_cpe: hashCpe
 	};
 }
 
@@ -127,13 +133,16 @@ function mapToPrintableData(data: VoucherData, format: PaperFormat): PrintableIn
  * @param registration  Payload de registro (sin p12_bytes; el certificado se lee
  *                      desde certificado_path dentro de la ventana al confirmar).
  * @param format        Formato de papel ('a4' | 'ticket80mm').
+ * @param hashCpe       Digest del comprobante sin registrar, para dibujar el QR
+ *                      en la vista previa. Al confirmar se reemplaza por el real.
  */
 export function openVoucherPreview(
 	voucherData: VoucherData,
 	registration: PrintWindowPayload['registration'],
-	format: PaperFormat
+	format: PaperFormat,
+	hashCpe?: string
 ): void {
-	const printable = mapToPrintableData(voucherData, format);
+	const printable = mapToPrintableData(voucherData, format, hashCpe);
 	const isTicket = format === 'ticket80mm';
 
 	const payload: PrintWindowPayload = { printable, registration, paperFormat: format };

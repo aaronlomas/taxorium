@@ -4,10 +4,7 @@
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
 	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
 	import StockStatusControls from './StockStatusControls.svelte';
-	import {
-		stockStore,
-		type StockStatus
-	} from '$lib/features/inventory';
+	import { stockStore, type StockStatus } from '$lib/features/inventory';
 	import { catalogoStore, getUnitDisplay } from '$lib/features/catalogos';
 	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
@@ -38,6 +35,7 @@
 
 	let searchTerm = $state('');
 	let filtroEstado = $state('');
+	let order = $state<'asc' | 'desc'>('asc');
 
 	onMount(() => {
 		stockStore.load();
@@ -45,8 +43,8 @@
 	});
 
 	// Filtrado de stock por texto y estado
-	let stockFiltrado = $derived(
-		$stockStore.filter((item) => {
+	let stockFiltrado = $derived.by(() => {
+		const filtrados = $stockStore.filter((item) => {
 			// Filtro por estado
 			if (filtroEstado === 'alerta' && !item.alerta_stock) return false;
 			if (filtroEstado === 'agotado' && item.stock_actual > 0) return false;
@@ -62,8 +60,13 @@
 				(item.categoria && item.categoria.toLowerCase().includes(term)) ||
 				(item.marca && item.marca.toLowerCase().includes(term))
 			);
-		})
-	);
+		});
+
+		return [...filtrados].sort((a, b) => {
+			const comparison = a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' });
+			return order === 'asc' ? comparison : comparison * -1;
+		});
+	});
 
 	async function handleExport(format: ExportFormat) {
 		const savedPath = await exportData(
@@ -84,6 +87,7 @@
 		bind:columnas
 		bind:searchTerm
 		bind:filtroEstado
+		bind:order
 		{onOpenInbound}
 		{onOpenOutbound}
 		onOpenAdjustment={() => onOpenAdjustment()}
@@ -167,7 +171,10 @@
 		{#snippet body()}
 			{#if stockFiltrado.length === 0}
 				<tr>
-					<td colspan={columnasVisibles.length + 1} class="py-8 text-center text-sm text-neutral-500">
+					<td
+						colspan={columnasVisibles.length + 1}
+						class="py-8 text-center text-sm text-neutral-500"
+					>
 						No se encontraron productos registrados en el inventario.
 					</td>
 				</tr>
@@ -255,15 +262,21 @@
 						{#if columnas.find((c) => c.id === 'estado')?.checked}
 							{#snippet cEstado()}
 								{#if item.stock_actual <= 0}
-									<span class="rounded-md bg-rose-500/10 px-2 py-0.5 text-xs font-medium text-rose-400 border border-rose-500/20">
+									<span
+										class="rounded-md border border-rose-500/20 bg-rose-500/10 px-2 py-0.5 text-xs font-medium text-rose-400"
+									>
 										Agotado
 									</span>
 								{:else if item.alerta_stock}
-									<span class="rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-400 border border-amber-500/20">
+									<span
+										class="rounded-md border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-400"
+									>
 										Bajo Stock
 									</span>
 								{:else}
-									<span class="rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-400 border border-emerald-500/20">
+									<span
+										class="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-400"
+									>
 										Óptimo
 									</span>
 								{/if}

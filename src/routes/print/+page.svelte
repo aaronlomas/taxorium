@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import InvoiceTemplate from '$lib/components/ui/features/print/InvoiceTemplate.svelte';
 	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoiceTypes';
 	import type { PrintWindowPayload } from '$lib/components/ui/features/vouchers/services/pdfGenerator';
@@ -63,7 +63,7 @@
 			}
 
 			// Registrar en la base de datos
-			await voucherClient.createVoucher({
+			const creado = await voucherClient.createVoucher({
 				fecha_de_emision: registration.fecha_de_emision,
 				cliente: registration.cliente,
 				numero_comprobante: registration.numero_comprobante,
@@ -93,6 +93,13 @@
 			});
 
 			confirmState = 'exito';
+
+			// El digest solo existe después de firmar el XML: actualizamos el
+			// comprobante para que el QR se regenere con el hash real.
+			if (data && creado?.hash_cpe) {
+				data = { ...data, hash_cpe: creado.hash_cpe, qr_code_data: undefined };
+				await tick();
+			}
 
 			// Notificar a la ventana principal para que limpie los stores.
 			await emit('taxorium:voucher-confirmed', { numero: registration.numero_comprobante });

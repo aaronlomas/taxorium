@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { IconArrowDownLeft, IconArrowUpRight, IconAdjustments, IconX } from '@tabler/icons-svelte';
+	import {
+		IconArrowDownLeft,
+		IconArrowUpRight,
+		IconAdjustments,
+		IconX
+	} from '@tabler/icons-svelte';
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
 	import KardexControls from './KardexControls.svelte';
-	import {
-		movementsStore,
-		type InventoryMovement
-	} from '$lib/features/inventory';
+	import { movementsStore, type InventoryMovement } from '$lib/features/inventory';
 	import { getUnitDisplay } from '$lib/features/catalogos';
 	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
@@ -38,6 +40,7 @@
 
 	let searchTerm = $state('');
 	let filtroTipo = $state('');
+	let order = $state<'asc' | 'desc'>('desc');
 
 	onMount(() => {
 		cargarDatos();
@@ -52,8 +55,8 @@
 		movementsStore.load(filtroProductoId ?? undefined);
 	});
 
-	let movimientosFiltrados = $derived(
-		$movementsStore.filter((m) => {
+	let movimientosFiltrados = $derived.by(() => {
+		const filtrados = $movementsStore.filter((m) => {
 			if (filtroTipo && m.tipo !== filtroTipo) return false;
 
 			if (!searchTerm.trim()) return true;
@@ -65,8 +68,14 @@
 				(m.referencia_tipo && m.referencia_tipo.toLowerCase().includes(term)) ||
 				(m.descripcion && m.descripcion.toLowerCase().includes(term))
 			);
-		})
-	);
+		});
+
+		return [...filtrados].sort((a, b) => {
+			const fechaA = new Date(a.fecha).getTime();
+			const fechaB = new Date(b.fecha).getTime();
+			return order === 'asc' ? fechaA - fechaB : fechaB - fechaA;
+		});
+	});
 
 	function formatFecha(fechaStr: string) {
 		if (!fechaStr) return '-';
@@ -105,7 +114,7 @@
 			class="flex items-center justify-between rounded-lg border border-sky-500/30 bg-sky-950/20 px-3 py-1.5 text-xs text-sky-300"
 		>
 			<div class="flex items-center gap-2">
-				<span class="font-semibold uppercase tracking-wider">Filtrando Kardex por producto:</span>
+				<span class="font-semibold tracking-wider uppercase">Filtrando Kardex por producto:</span>
 				<span class="font-medium text-brand-text-primary">{filtroProductoNombre}</span>
 			</div>
 			<button
@@ -124,6 +133,7 @@
 		bind:columnas
 		bind:searchTerm
 		bind:filtroTipo
+		bind:order
 		onRefresh={cargarDatos}
 		onExport={handleExport}
 	/>
@@ -260,7 +270,9 @@
 											? 'text-rose-400'
 											: 'text-neutral-400'}"
 								>
-									{m.cantidad_base > 0 ? `+${m.cantidad_base.toFixed(2)}` : m.cantidad_base.toFixed(2)}
+									{m.cantidad_base > 0
+										? `+${m.cantidad_base.toFixed(2)}`
+										: m.cantidad_base.toFixed(2)}
 									<span class="text-xs font-normal text-neutral-500"
 										>{getUnitDisplay(m.codigo_unidad)}</span
 									>

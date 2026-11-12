@@ -10,7 +10,7 @@
 		catalogoStore,
 		sedesOptions,
 		monedasOptions,
-		tiposComprobanteOptions
+		tiposComprobanteOperacionOptions
 	} from '$lib/features/catalogos';
 	import { vendorsStore, type Vendor } from '$lib/features/vendors';
 	import VendorsModal from '$lib/components/ui/features/vendors/VendorsModal.svelte';
@@ -19,6 +19,15 @@
 	onMount(() => {
 		catalogoStore.load();
 		vendorsStore.load();
+	});
+
+	/** Solo factura ('01') o boleta ('03') son válidas para una compra. */
+	const TIPOS_COMPROBANTE_VALIDOS = new Set(['01', '03']);
+
+	$effect(() => {
+		if (!TIPOS_COMPROBANTE_VALIDOS.has($purchaseConfigStore.tipoDocumento)) {
+			purchaseConfigStore.updateField('tipoDocumento', '01');
+		}
 	});
 
 	let proveedoresOptions = $derived(
@@ -35,7 +44,7 @@
 	const esDolar = $derived($purchaseConfigStore.moneda === 'USD');
 </script>
 
-<div class="grid grid-cols-2 overflow-auto bg-brand-bg-primary text-sm">
+<div class="grid grid-cols-2 bg-brand-bg-primary text-sm">
 	<!-- COLUMNA 1 -->
 	<!-- configuraciones rápidas para la compra -->
 
@@ -44,7 +53,7 @@
 			<div class="flex gap-x-2">
 				<Select
 					id="tipoDocumento"
-					options={$tiposComprobanteOptions}
+					options={$tiposComprobanteOperacionOptions}
 					label="Tipo de Documento"
 					bind:value={$purchaseConfigStore.tipoDocumento}
 				/>

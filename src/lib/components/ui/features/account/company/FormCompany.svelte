@@ -16,9 +16,6 @@
 		claveSol = $bindable(),
 		certificadoPath = $bindable(),
 		certificadoPassword = $bindable(),
-		rucValid = $bindable(),
-		rucValidating = $bindable(),
-		validateRuc,
 		onSelectCertificado,
 		onSave,
 		saving = false,
@@ -38,9 +35,6 @@
 		claveSol?: string;
 		certificadoPath?: string;
 		certificadoPassword?: string;
-		rucValid: boolean | null;
-		rucValidating: boolean;
-		validateRuc: () => void;
 		onSelectCertificado?: () => void;
 		/** Acción a ejecutar al enviar el formulario. */
 		onSave: () => void;
@@ -59,7 +53,7 @@
 	}
 </script>
 
-<form class="flex flex-col gap-4 rounded-md border border-neutral-900 p-2" onsubmit={handleSubmit}>
+<form class="flex flex-col gap-4 rounded-md p-4" onsubmit={handleSubmit}>
 	<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 		<div class="md:col-span-2">
 			<Input
@@ -70,29 +64,8 @@
 				placeholder="20123456789"
 				maxlength={11}
 				required
-				class=" {rucValid === true
-					? 'border-emerald-500/50'
-					: rucValid === false
-						? 'border-red-500/50'
-						: 'border-white/10 focus-within:border-blue-500/50 focus-within:ring-2 focus-within:ring-blue-500/20'}"
-				onblur={validateRuc}
-				oninput={() => {
-					rucValid = null;
-				}}
-				variant={rucValidating || rucValid !== null ? 'double' : 'simple'}
-			>
-				{#snippet action()}
-					{#if rucValidating}
-						<span
-							class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-white/20 border-t-blue-500"
-						></span>
-					{:else if rucValid === true}
-						<span class="text-sm text-emerald-500">✓</span>
-					{:else if rucValid === false}
-						<span class="text-sm text-red-500">✗</span>
-					{/if}
-				{/snippet}
-			</Input>
+				validation="ruc"
+			/>
 		</div>
 
 		<div class="md:col-span-2">
@@ -140,6 +113,7 @@
 			bind:value={telefono}
 			label="Teléfono"
 			placeholder="01-234-5678"
+			validation="telefono"
 		/>
 
 		<Input
@@ -148,6 +122,7 @@
 			bind:value={email}
 			label="Email de empresa"
 			placeholder="contacto@empresa.com"
+			validation="email"
 		/>
 
 		<Input
@@ -157,11 +132,12 @@
 			label="Ubigeo"
 			placeholder="150101 (Código INEI de 6 dígitos)"
 			maxlength={6}
+			validation="ubigeo"
 		/>
 
 		<!-- SECCIÓN CREDENCIALES SUNAT -->
-		<div class="mt-4 border-t border-neutral-800 pt-6 md:col-span-2">
-			<h3 class="mb-4 text-lg font-semibold text-slate-100">Credenciales SUNAT</h3>
+		<div class="mt-4 border-t border-brand-border pt-6 md:col-span-2">
+			<h3 class="mb-4 text-lg font-semibold text-brand-text-primary">Credenciales SUNAT</h3>
 			<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 				<Input
 					id="usuario-sol"
@@ -169,6 +145,7 @@
 					bind:value={usuarioSol}
 					label="Usuario SOL"
 					placeholder="MODDATOS"
+          required
 				/>
 				<Input
 					id="clave-sol"
@@ -176,9 +153,10 @@
 					bind:value={claveSol}
 					label="Clave SOL"
 					placeholder="••••••••"
+          required
 				/>
 				<div class="md:col-span-2">
-					<label for="" class="mb-2 block text-sm font-medium text-neutral-300"
+					<label for="" class="mb-2 block text-sm font-medium text-brand-text-secondary"
 						>Certificado Digital (.p12)</label
 					>
 					<div class="flex gap-2">
@@ -189,6 +167,7 @@
 							placeholder="/ruta/al/certificado.p12"
 							class="flex-1"
 							readonly
+              required
 						/>
 						{#if onSelectCertificado}
 							<Button type="button" variant="secondary" onclick={onSelectCertificado}>
@@ -196,7 +175,7 @@
 							</Button>
 						{/if}
 					</div>
-					<p class="mt-1 text-xs text-neutral-500">
+					<p class="mt-1 text-xs text-brand-text-secondary">
 						Selecciona el archivo .p12 de tu certificado digital para la firma de comprobantes.
 					</p>
 				</div>
@@ -206,6 +185,7 @@
 					bind:value={certificadoPassword}
 					label="Contraseña del Certificado"
 					placeholder="••••••••"
+          required
 				/>
 			</div>
 		</div>

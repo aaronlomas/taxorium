@@ -47,8 +47,7 @@
 		},
 		forma_pago: 'Efectivo - Contado',
 		estado_pago: 'Pagado',
-		hash_cpe: 'x8+ABcDeFgHiJkLmNoPqRsTuVwXyZ=',
-		qr_code_data: '20123456789|01|F001|00000123|36.00|236.00|25/10/2023|6|20987654321|'
+		hash_cpe: 'x8+ABcDeFgHiJkLmNoPqRsTuVwXyZ='
 	};
 
 	// Datos de prueba para TICKET
@@ -89,8 +88,7 @@
 		},
 		forma_pago: 'Efectivo - Contado',
 		estado_pago: 'Pagado',
-		hash_cpe: 'y9+BCdEfGhIjKkLmMNoPqRsTuVwXyZ=',
-		qr_code_data: '20123456789|03|B001|00000456|3.81|25.00|25/10/2023|1|76543210|'
+		hash_cpe: 'y9+BCdEfGhIjKkLmMNoPqRsTuVwXyZ='
 	};
 
 	// Datos de prueba para BOLETA
@@ -130,8 +128,7 @@
 		},
 		forma_pago: 'Efectivo - Contado',
 		estado_pago: 'Pagado',
-		hash_cpe: 'y9+BCdEfGhIjKkLmMNoPqRsTuVwXyZ=',
-		qr_code_data: '20123456789|03|B001|00000456|3.81|25.00|25/10/2023|1|76543210|'
+		hash_cpe: 'y9+BCdEfGhIjKkLmMNoPqRsTuVwXyZ='
 	};
 
 	let tipoPrueba = $state<'factura' | 'boleta' | 'ticket'>('factura');

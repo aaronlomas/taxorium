@@ -9,8 +9,12 @@ export {
 	tiposOperacionOptions,
 	tiposPagoOptions,
 	tiposComprobanteOptions,
+	tiposComprobanteOperacionOptions,
 	seriesOptions,
 	seriesOptionsPorTipo,
+	departamentosOptions,
+	provinciasOptions,
+	distritosOptions,
 	getUnitDisplay
 } from './store';
 export type {
@@ -21,5 +25,8 @@ export type {
 	TipoOperacion,
 	TipoPago,
 	TipoComprobante,
-	Serie
+	Ubigeo,
+	Serie,
+	CreateSeriePayload,
+	UpdateSedePayload
 } from './types';
