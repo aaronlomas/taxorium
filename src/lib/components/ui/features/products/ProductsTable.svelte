@@ -6,11 +6,20 @@
 
 	import ProductControls from './ProductControls.svelte';
 	import ProductsModal from './ProductsModal.svelte';
-	import { productsStore, editingProduct } from '$lib/features/products';
-	import { productClient, type Product } from '$lib/features/products';
+	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
+	import Button from '$lib/components/core/primitives/actions/Button.svelte';
+	import {
+		productsStore,
+		editingProduct,
+		productClient,
+		exportProductImportTemplate,
+		importProductsFromFile,
+		type Product,
+		type ProductImportResult
+	} from '$lib/features/products';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import { catalogoStore, getUnitDisplay } from '$lib/features/catalogos';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 
 	interface ColumnConfig extends CheckItem {
 		key: keyof Product;
@@ -42,6 +51,9 @@
 	let columnasVisibles = $derived(columnas.filter((c) => c.checked));
 
 	let isModalOpen = $state(false);
+	let isImportResultOpen = $state(false);
+	let importResult = $state<ProductImportResult | null>(null);
+	let importing = $state(false);
 	let searchTerm = $state('');
 	let searchBy = $state('');
 	let order = $state<'asc' | 'desc'>('asc');
@@ -89,10 +101,54 @@
 		isModalOpen = true;
 	}
 
-	async function handleExportFile(format: ExportFormat) {
-		const savedPath = await exportData(productosFiltrados, columnasVisibles, 'productos', format);
+	async function handleExportFile() {
+		const savedPath = await exportData(productosFiltrados, columnasVisibles, 'productos');
 		if (savedPath) {
 			taxoLog.info(`Exportado exitosamente en: ${savedPath}`, 'productos');
+		}
+	}
+
+	async function handleDownloadTemplate() {
+		try {
+			const savedPath = await exportProductImportTemplate();
+			if (savedPath) {
+				taxoLog.info(`Formato de importación guardado en: ${savedPath}`, 'productos');
+			}
+		} catch (e: any) {
+			taxoLog.error(e?.message ?? 'Error al generar el formato de importación', 'productos');
+		}
+	}
+
+	async function handleImport() {
+		if (importing) return;
+		importing = true;
+		try {
+			const result = await importProductsFromFile();
+			if (!result) return;
+
+			await productsStore.load();
+			importResult = result;
+			isImportResultOpen = true;
+
+			if (result.imported > 0) {
+				taxoLog.info(
+					`Importación completada: ${result.imported} de ${result.total} productos`,
+					'productos'
+				);
+			}
+			if (result.failed > 0) {
+				taxoLog.warn(
+					`Importación finalizada con ${result.failed} fila(s) con error.`,
+					'productos'
+				);
+				for (const issue of result.issues) {
+					taxoLog.error(`Fila ${issue.row}: ${issue.message}`, 'productos');
+				}
+			}
+		} catch (e: any) {
+			taxoLog.error(e?.message ?? 'Error al importar productos', 'productos');
+		} finally {
+			importing = false;
 		}
 	}
 
@@ -149,9 +205,56 @@
 		bind:order
 		onAdd={handleAdd}
 		onExport={handleExportFile}
+		onDownloadTemplate={handleDownloadTemplate}
+		onImport={handleImport}
 	/>
 
 	<ProductsModal bind:isOpen={isModalOpen} onClose={() => (isModalOpen = false)} />
+
+	<Modal
+		bind:isOpen={isImportResultOpen}
+		title="Resultado de la Importación"
+		onClose={() => (isImportResultOpen = false)}
+	>
+		<div class="flex w-160 flex-col gap-3 p-3 text-sm">
+			<div class="grid grid-cols-3 gap-2">
+				<div class="rounded border border-brand-border bg-brand-bg-secondary p-3 text-center">
+					<p class="text-xs text-brand-text-secondary">Filas leídas</p>
+					<p class="text-xl font-semibold text-brand-text-primary">{importResult?.total ?? 0}</p>
+				</div>
+				<div class="rounded border border-emerald-500/20 bg-emerald-500/5 p-3 text-center">
+					<p class="text-xs text-emerald-400">Importados</p>
+					<p class="text-xl font-semibold text-emerald-400">{importResult?.imported ?? 0}</p>
+				</div>
+				<div class="rounded border border-red-500/20 bg-red-500/5 p-3 text-center">
+					<p class="text-xs text-red-400">Con error</p>
+					<p class="text-xl font-semibold text-red-400">{importResult?.failed ?? 0}</p>
+				</div>
+			</div>
+
+			{#if importResult && importResult.issues.length > 0}
+				<div class="flex min-h-0 flex-col gap-1">
+					<p class="text-xs font-medium text-brand-text-secondary">Detalle de errores</p>
+					<div class="max-h-72 overflow-auto rounded border border-brand-border">
+						{#each importResult.issues as issue (issue.row + issue.message)}
+							<div class="border-b border-brand-border px-3 py-2 text-xs last:border-b-0">
+								<span class="mr-2 font-medium text-red-400">Fila {issue.row}:</span>
+								<span class="text-brand-text-secondary">{issue.message}</span>
+							</div>
+						{/each}
+					</div>
+				</div>
+			{:else if importResult && importResult.total > 0}
+				<p class="text-xs text-emerald-400">Todos los productos se importaron correctamente.</p>
+			{:else}
+				<p class="text-xs text-brand-text-secondary">El archivo no contiene filas para importar.</p>
+			{/if}
+
+			<div class="flex justify-end">
+				<Button variant="outline" onclick={() => (isImportResultOpen = false)}>Cerrar</Button>
+			</div>
+		</div>
+	</Modal>
 
 	<!-- TABLA DE PRODUCTOS -->
 	<Table>

@@ -47,6 +47,7 @@
 		"@tauri-apps/plugin-opener": "^2.7.2",
 		"bits-ui": "^2.20.3",
 		"clsx": "^2.1.1",
+		"html-to-image": "^1.11.13",
 		"html2pdf.js": "^0.14.0",
 		"jspdf": "^4.2.1",
 		"qrcode-generator": "^2.0.4",

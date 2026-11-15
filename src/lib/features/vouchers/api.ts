@@ -6,12 +6,24 @@ import type {
 	CreateVoucherPayload,
 	Cuota,
 	Pago,
-	Voucher
+	Voucher,
+	VoucherDetalle
 } from './types';
 
 class VoucherClient extends ApiClient {
 	async getVouchers(): Promise<Voucher[]> {
 		return this.request<Voucher[]>('api/vouchers', 'get_vouchers');
+	}
+
+	/** Líneas del comprobante (productos de la comanda en el caso de las NV). */
+	async getVoucherDetalles(voucherId: number): Promise<VoucherDetalle[]> {
+		return this.request<VoucherDetalle[]>(
+			`api/vouchers/${voucherId}/detalles`,
+			'get_voucher_detalles',
+			{},
+			undefined,
+			{ id: voucherId }
+		);
 	}
 
 	async getNextCorrelativo(serie: string): Promise<number> {

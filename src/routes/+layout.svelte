@@ -9,13 +9,14 @@
 	import { isMaximized, initWindowState, destroyWindowState } from '$lib/features/window';
 	import { icbperStore } from '$lib/features/settings';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
-	import { taxoLog } from '$lib/features/taxoLog';
+	import { taxoLog, initGlobalLogHandlers } from '$lib/features/taxoLog';
 	import TitleBar from '$lib/components/ui/app-shell/TitleBar.svelte';
 	import ResizeBorder from '$lib/components/ui/app-shell/ResizeBorder.svelte';
 	import Log from '$lib/components/log/TaxoLog.svelte';
 
 	let { children } = $props();
 	let themeMode = $state<'dark' | 'light'>('dark');
+	let disposeLogHandlers: (() => void) | undefined;
 
 	// La ruta /print se abre en una WebviewWindow independiente de Tauri.
 	// NO debe heredar el shell de la app (TitleBar, fondo oscuro, ResizeBorder)
@@ -37,6 +38,9 @@
 		};
 
 		window.addEventListener('taxorium-theme-change', handleThemeChange);
+
+		// Errores no capturados del frontend → log central (capa svelte_ui)
+		disposeLogHandlers = initGlobalLogHandlers();
 
 		// La ventana de impresión es standalone — no inicializa nada del sistema.
 		if (isPrintRoute) return;
@@ -69,21 +73,15 @@
 	$effect(() => {
 		if (typeof document === 'undefined') return;
 
-		// El shell de la app vive en una ventana transparente para poder
-		// redondear las esquinas; la ventana de impresión debe seguir opaca.
-		document.documentElement.classList.toggle('window-transparent', !isPrintRoute);
-
-		if (isPrintRoute) {
-			document.documentElement.classList.remove('dark');
-			document.documentElement.classList.remove('light');
-			return;
-		}
-
+		document.documentElement.classList.toggle('window-transparent', true);
 		document.documentElement.classList.toggle('dark', themeMode === 'dark');
 		document.documentElement.classList.toggle('light', themeMode === 'light');
 		localStorage.setItem('taxorium-theme', themeMode);
 	});
 
+	onDestroy(() => {
+		disposeLogHandlers?.();
+	});
 	onDestroy(destroyWindowState);
 </script>
 

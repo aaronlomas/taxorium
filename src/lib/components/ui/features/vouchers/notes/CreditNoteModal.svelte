@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import Select from '$lib/components/core/primitives/forms/Select.svelte';
-	import InputTextarea from '$lib/components/core/primitives/forms/InputTextarea.svelte';
+	import Input from '$lib/components/core/primitives/forms/InputTextarea.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import { invoke } from '@tauri-apps/api/core';
 	import { onMount } from 'svelte';
@@ -66,6 +66,17 @@
 		}
 	});
 
+	let prevTipoNota = $state('01');
+	$effect(() => {
+		if (isOpen && tipoNota !== prevTipoNota) {
+			prevTipoNota = tipoNota;
+			const defaultLabel = MOTIVOS_NOTA_CREDITO.find((m) => m.value === tipoNota)?.label;
+			if (defaultLabel) {
+				motivo = defaultLabel.replace(/^\d+\s*-\s*/, '');
+			}
+		}
+	});
+
 	async function confirmarEmision() {
 		if (!voucher) return;
 		if (!motivo.trim()) {
@@ -117,7 +128,7 @@
 			resultado = {
 				ok: true,
 				nota: res.numero_nota,
-				mensaje: `✓ SUNAT aceptó la Nota de Crédito ${res.numero_nota} (Código ${res.codigo}). ${res.descripcion}. El comprobante ${voucher.numero_comprobante} quedó anulado formalmente.`
+				mensaje: `SUNAT aceptó la Nota de Crédito ${res.numero_nota} (Código ${res.codigo}). ${res.descripcion}. El comprobante ${voucher.numero_comprobante} quedó anulado formalmente.`
 			};
 
 			onSuccess?.();
@@ -137,20 +148,17 @@
 <Modal
 	bind:isOpen
 	{onClose}
-	title={step === 'form' ? 'Emitir Nota de Crédito (Anulación)' : 'Resultado de Emisión'}
+	title={step === 'form' ? 'Nota de Crédito (Anulación)' : 'Resultado de Emisión'}
 	closable={!cargando}
 >
 	<div class="w-130 p-4">
 		{#if step === 'form'}
 			<!-- Banner informativo SUNAT -->
 			<div
-				class="mb-4 rounded-sm border border-blue-500/30 bg-blue-950/30 px-3 py-2 text-xs text-blue-300"
+				class="mb-4 rounded-sm border border-blue-500/30 bg-brand-bg-secondary px-3 py-2 text-xs text-brand-text-info"
 			>
-				<strong>Mecanismo Oficial SUNAT:</strong> Para anular {esBoleta
-					? 'una Boleta de Venta'
-					: 'este comprobante'}, se emite una <strong>Nota de Crédito Electrónica</strong> referenciando
-				el comprobante original. Esto extingue la venta tanto en el sistema como en los servidores de
-				SUNAT.
+				<strong>SUNAT:</strong> Para anular {esBoleta ? 'una Boleta de Venta' : 'este comprobante'},
+				debe emitir una <strong>Nota de Crédito</strong> referenciando el comprobante original.
 			</div>
 
 			{#if voucher}
@@ -193,18 +201,17 @@
 						disabled={cargando}
 						placeholder={esBoleta ? 'BC01' : 'FC01'}
 					/>
-
+					<!-- (Catálogo 09 SUNAT) -->
 					<Select
-						label="Tipo de Nota (Catálogo 09 SUNAT)"
+						label="Tipo de Nota"
 						bind:value={tipoNota}
 						options={MOTIVOS_NOTA_CREDITO}
 						disabled={cargando}
 					/>
 				</div>
 
-				<InputTextarea
+				<Input
 					label="Motivo / Sustento de anulación"
-					bind:value={motivo}
 					error={motivoError}
 					placeholder="Ej: Anulación de la operación por error en la venta..."
 					rows={3}
@@ -222,9 +229,9 @@
 						<span
 							class="inline-block size-3.5 animate-spin rounded-full border-2 border-rose-400 border-t-transparent"
 						></span>
-						Firmando y enviando a SUNAT...
+						Enviando a SUNAT...
 					{:else}
-						Emitir Nota de Crédito a SUNAT
+						Emitir Nota de Crédito
 					{/if}
 				</Button>
 			</div>
@@ -236,7 +243,7 @@
 					: 'border-red-500/30 bg-red-950/30 text-red-300'}"
 			>
 				<p class="font-semibold">
-					{resultado.ok ? '✓ Nota de Crédito Aceptada' : '✕ Error al emitir'}
+					{resultado.ok ? 'Nota de Crédito Aceptada' : 'Error al emitir'}
 				</p>
 				<p class="mt-1 text-xs opacity-90">{resultado.mensaje}</p>
 			</div>

@@ -3,7 +3,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
-	import VoucherPreviewModal from '$lib/components/ui/features/print/VoucherPreviewModal.svelte';
+	import { VoucherPreviewModal } from '$lib/components/core/primitives';
 	import {
 		IconFileText,
 		IconFileCode,
@@ -30,7 +30,6 @@
 	import { readFile } from '@tauri-apps/plugin-fs';
 	import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
-	import { taxoLog } from '$lib/features/taxoLog';
 	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoiceTypes';
 	import type { PrintWindowPayload } from '../services/pdfGenerator';
 

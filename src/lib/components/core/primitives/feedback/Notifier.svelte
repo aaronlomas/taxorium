@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { fly } from 'svelte/transition';
+	import { cubicOut } from 'svelte/easing';
 	import { IconX } from '@tabler/icons-svelte';
 
 	interface Props {
@@ -32,9 +34,12 @@
 </script>
 
 {#if isOpen}
-	<div class="pointer-events-none fixed right-4 bottom-8 z-50 max-w-md">
+	<div
+		transition:fly={{ y: 20, duration: 250, easing: cubicOut }}
+		class="pointer-events-none fixed right-4 bottom-8 z-50 max-w-md"
+	>
 		<div
-			class="pointer-events-auto rounded-xl border px-3 py-2 shadow-2xl backdrop-blur-sm {toneClasses[
+			class="pointer-events-auto rounded border px-3 py-2 shadow-2xl backdrop-blur-sm {toneClasses[
 				tone
 			]}"
 			role="status"
@@ -42,7 +47,7 @@
 		>
 			<div class="flex items-start gap-3">
 				<div class="min-w-0 flex-1">
-					<p class="text-[11px] font-semibold tracking-[0.08em] text-brand-text-primary uppercase">
+					<p class="text-[11px] font-semibold tracking-[0.08em] text-brand-text-primary uppercase italic">
 						{title}
 					</p>
 					<div class="mt-1 text-sm leading-relaxed text-brand-text-primary/90">
@@ -52,7 +57,7 @@
 				<button
 					type="button"
 					onclick={handleClose}
-					class="mt-0.5 rounded-md p-1 text-current opacity-80 transition hover:opacity-100"
+					class="mt-0.5 rounded-full p-1 bg-red-500 hover:bg-red-400 text-white opacity-80 transition cursor-pointer"
 					aria-label="Cerrar notificación"
 				>
 					<IconX size={14} />

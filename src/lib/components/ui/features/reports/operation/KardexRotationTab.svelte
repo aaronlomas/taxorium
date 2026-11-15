@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { IconArrowDownLeft, IconArrowUpRight } from '@tabler/icons-svelte';
 	import { rotacionKardexStore } from '$lib/features/reports';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import KardexRotationControls from './KardexRotationControls.svelte';
 	import KardexRotationTable from './KardexRotationTable.svelte';
@@ -68,12 +68,12 @@
 		rotacionKardexStore.load(fechaInicio, fechaFin);
 	}
 
-	async function handleExport(format: ExportFormat) {
+	async function handleExport() {
 		const datosExport = filasFiltradas.map((r) => ({
 			...r,
 			rotacion: calcularRotacion(r.total_salidas, r.stock_actual).nivel
 		}));
-		const path = await exportData(datosExport, columnasVisibles, 'rotacion_kardex', format);
+		const path = await exportData(datosExport, columnasVisibles, 'rotacion_kardex');
 		if (path) taxoLog.info(`Reporte de rotación de kardex exportado: ${path}`, 'reportes');
 	}
 </script>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { IconFileAlert } from '@tabler/icons-svelte';
 	import { anulacionesCpeStore } from '$lib/features/reports';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import type { CheckItem } from '$lib/components/core/primitives/data/TableFilter.svelte';
 	import Notifier from '$lib/components/core/primitives/feedback/Notifier.svelte';
@@ -50,12 +50,11 @@
 		anulacionesCpeStore.load(fechaInicio, fechaFin);
 	}
 
-	async function handleExport(format: ExportFormat) {
+	async function handleExport() {
 		const path = await exportData(
 			filasFiltradas,
 			columnasVisibles,
-			'auditoria_anulaciones_cpe',
-			format
+			'auditoria_anulaciones_cpe'
 		);
 		if (path) taxoLog.info(`Reporte de anulaciones exportado: ${path}`, 'reportes');
 	}

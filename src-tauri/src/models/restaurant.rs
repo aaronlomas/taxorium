@@ -1,5 +1,7 @@
-use rusqlite::{params, Connection};
+use crate::AppState;
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use tauri::State;
 
 // ============================================================================
 // Structs
@@ -200,6 +202,48 @@ pub fn core_create_mesa(db: &Connection, payload: CreateMesaPayload) -> Result<M
         return Err("El número o identificador de mesa no puede estar vacío.".to_string());
     }
 
+    let existente: Option<Mesa> = db
+        .query_row(
+            "SELECT id, ambiente_id, numero, capacidad, estado, activo FROM mesas WHERE ambiente_id = ?1 AND numero = ?2 LIMIT 1",
+            params![payload.ambiente_id, numero],
+            |row| {
+                Ok(Mesa {
+                    id: row.get(0)?,
+                    ambiente_id: row.get(1)?,
+                    numero: row.get(2)?,
+                    capacidad: row.get(3)?,
+                    estado: row.get(4)?,
+                    activo: row.get(5)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    if let Some(mesa) = existente {
+        if mesa.activo {
+            return Err(format!(
+                "Ya existe una mesa con el número '{}' en este ambiente",
+                numero
+            ));
+        }
+
+        db.execute(
+            "UPDATE mesas SET capacidad = ?1, estado = 'libre', activo = 1 WHERE id = ?2",
+            params![capacidad, mesa.id],
+        )
+        .map_err(|e| e.to_string())?;
+
+        return Ok(Mesa {
+            id: mesa.id,
+            ambiente_id: mesa.ambiente_id,
+            numero: mesa.numero,
+            capacidad,
+            estado: "libre".to_string(),
+            activo: true,
+        });
+    }
+
     db.execute(
         "INSERT INTO mesas (ambiente_id, numero, capacidad, estado, activo) VALUES (?1, ?2, ?3, 'libre', 1)",
         params![payload.ambiente_id, numero, capacidad],
@@ -221,6 +265,62 @@ pub fn core_create_mesa(db: &Connection, payload: CreateMesaPayload) -> Result<M
         estado: "libre".to_string(),
         activo: true,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    #[test]
+    fn una_mesa_inactiva_puede_reutilizar_el_numero() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE ambientes_mesas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                codigo_sede TEXT NOT NULL DEFAULT '0000',
+                nombre TEXT NOT NULL,
+                activo BOOLEAN NOT NULL DEFAULT 1
+            );
+            CREATE TABLE mesas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ambiente_id INTEGER NOT NULL,
+                numero TEXT NOT NULL,
+                capacidad INTEGER NOT NULL DEFAULT 4,
+                estado TEXT NOT NULL DEFAULT 'libre',
+                activo BOOLEAN NOT NULL DEFAULT 1,
+                UNIQUE(ambiente_id, numero)
+            );
+            INSERT INTO ambientes_mesas (id, nombre) VALUES (1, 'Salón Principal');
+            INSERT INTO mesas (id, ambiente_id, numero, capacidad, estado, activo)
+            VALUES (8, 1, '8', 4, 'libre', 0);",
+        )
+        .unwrap();
+
+        let mesa = core_create_mesa(
+            &conn,
+            CreateMesaPayload {
+                ambiente_id: 1,
+                numero: "8".to_string(),
+                capacidad: Some(6),
+            },
+        )
+        .unwrap();
+
+        assert_eq!(mesa.id, 8);
+        assert!(mesa.activo);
+        assert_eq!(mesa.capacidad, 6);
+        assert_eq!(mesa.estado, "libre");
+
+        let activos: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM mesas WHERE ambiente_id = 1 AND numero = '8' AND activo = 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(activos, 1);
+    }
 }
 
 pub fn core_update_mesa(
@@ -691,4 +791,114 @@ pub fn core_finalizar_comanda(
     tx.commit().map_err(|e| e.to_string())?;
 
     Ok(())
+}
+
+// ============================================================================
+// Tauri commands (ejecución local en el nodo servidor)
+// ============================================================================
+
+#[tauri::command]
+pub fn get_ambientes(state: State<'_, AppState>) -> Result<Vec<Ambiente>, String> {
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    core_get_ambientes_con_mesas(db)
+}
+
+#[tauri::command]
+pub fn create_ambiente(
+    payload: CreateAmbientePayload,
+    state: State<'_, AppState>,
+) -> Result<Ambiente, String> {
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    core_create_ambiente(db, payload)
+}
+
+#[tauri::command]
+pub fn create_mesa(payload: CreateMesaPayload, state: State<'_, AppState>) -> Result<Mesa, String> {
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    core_create_mesa(db, payload)
+}
+
+#[tauri::command]
+pub fn update_mesa(
+    id: i64,
+    payload: UpdateMesaPayload,
+    state: State<'_, AppState>,
+) -> Result<Mesa, String> {
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    core_update_mesa(db, id, payload)
+}
+
+#[tauri::command]
+pub fn delete_mesa(id: i64, state: State<'_, AppState>) -> Result<(), String> {
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    core_delete_mesa(db, id)
+}
+
+#[tauri::command]
+pub fn get_comanda_activa(
+    id: i64,
+    state: State<'_, AppState>,
+) -> Result<Option<Comanda>, String> {
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    core_get_comanda_activa(db, id)
+}
+
+#[tauri::command]
+pub fn create_comanda(
+    payload: CreateComandaPayload,
+    state: State<'_, AppState>,
+) -> Result<Comanda, String> {
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    core_create_comanda(db, payload)
+}
+
+#[tauri::command]
+pub fn add_detalle(
+    id: i64,
+    payload: AddDetallePayload,
+    state: State<'_, AppState>,
+) -> Result<ComandaDetalle, String> {
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    core_add_detalle(db, id, payload)
+}
+
+#[tauri::command]
+pub fn update_detalle_estado(
+    id: i64,
+    payload: UpdateDetalleEstadoPayload,
+    state: State<'_, AppState>,
+) -> Result<ComandaDetalle, String> {
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    core_update_detalle_estado(db, id, payload)
+}
+
+#[tauri::command]
+pub fn update_mesa_estado(
+    id: i64,
+    payload: UpdateMesaEstadoPayload,
+    state: State<'_, AppState>,
+) -> Result<Mesa, String> {
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    core_update_mesa_estado(db, id, payload)
+}
+
+#[tauri::command]
+pub fn finalizar_comanda(
+    id: i64,
+    payload: FinalizarComandaPayload,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_mut().ok_or("Database not initialized.")?;
+    core_finalizar_comanda(db, id, payload)
 }

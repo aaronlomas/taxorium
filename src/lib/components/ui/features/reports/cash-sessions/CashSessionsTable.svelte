@@ -6,7 +6,7 @@
 	import CashSessionsControls from './CashSessionsControls.svelte';
 	import { sesionesCajaStore, type CajaSesion } from '$lib/features/cash';
 	import { taxoLog } from '$lib/features/taxoLog';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 
 	interface ColumnConfig extends CheckItem {
 		key: keyof CajaSesion;
@@ -173,7 +173,7 @@
 		return String(val);
 	}
 
-	async function handleExport(format: ExportFormat) {
+	async function handleExport() {
 		const datos = sesionesFiltradas.map((sesion) => {
 			const fila: Record<string, unknown> = {};
 			for (const col of columnasVisibles) {
@@ -184,8 +184,7 @@
 		const path = await exportData(
 			datos,
 			columnasVisibles.map((c) => ({ key: c.key, label: c.label })),
-			'sesiones_caja',
-			format
+			'sesiones_caja'
 		);
 		if (path) taxoLog.info(`Sesiones de caja exportadas: ${path}`, 'cajas');
 	}

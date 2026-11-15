@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { sireStore } from '$lib/features/reports';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import type { CheckItem } from '$lib/components/core/primitives/data/TableFilter.svelte';
 	import Notifier from '$lib/components/core/primitives/feedback/Notifier.svelte';
@@ -48,8 +48,8 @@
 		sireStore.load(fechaInicio, fechaFin);
 	}
 
-	async function handleExport(format: ExportFormat) {
-		const path = await exportData(filasFiltradas, columnasVisibles, 'registro_ventas_sire', format);
+	async function handleExport() {
+		const path = await exportData(filasFiltradas, columnasVisibles, 'registro_ventas_sire');
 		if (path) taxoLog.info(`Registro de ventas SIRE exportado: ${path}`, 'reportes');
 	}
 
@@ -84,6 +84,6 @@
 	<Notifier bind:isOpen={showInfo} title="Formato SIRE / RVIE" tone="info">
 		<strong>Registro de Ventas e Ingresos Electrónico:</strong> Estructura estandarizada con fecha, serie,
 		correlativo, base imponible gravada, IGV y total. Permite conciliación cruzada inmediata con la propuesta
-		de SUNAT en Excel (.xlsx) y CSV.
+		de SUNAT en Excel (.xlsx).
 	</Notifier>
 </div>

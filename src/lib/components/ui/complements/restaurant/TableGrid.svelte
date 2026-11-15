@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { Ambiente, Mesa, MesaEstado } from '$lib/features/complements/restaurant/types';
-	import MesaCard from './MesaCard.svelte';
-	import { Button } from '$lib/components/core/primitives';
+	import TableCard from './TableCard.svelte';
 
 	interface Props {
 		ambientes: Ambiente[];
@@ -39,18 +38,20 @@
 	});
 </script>
 
-<div class="flex flex-col gap-4">
+<div
+	class="flex min-h-full flex-1 flex-col gap-4 bg-brand-bg-primary p-2 text-brand-text-secondary"
+>
 	<!-- Barra superior: Selector de Ambientes y Filtros de Estado -->
-	<div class="flex flex-wrap items-center justify-between gap-3 border-b border-brand-border pb-3">
+	<div class="flex flex-wrap items-center justify-between gap-3 border-b border-brand-border p-2">
 		<!-- Pestañas de Ambientes -->
 		<div class="flex flex-wrap items-center gap-1.5">
 			<button
 				type="button"
 				class={[
-					'px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer',
+					'cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
 					ambienteActivoId === 'todos'
 						? 'bg-blue-900 text-white shadow-sm'
-						: 'bg-brand-bg-secondary text-brand-text-secondary hover:text-white hover:bg-brand-bg-primary'
+						: 'bg-brand-bg-secondary hover:text-white'
 				]}
 				onclick={() => (ambienteActivoId = 'todos')}
 			>
@@ -60,10 +61,10 @@
 				<button
 					type="button"
 					class={[
-						'px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer',
+						'cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
 						ambienteActivoId === ambiente.id
 							? 'bg-blue-900 text-white shadow-sm'
-							: 'bg-brand-bg-secondary text-brand-text-secondary hover:text-white hover:bg-brand-bg-primary'
+							: 'bg-brand-bg-secondary hover:text-white'
 					]}
 					onclick={() => (ambienteActivoId = ambiente.id)}
 				>
@@ -77,79 +78,74 @@
 			<button
 				type="button"
 				class={[
-					'px-2.5 py-1 rounded-full transition-colors cursor-pointer border',
-					filtroEstado === 'todos'
-						? 'border-sky-400 bg-sky-950/40 text-sky-300 font-semibold'
-						: 'border-brand-border text-slate-400 hover:text-slate-200'
+					'cursor-pointer rounded-full bg-brand-bg-secondary px-2.5 py-1 transition-colors',
+					filtroEstado === 'todos' ? 'font-semibold text-sky-300' : 'hover:text-sky-300'
 				]}
 				onclick={() => (filtroEstado = 'todos')}
 			>
-				Todas ({conteos.total})
+				Todas: {conteos.total}
 			</button>
 			<button
 				type="button"
 				class={[
-					'px-2.5 py-1 rounded-full transition-colors cursor-pointer border',
+					'cursor-pointer rounded-full bg-brand-bg-secondary px-2.5 py-1 transition-colors',
 					filtroEstado === 'libre'
-						? 'border-emerald-400 bg-emerald-950/40 text-emerald-300 font-semibold'
-						: 'border-brand-border text-slate-400 hover:text-emerald-400'
+						? 'font-semibold text-emerald-400'
+						: 'border-brand-border hover:text-emerald-400'
 				]}
 				onclick={() => (filtroEstado = 'libre')}
 			>
-				Libres ({conteos.libres})
+				Libres: {conteos.libres}
 			</button>
 			<button
 				type="button"
 				class={[
-					'px-2.5 py-1 rounded-full transition-colors cursor-pointer border',
+					'cursor-pointer rounded-full bg-brand-bg-secondary px-2.5 py-1 transition-colors',
 					filtroEstado === 'ocupada'
-						? 'border-sky-400 bg-sky-950/40 text-sky-300 font-semibold'
-						: 'border-brand-border text-slate-400 hover:text-sky-400'
+						? 'font-semibold text-sky-400'
+						: 'border-brand-border hover:text-sky-400'
 				]}
 				onclick={() => (filtroEstado = 'ocupada')}
 			>
-				Ocupadas ({conteos.ocupadas})
+				Ocupadas: {conteos.ocupadas}
 			</button>
 			<button
 				type="button"
 				class={[
-					'px-2.5 py-1 rounded-full transition-colors cursor-pointer border',
+					'cursor-pointer rounded-full bg-brand-bg-secondary px-2.5 py-1 transition-colors',
 					filtroEstado === 'cuenta_solicitada'
-						? 'border-amber-400 bg-amber-950/40 text-amber-300 font-semibold'
-						: 'border-brand-border text-slate-400 hover:text-amber-400'
+						? 'font-semibold text-amber-400'
+						: 'hover:text-amber-400'
 				]}
 				onclick={() => (filtroEstado = 'cuenta_solicitada')}
 			>
-				Por cobrar ({conteos.porCobrar})
+				Por cobrar: {conteos.porCobrar}
 			</button>
 			<button
 				type="button"
 				class={[
-					'px-2.5 py-1 rounded-full transition-colors cursor-pointer border',
-					filtroEstado === 'sucia'
-						? 'border-rose-400 bg-rose-950/40 text-rose-300 font-semibold'
-						: 'border-brand-border text-slate-400 hover:text-rose-400'
+					'cursor-pointer rounded-full bg-brand-bg-secondary px-2.5 py-1 transition-colors',
+					filtroEstado === 'sucia' ? 'font-semibold text-rose-400' : 'hover:text-rose-400'
 				]}
 				onclick={() => (filtroEstado = 'sucia')}
 			>
-				Sucias ({conteos.sucias})
+				Sucias: {conteos.sucias}
 			</button>
 		</div>
 	</div>
 
 	<!-- Grilla de Mesas -->
 	{#if mesasFiltradas.length === 0}
-		<div class="flex flex-col items-center justify-center p-12 text-center rounded-lg border border-dashed border-brand-border bg-brand-bg-secondary/40">
-			<svg class="size-10 text-slate-500 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-				<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
-			</svg>
-			<p class="text-sm font-medium text-slate-300">No se encontraron mesas</p>
-			<p class="text-xs text-slate-500 mt-1">Intenta cambiando el filtro o agrega mesas en configuración.</p>
+		<div
+			class="flex flex-col items-center justify-center rounded-lg border border-dashed border-brand-border bg-brand-bg-secondary/40 p-12 text-center text-brand-text-secondary"
+		>
+			<p class="text-sm font-medium text-brand-text-primary">No se encontraron mesas</p>
+			<p class="mt-1 text-xs">Intenta cambiando el filtro o agrega mesas en configuración.</p>
 		</div>
 	{:else}
-		<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+		<div class="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3">
 			{#each mesasFiltradas as mesa (mesa.id)}
-				<MesaCard
+				<TableCard
 					{mesa}
 					selected={mesaSeleccionada?.id === mesa.id}
 					onclick={() => onselectmesa(mesa)}
@@ -158,4 +154,3 @@
 		</div>
 	{/if}
 </div>
-

@@ -1269,14 +1269,14 @@ pub fn anular_voucher(
 
     let rows_affected = db
         .execute(
-            "UPDATE comprobantes SET estado_validez = 'anulado', estado_sunat = 4 WHERE id = ?1 AND estado_sunat = 2",
+            "UPDATE comprobantes SET estado_validez = 'anulado', estado_sunat = 4 WHERE id = ?1 AND (estado_sunat = 2 OR estado_sunat = 0)",
             rusqlite::params![payload.voucher_id],
         )
         .map_err(|e| e.to_string())?;
 
     if rows_affected == 0 {
         return Err(
-            "No se pudo anular el comprobante. Verifique que esté aceptado por SUNAT.".to_string(),
+            "No se pudo anular el comprobante. Verifique que exista y no esté ya anulado.".to_string(),
         );
     }
 
@@ -1738,6 +1738,308 @@ pub async fn emitir_nota_credito_anulacion(
     }
 
     Ok(ResumenNotaCredito {
+        numero_nota,
+        voucher_referenciado: orig_numero,
+        ticket: None,
+        codigo: cdr.codigo,
+        descripcion: cdr.descripcion,
+    })
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EmitirNotaDebitoPayload {
+    pub ruc: String,
+    pub usuario_sol: String,
+    pub clave_sol: String,
+    pub client_id: String,
+    pub client_secret: String,
+    pub ambiente: String,
+    pub p12_bytes: Vec<u8>,
+    pub p12_password: String,
+    pub voucher_id: i64,
+    pub serie_nota: String,
+    pub tipo_nota: String,
+    pub motivo: String,
+    #[serde(default)]
+    pub monto: Option<f64>,
+    pub emisor_razon_social: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ResumenNotaDebito {
+    pub numero_nota: String,
+    pub voucher_referenciado: String,
+    pub ticket: Option<String>,
+    pub codigo: String,
+    pub descripcion: String,
+}
+
+/// Emite una Nota de Débito electrónica (UBL 2.1) ante SUNAT para incrementar
+/// o ajustar un comprobante (Factura o Boleta).
+#[tauri::command]
+pub async fn emitir_nota_debito(
+    payload: EmitirNotaDebitoPayload,
+    db_state: State<'_, crate::AppState>,
+) -> Result<ResumenNotaDebito, String> {
+    use crate::xml_builder::{
+        canonicalize_signed_info, canonicalize_xml, generate_xml, hash_xml_sha256, totales_de,
+        FacturaPayload,
+    };
+    use criptor::{parse_pkcs12, sign_hash_with_key};
+
+    let ambiente = if payload.ambiente == "produccion" {
+        AmbienteSunat::Produccion
+    } else {
+        AmbienteSunat::Beta
+    };
+
+    let creds = CredencialesSunat {
+        ruc: payload.ruc.clone(),
+        usuario_sol: payload.usuario_sol,
+        clave_sol: payload.clave_sol,
+        client_id: payload.client_id,
+        client_secret: payload.client_secret,
+    };
+
+    // 1. Obtener comprobante original de la BD
+    let (orig_numero, orig_xml) = {
+        let mut db_guard = db_state
+            .db
+            .lock()
+            .map_err(|_| "Error al bloquear la base de datos".to_string())?;
+        let db = db_guard
+            .as_mut()
+            .ok_or("Base de datos no inicializada".to_string())?;
+
+        let mut stmt = db
+            .prepare(
+                "SELECT numero_comprobante, xml_firmado
+                 FROM comprobantes
+                 WHERE id = ?1",
+            )
+            .map_err(|e| e.to_string())?;
+
+        let mut rows = stmt
+            .query([payload.voucher_id])
+            .map_err(|e| e.to_string())?;
+        if let Some(row) = rows.next().map_err(|e| e.to_string())? {
+            let nc: String = row.get(0).map_err(|e| e.to_string())?;
+            let xml: Option<String> = row.get(1).map_err(|e| e.to_string())?;
+            (
+                nc,
+                xml.ok_or_else(|| "El comprobante no tiene XML firmado.".to_string())?,
+            )
+        } else {
+            return Err("Comprobante no encontrado.".to_string());
+        }
+    };
+
+    // 2. Extraer tipo del comprobante original
+    let (_orig_serie, orig_tipo, _orig_correlativo) = partir_id_comprobante(&orig_numero)?;
+
+    // 3. Determinar y validar la serie de la Nota de Débito
+    let serie_nota = if payload.serie_nota.trim().is_empty() {
+        if orig_tipo == "03" {
+            "BD01".to_string()
+        } else {
+            "FD01".to_string()
+        }
+    } else {
+        payload.serie_nota.trim().to_uppercase()
+    };
+
+    if orig_tipo == "03" && !serie_nota.starts_with('B') {
+        return Err("Para referenciar una Boleta de Venta, la serie de la Nota de Débito debe comenzar con 'B' (ej: BD01).".to_string());
+    }
+    if orig_tipo == "01" && !serie_nota.starts_with('F') {
+        return Err("Para referenciar una Factura, la serie de la Nota de Débito debe comenzar con 'F' (ej: FD01).".to_string());
+    }
+
+    // 4. Calcular correlativo de la Nota de Débito
+    let correlativo_actual: i64 = {
+        let mut db_guard = db_state
+            .db
+            .lock()
+            .map_err(|_| "Error al bloquear la base de datos".to_string())?;
+        let db = db_guard
+            .as_mut()
+            .ok_or("Base de datos no inicializada".to_string())?;
+
+        db.query_row(
+            "SELECT numero_actual FROM series
+              WHERE codigo = ?1 AND tipo_documento = '08' AND activo = 1",
+            [&serie_nota],
+            |r| r.get(0),
+        )
+        .map_err(|_| {
+            format!(
+                "La serie {serie_nota} no existe, está inactiva o no es una serie de Nota de Débito. Configúrala en Configuración > Series antes de emitir la nota."
+            )
+        })?
+    };
+    let correlativo_str = format!("{:08}", correlativo_actual);
+    let numero_nota = format!("{}-{}", serie_nota, correlativo_str);
+
+    // 5. Parsear datos del XML original y preparar ítems de la nota de débito
+    let datos_xml = parsear_xml_para_nota_credito(&orig_xml)?;
+    let items = if let Some(monto) = payload.monto {
+        if monto > 0.0 {
+            let base = (monto / 1.18 * 100.0).round() / 100.0;
+            let igv = monto - base;
+            vec![crate::xml_builder::FacturaItem {
+                unidad: "NIU".to_string(),
+                cantidad: crate::xml_builder::Monto(1.0),
+                valor_unitario: crate::xml_builder::Monto(base),
+                precio_unitario: crate::xml_builder::Monto(monto),
+                subtotal: crate::xml_builder::Monto(base),
+                igv: crate::xml_builder::Monto(igv),
+                icbper: crate::xml_builder::Monto(0.0),
+                afectacion: "10".to_string(),
+                descripcion: payload.motivo.clone(),
+            }]
+        } else {
+            datos_xml.items
+        }
+    } else {
+        datos_xml.items
+    };
+    let totales = totales_de(&items);
+
+    let hoy = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let hora = chrono::Local::now().format("%H:%M:%S").to_string();
+
+    let mut nd_payload = FacturaPayload {
+        hash_xml: String::new(),
+        firma: String::new(),
+        certificado: String::new(),
+        serie: serie_nota.clone(),
+        correlativo: correlativo_str.clone(),
+        establecimiento: datos_xml.establecimiento,
+        fecha_emision: hoy.clone(),
+        hora_emision: hora,
+        forma_pago: "Contado".to_string(),
+        fecha_vencimiento: None,
+        monto_neto_pendiente: None,
+        tipo_comprobante: "08".to_string(),
+        tipo_operacion: "0101".to_string(),
+        moneda: datos_xml.moneda,
+        tipo_cambio: datos_xml.tipo_cambio,
+        emisor_ruc: payload.ruc.clone(),
+        emisor_razon_social: payload.emisor_razon_social.clone(),
+        emisor_ubigeo: datos_xml.emisor_ubigeo,
+        emisor_direccion: datos_xml.emisor_direccion,
+        cliente_tipo_doc: datos_xml.cliente_tipo_doc,
+        cliente_num_doc: datos_xml.cliente_num_doc,
+        cliente_nombre: datos_xml.cliente_nombre.clone(),
+        total_gravado: totales.base_total.into(),
+        total_igv: totales.igv.into(),
+        total_pagar: totales.total_pagar.into(),
+        items,
+        cuotas: Vec::new(),
+        tipo_nota: Some(payload.tipo_nota.clone()),
+        motivo: Some(payload.motivo.clone()),
+        doc_referencia_numero: Some(orig_numero.clone()),
+        doc_referencia_tipo: Some(orig_tipo.clone()),
+    };
+
+    // 6. Generar XML y firmar con certificado
+    let raw_xml = generate_xml(&nd_payload)?;
+    let c14n_xml = canonicalize_xml(&raw_xml)?;
+    let hash_b64 = hash_xml_sha256(&c14n_xml);
+
+    let (cert_info, private_key) = parse_pkcs12(&payload.p12_bytes, &payload.p12_password)
+        .map_err(|e| format!("Error procesando el certificado: {}", e))?;
+
+    if !cert_info.is_valid_now() {
+        return Err("El certificado se encuentra vencido.".into());
+    }
+
+    nd_payload.hash_xml = hash_b64.clone();
+    nd_payload.firma = "DUMMY".to_string();
+    nd_payload.certificado = cert_info.x509_base64.clone();
+
+    let temp_xml = generate_xml(&nd_payload)?;
+    let c14n_signed_info = canonicalize_signed_info(&temp_xml)?;
+    let hash_signed_info_b64 = hash_xml_sha256(&c14n_signed_info);
+
+    let hash_array: [u8; 32] = general_purpose::STANDARD
+        .decode(&hash_signed_info_b64)
+        .map_err(|_| "Error decodificando hash base64".to_string())?
+        .try_into()
+        .map_err(|_| "Hash debe ser de 32 bytes".to_string())?;
+
+    let firma_b64 = sign_hash_with_key(&private_key, &hash_array)
+        .map_err(|e| format!("Error firmando XML de Nota de Débito: {}", e))?;
+
+    nd_payload.firma = firma_b64;
+    let xml_firmado = generate_xml(&nd_payload)?;
+
+    // 7. Enviar a SUNAT via sendBill
+    let cdr = enviar_comprobante_sunat(
+        &creds,
+        ambiente,
+        &payload.ruc,
+        "08",
+        &serie_nota,
+        &correlativo_str,
+        &xml_firmado,
+    )
+    .await?;
+
+    if cdr.codigo != "0" {
+        return Err(format!(
+            "SUNAT rechazó la Nota de Débito (código {}): {}",
+            cdr.codigo, cdr.descripcion
+        ));
+    }
+
+    // 8. Registrar en BD: Guardar la Nota de Débito
+    {
+        let mut db_guard = db_state
+            .db
+            .lock()
+            .map_err(|_| "Error al bloquear la base de datos".to_string())?;
+        let db = db_guard
+            .as_mut()
+            .ok_or("Base de datos no inicializada".to_string())?;
+
+        let tx = db.transaction().map_err(|e| e.to_string())?;
+
+        tx.execute(
+            "INSERT INTO comprobantes (
+                fecha_de_emision, cliente, numero_comprobante, estado_validez,
+                estado_pago, moneda, tipo_cambio, gravado, igv, total,
+                forma_pago, monto_neto_pendiente, hash_cpe, xml_firmado,
+                estado_sunat, codigo_cdr, descripcion_cdr, xml_cdr
+            ) VALUES (?1, ?2, ?3, 'aceptado', 'pagado', ?4, ?5, ?6, ?7, ?8, 'Contado', 0, ?9, ?10, 2, ?11, ?12, ?13)",
+            rusqlite::params![
+                hoy,
+                datos_xml.cliente_nombre,
+                numero_nota,
+                nd_payload.moneda,
+                nd_payload.tipo_cambio.map(|m| m.0),
+                totales.base_gravada,
+                totales.igv,
+                totales.total_pagar,
+                hash_b64,
+                xml_firmado,
+                cdr.codigo,
+                cdr.descripcion,
+                cdr.xml_cdr
+            ],
+        )
+        .map_err(|e| format!("Error guardando Nota de Débito en comprobantes: {e}"))?;
+
+        tx.execute(
+            "UPDATE series SET numero_actual = ?1 WHERE codigo = ?2",
+            rusqlite::params![correlativo_actual + 1, serie_nota],
+        )
+        .map_err(|e| format!("Error actualizando correlativo de serie: {e}"))?;
+
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+
+    Ok(ResumenNotaDebito {
         numero_nota,
         voucher_referenciado: orig_numero,
         ticket: None,

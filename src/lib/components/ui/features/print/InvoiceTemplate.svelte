@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { PrintableInvoiceData } from './invoiceTypes';
+	import type { PrintableInvoiceData, LogoPosition, LogoShape, LogoSize } from './invoiceTypes';
 	import { buildInvoiceQrString } from './invoiceQr';
 	import QrCode from './QrCode.svelte';
 
@@ -10,16 +10,110 @@
 		 * la estructura de datos se mantendrá igual.
 		 */
 		data: PrintableInvoiceData;
+		/** Posición del logo. Si se omite, se usa el layout guardado en el comprobante. */
+		logoPosition?: LogoPosition;
+		/** Forma del logo. Si se omite, se usa el layout guardado en el comprobante. */
+		logoShape?: LogoShape;
+		/** Tamaño del logo. Si se omite, se usa el layout guardado en el comprobante. */
+		logoSize?: LogoSize;
 	}
 
-	const { data }: Props = $props();
+	const {
+		data,
+		logoPosition: logoPositionProp,
+		logoShape: logoShapeProp,
+		logoSize: logoSizeProp
+	}: Props = $props();
 
-	// Cadena SUNAT del QR. Si el llamador ya la construyó se respeta; si no,
-	// se arma con los datos actuales del comprobante. Sin hash de firma no hay
-	// QR válido (el digest recién existe después de firmar el XML).
+	const STORAGE_KEY = 'taxorium_ticket_logo_layout';
+
+	const getInitialLayout = () => {
+		const propLayout = data.empresa.logo_layout;
+		if (propLayout?.position || propLayout?.shape || propLayout?.size) {
+			return {
+				position: (propLayout.position ?? 'top') as LogoPosition,
+				shape: (propLayout.shape ?? 'circle') as LogoShape,
+				size: (propLayout.size ?? 'md') as LogoSize
+			};
+		}
+		if (typeof window !== 'undefined') {
+			try {
+				const saved = localStorage.getItem(STORAGE_KEY);
+				if (saved) {
+					const parsed = JSON.parse(saved);
+					return {
+						position: (parsed.position ?? 'top') as LogoPosition,
+						shape: (parsed.shape ?? 'circle') as LogoShape,
+						size: (parsed.size ?? 'md') as LogoSize
+					};
+				}
+			} catch {
+				// Ignorar error de acceso a localStorage
+			}
+		}
+		return {
+			position: 'top' as LogoPosition,
+			shape: 'circle' as LogoShape,
+			size: 'md' as LogoSize
+		};
+	};
+
+	const fallbackLayout = $derived(getInitialLayout());
+
+	const logoPosition = $derived(logoPositionProp ?? fallbackLayout.position);
+	const logoShape = $derived(logoShapeProp ?? fallbackLayout.shape);
+	const logoSize = $derived(logoSizeProp ?? fallbackLayout.size);
+
+	// Clases de forma y tamaño
+	const shapeClass = $derived(
+		logoShape === 'circle' ? 'rounded-full' : logoShape === 'square' ? 'rounded-none' : 'rounded-xl'
+	);
+
+	const sizeTopClass = $derived(
+		logoSize === 'sm' ? 'w-14 h-14' : logoSize === 'lg' ? 'w-24 h-24' : 'w-18 h-18'
+	);
+
+	const sizeLeftClass = $derived(
+		logoSize === 'sm' ? 'w-14 h-14' : logoSize === 'lg' ? 'w-20 h-20' : 'w-16 h-16'
+	);
+
+	const sizeBannerClass = $derived(
+		logoSize === 'sm' ? 'h-12 w-full' : logoSize === 'lg' ? 'h-20 w-full' : 'h-16 w-full'
+	);
+
+	// Clases de tamaño para la cabecera A4
+	const sizeA4TopClass = $derived(
+		logoSize === 'sm' ? 'w-16 h-16' : logoSize === 'lg' ? 'w-32 h-32' : 'w-24 h-24'
+	);
+
+	const sizeA4LeftClass = $derived(
+		logoSize === 'sm' ? 'w-14 h-14' : logoSize === 'lg' ? 'w-24 h-24' : 'w-18 h-18'
+	);
+
+	const sizeA4BannerClass = $derived(
+		logoSize === 'sm' ? 'h-16 w-full' : logoSize === 'lg' ? 'h-32 w-full' : 'h-24 w-full'
+	);
+
+	// ─── Documentos y totales ────────────────────────────────────────────────
+	const isCreditNote = $derived(
+		data.tipo_comprobante?.toLowerCase().includes('nota de crédito') ||
+			data.tipo_comprobante?.toLowerCase().includes('nota de credito')
+	);
+	const isDebitNote = $derived(
+		data.tipo_comprobante?.toLowerCase().includes('nota de débito') ||
+			data.tipo_comprobante?.toLowerCase().includes('nota de debito')
+	);
+	const relatedDocument = $derived(data.documento_relacionado);
+	const relatedDocumentLabel = $derived(
+		isCreditNote
+			? 'Documento que modifica'
+			: isDebitNote
+				? 'Documento que afecta'
+				: 'Documento relacionado'
+	);
+
 	const qrValue = $derived(data.qr_code_data ?? (data.hash_cpe ? buildInvoiceQrString(data) : ''));
 
-	// Utilidades de formato
 	const getCurrencySymbol = (currency: string | undefined | null) => {
 		const normalized = (currency ?? '').trim().toUpperCase();
 		if (
@@ -46,6 +140,23 @@
 
 	const currencySymbol = $derived(getCurrencySymbol(data.totales.moneda));
 
+	const totalExonerado = $derived.by(() => {
+		if (data.totales.exonerado !== undefined && data.totales.exonerado > 0) {
+			return data.totales.exonerado;
+		}
+		// Si es una venta sin gravado ni IGV, el importe total corresponde a la operación exonerada
+		if (
+			(data.totales.gravado ?? 0) === 0 &&
+			(data.totales.igv ?? 0) === 0 &&
+			(data.totales.inafecto ?? 0) === 0 &&
+			(data.totales.gratuito ?? 0) === 0 &&
+			(data.totales.total ?? 0) > 0
+		) {
+			return data.totales.total;
+		}
+		return data.totales.exonerado ?? 0;
+	});
+
 	const formatCurrency = (val: number | undefined, currency: string) => {
 		const symbol = getCurrencySymbol(currency);
 		return `${symbol} ${(val ?? 0).toFixed(2)}`;
@@ -54,43 +165,153 @@
 
 <!-- 
 	==============================================================
-	 ZONA DE DISEÑO DE COMPROBANTE (FACTURA / BOLETA)
-	==============================================================
-	- Aquí puedes cambiar las clases de Tailwind, los colores, 
-	  la estructura de tablas, posiciones, etc.
-	- Esta vista está preparada para tener fondo blanco y texto 
-	  negro (ideal para impresión/PDF).
-	- Usa `data.empresa`, `data.cliente`, `data.items`, etc.
+	 ZONA DE DISEÑO DE COMPROBANTE (FACTURA / BOLETA / TICKET)
 	==============================================================
 -->
 
+{#snippet a4Logo(sizeClass: string, isBanner = false)}
+	<div
+		class="flex shrink-0 items-center justify-center overflow-hidden border border-neutral-300 bg-white shadow-2xs {isBanner
+			? 'rounded-lg'
+			: shapeClass} {sizeClass}"
+	>
+		{#if data.empresa.logo_url}
+			<img
+				src={data.empresa.logo_url}
+				alt="Logo de la empresa"
+				class="h-full w-full {isBanner ? 'object-contain' : `object-cover ${shapeClass}`}"
+				draggable="false"
+			/>
+		{:else}
+			<div
+				class="flex h-full w-full items-center justify-center bg-blue-50 text-xs font-bold tracking-widest text-blue-900 uppercase {isBanner
+					? ''
+					: shapeClass}"
+			>
+				{isBanner ? 'LOGO BANNER' : 'LOGO'}
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet companyInfo()}
+	<h1 class="text-xl font-bold uppercase">{data.empresa.razon_social}</h1>
+	<div class="leading-tight text-neutral-600">
+		<p>{data.empresa.direccion}</p>
+		{#if data.empresa.telefono}<p>Tel: {data.empresa.telefono}</p>{/if}
+		{#if data.empresa.email}<p>Email: {data.empresa.email}</p>{/if}
+	</div>
+{/snippet}
+
 {#if data.formato === 'TICKET'}
 	<div
-		class="print-container mx-auto bg-white p-2 font-sans text-xs text-black"
+		class="print-container print-container-ticket relative mx-auto bg-white p-2 font-sans text-xs text-black"
 		style="width: 80mm;"
 	>
-		<!-- CABECERA TICKET -->
-		<header class="flex flex-col gap-2 text-center">
-			{#if data.empresa.logo_url}
-				<img src={data.empresa.logo_url} alt="Logo" class="mx-auto mb-2 h-12 object-contain" />
-			{/if}
-			<div>
-				<h1 class="text-sm font-bold uppercase">{data.empresa.razon_social}</h1>
-				<p>{data.empresa.direccion}</p>
-				<p>RUC: {data.empresa.ruc}</p>
-				{#if data.empresa.telefono}<p>Tel: {data.empresa.telefono}</p>{/if}
-			</div>
+		<!-- CABECERA TICKET SEGÚN POSICIÓN SELECCIONADA -->
+		<header class="relative">
+			{#if logoPosition === 'top'}
+				<!-- 1. OPCIÓN ARRIBA CENTRADO -->
+				<div class="flex flex-col items-center gap-1.5 text-center">
+					<div
+						class="relative flex items-center justify-center overflow-hidden border border-neutral-300 bg-white shadow-2xs {shapeClass} {sizeTopClass}"
+					>
+						{#if data.empresa.logo_url}
+							<img
+								src={data.empresa.logo_url}
+								alt="Logo de la empresa"
+								class="h-full w-full object-cover {shapeClass}"
+								draggable="false"
+							/>
+						{:else}
+							<div
+								class="flex h-full w-full items-center justify-center bg-blue-50 text-[10px] font-bold text-blue-900 uppercase {shapeClass}"
+							>
+								LOGO
+							</div>
+						{/if}
+					</div>
 
-			<p class="border-y border-neutral-400 py-1 uppercase">
+					<div class="leading-tight">
+						<h1 class="text-sm font-bold uppercase">{data.empresa.razon_social}</h1>
+						<p>{data.empresa.direccion}</p>
+						<p class="font-semibold">RUC: {data.empresa.ruc}</p>
+						{#if data.empresa.telefono}<p>Tel: {data.empresa.telefono}</p>{/if}
+					</div>
+				</div>
+			{:else if logoPosition === 'left'}
+				<!-- 2. OPCIÓN IZQUIERDA CON TEXTOS AL LADO -->
+				<div class="flex flex-row items-center gap-2.5 text-left">
+					<div
+						class="relative flex shrink-0 items-center justify-center overflow-hidden border border-neutral-300 bg-white shadow-2xs {shapeClass} {sizeLeftClass}"
+					>
+						{#if data.empresa.logo_url}
+							<img
+								src={data.empresa.logo_url}
+								alt="Logo de la empresa"
+								class="h-full w-full object-cover {shapeClass}"
+								draggable="false"
+							/>
+						{:else}
+							<div
+								class="flex h-full w-full items-center justify-center bg-blue-50 text-[10px] font-bold text-blue-900 uppercase {shapeClass}"
+							>
+								LOGO
+							</div>
+						{/if}
+					</div>
+
+					<div class="min-w-0 flex-1 leading-tight">
+						<h1 class="text-xs leading-tight font-bold uppercase">{data.empresa.razon_social}</h1>
+						<p class="text-[11px] leading-tight text-neutral-800">{data.empresa.direccion}</p>
+						<p class="text-[11px] leading-tight font-semibold">RUC: {data.empresa.ruc}</p>
+						{#if data.empresa.telefono}<p class="text-[11px] leading-tight">
+								Tel: {data.empresa.telefono}
+							</p>{/if}
+					</div>
+				</div>
+			{:else}
+				<!-- 3. OPCIÓN BANNER ANCHO ARRIBA -->
+				<div class="flex flex-col items-center gap-1.5 text-center">
+					<div
+						class="relative flex items-center justify-center overflow-hidden rounded-lg border border-neutral-300 bg-white shadow-2xs {sizeBannerClass}"
+					>
+						{#if data.empresa.logo_url}
+							<img
+								src={data.empresa.logo_url}
+								alt="Logo de la empresa"
+								class="h-full w-full object-contain"
+								draggable="false"
+							/>
+						{:else}
+							<div
+								class="flex h-full w-full items-center justify-center bg-blue-50 text-xs font-bold tracking-widest text-blue-900 uppercase"
+							>
+								LOGO BANNER
+							</div>
+						{/if}
+					</div>
+
+					<div class="leading-tight">
+						<h1 class="text-sm font-bold uppercase">{data.empresa.razon_social}</h1>
+						<p>{data.empresa.direccion}</p>
+						<p class="font-semibold">RUC: {data.empresa.ruc}</p>
+						{#if data.empresa.telefono}<p>Tel: {data.empresa.telefono}</p>{/if}
+					</div>
+				</div>
+			{/if}
+
+			<!-- Recuadro de Tipo y Serie del Comprobante -->
+			<p class="mt-2 border-y border-neutral-400 py-1 text-center uppercase">
 				{data.tipo_comprobante}<br />
-				<strong class="text-lg">
+				<strong class="text-base font-bold">
 					{data.serie_correlativo}
 				</strong>
 			</p>
 		</header>
 
 		<!-- DATOS CLIENTE -->
-		<section class="grid grid-cols-2 py-2 text-[11px]">
+		<section class="grid grid-cols-2 py-2 text-[11px] leading-tight">
 			<p>Fecha de Emisión:</p>
 			{data.fecha_emision}
 			{#if data.tipo_cambio}
@@ -112,6 +333,20 @@
 				{data.estado_pago}
 			{/if}
 		</section>
+
+		{#if relatedDocument}
+			<div class="my-2 rounded border border-amber-200 bg-amber-50 p-2 text-[10px] text-amber-900">
+				<strong>{relatedDocumentLabel}:</strong>
+				{relatedDocument.tipo}
+				{relatedDocument.serie}-{relatedDocument.numero}
+				{#if relatedDocument.motivo}
+					<div class="mt-1">
+						<strong>Motivo:</strong>
+						{relatedDocument.motivo}
+					</div>
+				{/if}
+			</div>
+		{/if}
 
 		<!-- DETALLE ITEMS -->
 		<section class="border-b border-neutral-400">
@@ -170,7 +405,7 @@
 					<tr class="grid grid-cols-[2fr_auto_1fr] gap-4">
 						<td class="text-left">OP. EXONERADA</td>
 						<td class="text-right">{currencySymbol}</td>
-						<td class="text-right">{(data.totales.exonerado ?? 0).toFixed(2)}</td>
+						<td class="text-right">{totalExonerado.toFixed(2)}</td>
 					</tr>
 					<tr class="grid grid-cols-[2fr_auto_1fr] gap-4">
 						<td class="text-left">IGV 18%</td>
@@ -187,7 +422,7 @@
 		</section>
 
 		<!-- FOOTER TICKET -->
-		<footer class="flex flex-col gap-2 text-center">
+		<footer class="mt-2 flex flex-col gap-2 text-center">
 			{#if data.totales.total_letras}
 				<p>SON: {data.totales.total_letras}</p>
 			{/if}
@@ -196,7 +431,7 @@
 				<QrCode value={qrValue} size={128} class="mx-auto bg-white" />
 			{/if}
 
-			<div class="mt-2 text-[10px] text-neutral-500">
+			<div class="mt-1 text-[10px] text-neutral-500">
 				{#if data.hash_cpe}<p>Hash: {data.hash_cpe}</p>{/if}
 				<p>Representación impresa del Comprobante Electrónico</p>
 				<p>Consulte en taxorium.app/consultas</p>
@@ -204,33 +439,42 @@
 		</footer>
 	</div>
 {:else}
+	<!-- VISTA COMPROBANTE A4 -->
 	<div
-		class="print-container mx-auto max-w-4xl bg-white p-8 font-sans text-sm text-black shadow-lg"
+		class="print-container print-container-a4 mx-auto max-w-4xl bg-white p-4 font-sans text-sm text-black shadow-lg"
 	>
 		<!-- CABECERA -->
-		<header class="mb-6 flex items-start justify-between border-b-2 border-neutral-200 pb-6">
-			<!-- Datos de la Empresa -->
-			<div class="flex max-w-sm flex-col gap-2">
-				{#if data.empresa.logo_url}
-					<!-- Opcional: Logo de la empresa -->
-					<!-- svelte-ignore a11y_missing_attribute -->
-					<img src={data.empresa.logo_url} alt="Logo" class="h-16 self-start object-contain" />
-				{/if}
-				<h1 class="text-xl font-bold uppercase">{data.empresa.razon_social}</h1>
-				<div class="leading-tight text-neutral-600">
-					<p>{data.empresa.direccion}</p>
-					{#if data.empresa.telefono}<p>Tel: {data.empresa.telefono}</p>{/if}
-					{#if data.empresa.email}<p>Email: {data.empresa.email}</p>{/if}
+		<header class="mb-6 border-b-2 border-neutral-200 pb-6">
+			{#if logoPosition === 'banner'}
+				<div class="mb-4 w-full">
+					{@render a4Logo(sizeA4BannerClass, true)}
 				</div>
-			</div>
+			{/if}
 
-			<!-- Recuadro del Comprobante (RUC, Tipo, Serie) -->
-			<div class="min-w-62.5 rounded-lg border-2 border-neutral-800 p-4 text-center">
-				<p class="mb-2 text-lg font-bold">RUC: {data.empresa.ruc}</p>
-				<p class="mb-2 bg-neutral-100 py-1 text-lg font-bold uppercase">
-					{data.tipo_comprobante}
-				</p>
-				<p class="text-xl font-bold">{data.serie_correlativo}</p>
+			<div class="flex justify-between">
+				{#if logoPosition === 'left'}
+					<div class="flex max-w-sm items-center gap-3">
+						{@render a4Logo(sizeA4LeftClass)}
+						<div class="min-w-0 flex-1">
+							{@render companyInfo()}
+						</div>
+					</div>
+				{:else}
+					<div class="flex max-w-sm flex-col gap-2">
+						{#if logoPosition === 'top'}
+							{@render a4Logo(sizeA4TopClass)}
+						{/if}
+						{@render companyInfo()}
+					</div>
+				{/if}
+
+				<div class="min-w-62.5 rounded-lg border-2 border-neutral-800 p-4 text-center">
+					<p class="mb-2 text-lg font-bold">RUC: {data.empresa.ruc}</p>
+					<p class="mb-2 bg-neutral-100 py-1 text-lg font-bold uppercase">
+						{data.tipo_comprobante}
+					</p>
+					<p class="text-xl font-bold">{data.serie_correlativo}</p>
+				</div>
 			</div>
 		</header>
 
@@ -263,6 +507,19 @@
 				{/if}
 			</div>
 		</section>
+
+		{#if relatedDocument}
+			<div class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+				<p class="mb-1 font-bold uppercase">{relatedDocumentLabel}:</p>
+				<p>
+					{relatedDocument.tipo}
+					{relatedDocument.serie}-{relatedDocument.numero}
+				</p>
+				{#if relatedDocument.motivo}
+					<p class="mt-1"><span class="font-semibold">Motivo:</span> {relatedDocument.motivo}</p>
+				{/if}
+			</div>
+		{/if}
 
 		<!-- DETALLE DE ITEMS -->
 		<section class="mb-6">
@@ -356,7 +613,7 @@
 						<tr>
 							<td class="py-1 text-right font-semibold">Op. Exoneradas:</td>
 							<td class="py-1 text-right"
-								>{formatCurrency(data.totales.exonerado, data.totales.moneda)}</td
+								>{formatCurrency(totalExonerado, data.totales.moneda)}</td
 							>
 						</tr>
 						<tr>
@@ -379,15 +636,29 @@
 {/if}
 
 <style>
-	/* Aquí puedes asegurar que el diseño impreso respete estilos específicos */
 	@media print {
+		:global(html),
 		:global(body) {
 			background: white !important;
+			margin: 0 !important;
+			padding: 0 !important;
+		}
+		.no-print {
+			display: none !important;
 		}
 		.print-container {
 			box-shadow: none !important;
-			padding: 0 !important;
+		}
+		.print-container-ticket {
+			margin: 0 !important;
+			padding: 2mm !important;
+			width: 80mm !important;
+			max-width: 80mm !important;
+		}
+		.print-container-a4 {
 			max-width: 100% !important;
+			padding: 0 !important;
+			margin: 0 !important;
 		}
 	}
 </style>

@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS sedes (
 CREATE TABLE IF NOT EXISTS series (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     codigo TEXT NOT NULL UNIQUE,
-    tipo_documento TEXT NOT NULL,          -- '01' Factura, '03' Boleta, '07' NC, '08' ND
+    tipo_documento TEXT NOT NULL,          -- '01' Factura, '03' Boleta, '07' NC, '08' ND, 'NV' Nota Venta
     descripcion TEXT NOT NULL DEFAULT '',  -- Nombre libre para identificar la serie
     numero_actual INTEGER NOT NULL DEFAULT 1 CHECK (numero_actual > 0),
     activo BOOLEAN NOT NULL DEFAULT 1

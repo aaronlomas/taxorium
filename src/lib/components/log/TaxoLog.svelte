@@ -51,6 +51,12 @@
 		info: 'INFO'
 	};
 
+	const layerLabel: Record<LogEntry['layer'], string> = {
+		rust_core: 'core',
+		svelte_ui: 'ui',
+		tauri_ipc: 'ipc'
+	};
+
 	function fmt(d: Date) {
 		return d.toLocaleTimeString('es-PE', { hour12: false });
 	}
@@ -122,7 +128,7 @@
 		{#if $animatedLog.entry}
 			<span class="truncate {$animatedLog.entry ? levelClass[$animatedLog.entry.level] : ''}">
 				[{fmt($animatedLog.entry.timestamp)}] [{levelLabel[$animatedLog.entry.level]}] [{$animatedLog
-					.entry.source}] {$animatedLog.text}
+					.entry.layer}] [{$animatedLog.entry.source}] {$animatedLog.text}
 			</span>
 		{:else}
 			<span class="text-brand-text-secondary">Sin eventos</span>
@@ -148,11 +154,7 @@
 		</div>
 		<div class="flex gap-x-2 border-l border-brand-border pl-2">
 			<!-- Alternar Tema -->
-			<Hint
-				text={isDark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
-				side="top"
-				align="end"
-			>
+			<Hint text={isDark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'} side="top" align="end">
 				<button
 					type="button"
 					onclick={toggleTheme}
@@ -329,6 +331,7 @@
 				<div class="flex flex-wrap gap-x-2 border-b border-neutral-800/60 px-2 py-1.5">
 					<span class="text-neutral-500">[{fmt(entry.timestamp)}]</span>
 					<span class={levelClass[entry.level]}>[{levelLabel[entry.level]}]</span>
+					<span class="text-neutral-500">[{layerLabel[entry.layer]}]</span>
 					<span class="text-neutral-500">[{entry.source}]</span>
 					<span class="wrap-break flex-1 whitespace-pre-wrap {levelClass[entry.level]}">
 						{entry.message}

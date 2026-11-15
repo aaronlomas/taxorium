@@ -42,6 +42,8 @@ export interface VoucherData {
 	items: SaleItem[];
 	opGravadas: number;
 	opExoneradas: number;
+	opInafectas: number;
+	opGratuitas: number;
 	igv: number;
 	icbper: number;
 	total: number;
@@ -148,26 +150,42 @@ export function buildVoucherData(
 	const serie = config.serie || (config.tipoComprobante === '03' ? 'B001' : 'F001');
 	const correlativoUsado = correlativo ?? nextCorrelativo(serie);
 
-	const exoneradoCodigos = ['20', '21', '30'];
+	let opExoneradas = 0;
+	let opInafectas = 0;
+	let opGratuitas = 0;
+	let opGravadasConIgv = 0;
 
-	// Importe de los productos (con IGV incluido). El ICBPER es un impuesto fijo por
-	// bolsa que se suma APARTE, no reemplaza el importe de la línea.
-	const baseProductos = items.reduce((sum, i) => sum + i.total, 0);
-	const opExoneradas = items
-		.filter((i) => exoneradoCodigos.includes(i.afectacion))
-		.reduce((sum, i) => sum + i.total, 0);
+	for (const item of items) {
+		const af = (item.afectacion || '20').trim();
+		if (
+			['11', '12', '13', '14', '15', '16', '17', '21', '31', '32', '33', '34', '35', '36'].includes(
+				af
+			)
+		) {
+			opGratuitas += item.total;
+		} else if (af.startsWith('2')) {
+			opExoneradas += item.total;
+		} else if (af.startsWith('3') || af.startsWith('4')) {
+			opInafectas += item.total;
+		} else {
+			opGravadasConIgv += item.total;
+		}
+	}
+
+	opExoneradas = Math.round(opExoneradas * 100) / 100;
+	opInafectas = Math.round(opInafectas * 100) / 100;
+	opGratuitas = Math.round(opGratuitas * 100) / 100;
+
 	const icbper =
 		Math.round(
 			items.reduce((sum, i) => sum + (i.tieneIcbper ? tasaIcbper * i.cantidad : 0), 0) * 100
 		) / 100;
 
-	// opGravadas (precio con IGV) se extrae de la base total menos exoneradas
-	const opGravadasConIgv = Math.max(0, baseProductos - opExoneradas);
 	// IGV se separa del precio final (precios registrados con IGV incluido)
 	const igv = Math.round(opGravadasConIgv * (0.18 / 1.18) * 100) / 100;
 	// Base imponible = precio sin IGV (lo que SUNAT llama "Op. Gravada")
 	const opGravadas = Math.round((opGravadasConIgv - igv) * 100) / 100;
-	const total = Math.round((baseProductos + icbper) * 100) / 100;
+	const total = Math.round((opGravadasConIgv + opExoneradas + opInafectas + icbper) * 100) / 100;
 
 	const moneda = config.moneda || 'PEN';
 	const tipoCambio =
@@ -226,6 +244,8 @@ export function buildVoucherData(
 		items,
 		opGravadas,
 		opExoneradas,
+		opInafectas,
+		opGratuitas,
 		igv,
 		icbper,
 		total,

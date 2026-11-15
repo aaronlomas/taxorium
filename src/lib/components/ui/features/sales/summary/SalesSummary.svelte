@@ -10,7 +10,7 @@
 	import InputDate from '$lib/components/core/primitives/forms/InputDate.svelte';
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
 
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import { toIsoFecha } from '$lib/components/ui/features/vouchers/state/voucherContext';
 	import { voucherClient, type Voucher } from '$lib/features/vouchers';
@@ -92,8 +92,8 @@
 		});
 	});
 
-	async function handleExportFile(format: ExportFormat) {
-		const savedPath = await exportData(enviosFiltrados, columnasVisibles, 'envios_sunat', format);
+	async function handleExportFile() {
+		const savedPath = await exportData(enviosFiltrados, columnasVisibles, 'envios_sunat');
 		if (savedPath) {
 			taxoLog.info(`Exportado exitosamente en: ${savedPath}`, 'sunat');
 		}
@@ -150,29 +150,12 @@
 			>
 				<IconDatabaseImport size={20} />Importar
 			</button>
-			<div class="group relative">
-				<button
-					class="flex cursor-pointer items-center gap-2 rounded-xl bg-brand-bg-secondary px-3 py-1 hover:bg-brand-bg-hover"
-				>
-					<IconDatabaseExport size={20} />Exportar
-				</button>
-				<div
-					class="absolute top-full z-10 hidden w-48 flex-col overflow-hidden rounded-md border border-brand-border bg-brand-bg-secondary shadow-lg group-hover:flex"
-				>
-					<button
-						class="px-4 py-2 text-left text-sm hover:bg-brand-bg-hover"
-						onclick={() => handleExportFile('xlsx')}>Excel (.xlsx)</button
-					>
-					<button
-						class="px-4 py-2 text-left text-sm hover:bg-brand-bg-hover"
-						onclick={() => handleExportFile('csv-comma')}>CSV (comas)</button
-					>
-					<button
-						class="px-4 py-2 text-left text-sm hover:bg-brand-bg-hover"
-						onclick={() => handleExportFile('csv-semicolon')}>CSV (puntos y comas)</button
-					>
-				</div>
-			</div>
+			<button
+				class="flex cursor-pointer items-center gap-2 rounded-xl bg-brand-bg-secondary px-3 py-1 hover:bg-brand-bg-hover"
+				onclick={handleExportFile}
+			>
+				<IconDatabaseExport size={20} />Exportar
+			</button>
 			<TableFilter bind:items={columnas} storageKey="envios_sunat" />
 			<TableFilter
 				label={order === 'asc' ? 'Creciente' : 'Decreciente'}

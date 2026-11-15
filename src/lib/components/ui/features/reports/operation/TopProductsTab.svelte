@@ -2,7 +2,7 @@
 	import { IconTrophy } from '@tabler/icons-svelte';
 	import { topProductosStore } from '$lib/features/reports';
 	import { getUnitDisplay } from '$lib/features/catalogos';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import TopProductsControls from './TopProductsControls.svelte';
 	import TopProductsTable from './TopProductsTable.svelte';
@@ -48,8 +48,8 @@
 		})
 	);
 
-	async function handleExport(format: ExportFormat) {
-		const path = await exportData(filasFiltradas, columnasVisibles, 'top_productos', format);
+	async function handleExport() {
+		const path = await exportData(filasFiltradas, columnasVisibles, 'top_productos');
 		if (path) taxoLog.info(`Reporte exportado: ${path}`, 'reportes');
 	}
 

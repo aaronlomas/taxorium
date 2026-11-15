@@ -10,7 +10,7 @@
 	import KardexControls from './KardexControls.svelte';
 	import { movementsStore, type InventoryMovement } from '$lib/features/inventory';
 	import { getUnitDisplay } from '$lib/features/catalogos';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 
 	interface Props {
@@ -94,12 +94,11 @@
 		}
 	}
 
-	async function handleExport(format: ExportFormat) {
+	async function handleExport() {
 		const savedPath = await exportData(
 			movimientosFiltrados,
 			columnasVisibles,
-			'kardex_inventario',
-			format
+			'kardex_inventario'
 		);
 		if (savedPath) {
 			taxoLog.info(`Kardex exportado en: ${savedPath}`, 'inventario');

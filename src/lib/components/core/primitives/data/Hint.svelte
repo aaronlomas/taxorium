@@ -83,7 +83,7 @@
 		role="tooltip"
 		class="pointer-events-none invisible absolute z-30 w-max max-w-60 rounded-sm border
 			border-brand-border bg-brand-bg-primary px-2 py-1 text-xs whitespace-pre-line text-brand-text-secondary italic
-			opacity-0 shadow-lg transition-opacity delay-(--hint-delay)
+			opacity-0 shadow transition-opacity delay-(--hint-delay)
 			group-hover:visible group-hover:opacity-100
 			group-focus-visible:visible group-focus-visible:opacity-100
 			{position} {className}"

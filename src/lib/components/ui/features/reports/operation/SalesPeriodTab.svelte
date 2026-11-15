@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ventasPeriodoStore, type AgrupacionPeriodo } from '$lib/features/reports';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import type { CheckItem } from '$lib/components/core/primitives/data/TableFilter.svelte';
 	import SalesPeriodControls from './SalesPeriodControls.svelte';
@@ -45,8 +45,8 @@
 		ventasPeriodoStore.load(fechaInicio, fechaFin, agrupacion);
 	}
 
-	async function handleExport(format: ExportFormat) {
-		const path = await exportData(filasFiltradas, columnasVisibles, 'ventas_periodo', format);
+	async function handleExport() {
+		const path = await exportData(filasFiltradas, columnasVisibles, 'ventas_periodo');
 		if (path) taxoLog.info(`Reporte exportado: ${path}`, 'reportes');
 	}
 

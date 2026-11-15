@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { IconDatabaseImport, IconDatabaseExport, IconPlus } from '@tabler/icons-svelte';
+	import {
+		IconDatabaseImport,
+		IconDatabaseExport,
+		IconPlus,
+		IconFileSpreadsheet,
+		IconUpload
+	} from '@tabler/icons-svelte';
 	import TableFilter, {
 		type CheckItem
 	} from '$lib/components/core/primitives/data/TableFilter.svelte';
@@ -7,7 +13,8 @@
 	import Search from '$lib/components/core/primitives/data/Search.svelte';
 	import Select from '$lib/components/core/primitives/forms/Select.svelte';
 	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
-	import type { ExportFormat } from '$lib/utilities/formats/export';
+	import Dropdown from '$lib/components/core/primitives/navigation/dropdown/Dropdown.svelte';
+	import DropdownItem from '$lib/components/core/primitives/navigation/dropdown/DropdownItem.svelte';
 
 	interface ColumnConfig extends CheckItem {
 		key: string;
@@ -19,7 +26,9 @@
 		searchBy: string;
 		order?: 'asc' | 'desc';
 		onAdd: () => void;
-		onExport: (format: ExportFormat) => void;
+		onExport: () => void;
+		onDownloadTemplate: () => void;
+		onImport: () => void;
 	}
 
 	let {
@@ -28,7 +37,9 @@
 		searchBy = $bindable(''),
 		order = $bindable('asc'),
 		onAdd,
-		onExport
+		onExport,
+		onDownloadTemplate,
+		onImport
 	}: Props = $props();
 
 	const SEARCH_OPTIONS = [
@@ -49,34 +60,33 @@
 				<IconPlus size={20} />
 			</button>
 		</Hint>
-		<button
-			class="flex cursor-pointer gap-2 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1 hover:bg-brand-bg-hover"
+		<Dropdown
+			side="bottom"
+			align="start"
+			aria-label="Opciones de importación"
+			class="flex cursor-pointer items-center gap-2 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1 hover:bg-brand-bg-hover"
+			menuClass="w-48 overflow-hidden rounded-md"
 		>
-			<IconDatabaseImport size={20} />Importar
+			{#snippet trigger()}
+				<IconDatabaseImport size={20} />Importar
+			{/snippet}
+			{#snippet menu()}
+				<DropdownItem onclick={onDownloadTemplate}>
+					<IconFileSpreadsheet size={16} />
+					Extraer Formato
+				</DropdownItem>
+				<DropdownItem onclick={onImport}>
+					<IconUpload size={16} />
+					Importar
+				</DropdownItem>
+			{/snippet}
+		</Dropdown>
+		<button
+			class="flex cursor-pointer items-center gap-2 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1 hover:bg-brand-bg-hover"
+			onclick={onExport}
+		>
+			<IconDatabaseExport size={20} />Exportar
 		</button>
-		<div class="group relative">
-			<button
-				class="flex cursor-pointer items-center gap-2 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1 hover:bg-brand-bg-hover"
-			>
-				<IconDatabaseExport size={20} />Exportar
-			</button>
-			<div
-				class="absolute top-full z-10 hidden w-48 flex-col overflow-hidden rounded-md border border-brand-border bg-brand-bg-primary shadow-lg group-hover:flex"
-			>
-				<button
-					class="px-4 py-2 text-left text-sm hover:bg-brand-bg-hover"
-					onclick={() => onExport('xlsx')}>Excel (.xlsx)</button
-				>
-				<button
-					class="px-4 py-2 text-left text-sm hover:bg-brand-bg-hover"
-					onclick={() => onExport('csv-comma')}>CSV (comas)</button
-				>
-				<button
-					class="px-4 py-2 text-left text-sm hover:bg-brand-bg-hover"
-					onclick={() => onExport('csv-semicolon')}>CSV (puntos y comas)</button
-				>
-			</div>
-		</div>
 		<TableFilter storageKey="clientes_v2" legacyStorageKeys={['clientes']} bind:items={columnas} />
 		<TableFilter
 			label={order === 'asc' ? 'Creciente' : 'Decreciente'}

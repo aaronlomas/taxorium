@@ -9,6 +9,7 @@
 	import { catalogoStore } from '$lib/features/catalogos';
 	import { validateField, type ValidationName } from '$lib/components/core/validation';
 	import VoucherModal from '$lib/components/ui/features/vouchers/components/VoucherModal.svelte';
+	import Notifier from '$lib/components/core/primitives/feedback/Notifier.svelte';
 	import SalesDetailsModal from './SalesDetailsModal.svelte';
 	import {
 		parseFecha,
@@ -40,6 +41,7 @@
 	let pagoInicialCredito = $state<number | string>('0');
 	let isVoucherModalOpen = $state(false);
 	let isDetailsModalOpen = $state(false);
+	let showErrorNotifier = $state(false);
 
 	const esCredito = $derived($voucherConfigStore.tipoPago === 'Credito');
 
@@ -194,7 +196,7 @@
 	/** Devuelve el primer error que impide generar la venta, o cadena vacía. */
 	function validarVenta(): string {
 		if ($salesStore.length === 0) {
-			return 'Agregue al menos un producto antes de generar la venta.';
+			return 'No hay productos agregados.';
 		}
 
 		if ($voucherConfigStore.tipoComprobante === '01') {
@@ -258,6 +260,10 @@
 		isVoucherModalOpen = true;
 	}
 
+	$effect(() => {
+		showErrorNotifier = !!error;
+	});
+
 	// Al corregir cualquier dato se limpia el mensaje anterior.
 	$effect(() => {
 		void $salesStore.length;
@@ -298,21 +304,31 @@
 			{/if}
 		</div>
 		{#if requiereBancarizacion}
-			<div class="flex items-center gap-1.5 rounded bg-amber-500/10 px-2 py-1 text-xs text-amber-400 border border-amber-500/20">
+			<div
+				class="flex items-center gap-1.5 rounded border border-amber-500/20 bg-amber-500/10 px-2 py-1 text-xs text-amber-400"
+			>
 				<IconAlertTriangle size={14} class="shrink-0" />
-				<span>Ley N.° 28194: Operaciones desde {symbol} {limiteBancarizacion.toLocaleString()} requieren pago bancarizado.</span>
+				<span
+					>Ley N.° 28194: Operaciones desde {symbol}
+					{limiteBancarizacion.toLocaleString()} requieren pago bancarizado.</span
+				>
 			</div>
 		{/if}
 		{#if $cashStore.moduloActivo && !$cashStore.sesionActiva}
-			<div class="flex items-center gap-1.5 rounded bg-amber-500/10 px-2 py-1 text-xs text-amber-400 border border-amber-500/20">
+			<div
+				class="flex items-center gap-1.5 rounded border border-amber-500/20 bg-amber-500/10 px-2 py-1 text-xs text-amber-400"
+			>
 				<IconAlertTriangle size={14} class="shrink-0" />
 				<span>Control de caja activo: debe abrir un turno en el módulo de Caja.</span>
 			</div>
 		{/if}
-		{#if error}
-			<span class="text-xs text-red-400">{error}</span>
-		{/if}
 	</div>
+
+	{#if error}
+		<Notifier bind:isOpen={showErrorNotifier} title="Error:" tone="danger">
+			{error}
+		</Notifier>
+	{/if}
 
 	<!-- Cálculos Dinámicos -->
 	<div class="flex justify-end text-sm text-brand-text-secondary">

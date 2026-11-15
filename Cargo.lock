@@ -14,7 +14,9 @@ dependencies = [
  "lazy_static",
  "log",
  "machine-uid",
+ "printers",
  "quick-xml 0.37.5",
+ "regex",
  "reqwest",
  "rusqlite",
  "rusqlite_migration",
@@ -4015,6 +4017,15 @@ name = "precomputed-hash"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
+
+[[package]]
+name = "printers"
+version = "2.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9973d6bf0ed339da9230a83eccbd7c2564f392bdc80246853645e9a60efb38b0"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "proc-macro-crate"

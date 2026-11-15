@@ -3,7 +3,9 @@ pub mod c14n;
 mod config;
 mod db;
 mod emit;
+mod logging;
 mod models;
+mod printing;
 pub mod sunat;
 pub mod validaciones;
 pub mod xml_builder;
@@ -51,8 +53,23 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_log::Builder::default()
+                .level(log::LevelFilter::Info)
+                .targets([
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                        file_name: None,
+                    }),
+                ])
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(5))
+                .max_file_size(10 * 1024 * 1024)
+                .timezone_strategy(tauri_plugin_log::TimezoneStrategy::UseLocal)
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             get_device_id,
+            logging::export_diagnostics,
             config::get_node_config,
             config::set_node_config,
             config::get_local_ip,
@@ -96,6 +113,7 @@ pub fn run() {
             models::series::update_serie,
             models::series::delete_serie,
             models::vouchers::get_vouchers,
+            models::vouchers::get_voucher_detalles,
             models::vouchers::create_voucher,
             models::vouchers::preview_voucher_hash,
             models::vouchers::get_next_correlativo,
@@ -115,6 +133,7 @@ pub fn run() {
             sunat::enviar_baja_sunat,
             sunat::obtener_anulacion_voucher,
             sunat::emitir_nota_credito_anulacion,
+            sunat::emitir_nota_debito,
             models::reports::get_ventas_periodo,
             models::reports::get_top_productos,
             models::reports::get_estado_cpe,
@@ -135,17 +154,23 @@ pub fn run() {
             models::cash::update_caja,
             models::cash::delete_caja,
             models::cash::get_sesiones_caja,
-            models::cash::delete_sesion_caja
+            models::cash::delete_sesion_caja,
+            models::restaurant::get_ambientes,
+            models::restaurant::create_ambiente,
+            models::restaurant::create_mesa,
+            models::restaurant::update_mesa,
+            models::restaurant::delete_mesa,
+            models::restaurant::get_comanda_activa,
+            models::restaurant::create_comanda,
+            models::restaurant::add_detalle,
+            models::restaurant::update_detalle_estado,
+            models::restaurant::update_mesa_estado,
+            models::restaurant::finalizar_comanda,
+            printing::listar_impresoras,
+            printing::imprimir_pdf,
+            printing::imprimir_raw
         ])
         .setup(|app| {
-            if cfg!(debug_assertions) {
-                app.handle().plugin(
-                    tauri_plugin_log::Builder::default()
-                        .level(log::LevelFilter::Info)
-                        .build(),
-                )?;
-            }
-
             let node_config = config::load_config(app.handle());
 
             let mut db_conn = None;

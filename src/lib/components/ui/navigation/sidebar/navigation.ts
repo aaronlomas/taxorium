@@ -24,9 +24,9 @@ import VendorsView from '../../features/vendors/VendorsView.svelte';
 import InventoryView from '../../features/inventory/InventoryView.svelte';
 import DesignerPreviewView from '../../features/print/DesignerPreviewView.svelte';
 import PanelSalesView from '../../features/sales/panel/SalesView.svelte';
-import SalesSummaryView from '../../features/sales/summary/SalesSummary.svelte';
 import SalesReceiptView from '../../features/vouchers/components/SalesReceiptView.svelte';
 import InvoiceView from '../../features/vouchers/components/InvoiceView.svelte';
+import { CreditNoteView, DebitNoteView, SaleNoteView } from '../../features/vouchers/notes';
 import PanelPurchaseView from '../../features/purchase/panel/PurchaseView.svelte';
 import PurchaseRecordsView from '../../features/purchase/records/PurchaseRecordsView.svelte';
 import RestaurantView from '../../complements/restaurant/RestaurantView.svelte';
@@ -87,8 +87,9 @@ export const navegacionRegistros: ElementoNavegacion[] = [
 		subitems: [
 			{ nombre: 'Boletas de Venta', vista: SalesReceiptView },
 			{ nombre: 'Facturas', vista: InvoiceView },
-			{ nombre: 'Notas de Crédito' },
-			{ nombre: 'Notas de Débito' }
+			{ nombre: 'Notas de Venta', vista: SaleNoteView },
+			{ nombre: 'Notas de Crédito', vista: CreditNoteView },
+			{ nombre: 'Notas de Débito', vista: DebitNoteView }
 		]
 	},
 	{ nombre: 'Productos', icono: IconPackages, accesoRequerido: 'products', vista: ProductsView },
@@ -126,7 +127,7 @@ export const navegacionRegistros: ElementoNavegacion[] = [
 // Opciones para el panel de Rubros (módulos sectoriales)
 export const navegacionRubros: ElementoNavegacion[] = [
 	{
-		nombre: 'Pollería',
+		nombre: 'Restaurante',
 		icono: IconChefHat,
 		vista: RestaurantView
 	},

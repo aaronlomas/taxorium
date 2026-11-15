@@ -7,6 +7,7 @@
 	import { open } from '@tauri-apps/plugin-dialog';
 	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
 	import { isValidField } from '$lib/components/core/validation';
+	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
 
 	let { isOpen = $bindable(), onClose }: { isOpen: boolean; onClose: () => void } = $props();
 
@@ -185,63 +186,65 @@
 </script>
 
 <Modal bind:isOpen {onClose} title="Configuración de Empresa">
-	<div class="max-h-[80vh]">
-		<p class="px-2 pt-2 text-sm leading-relaxed text-brand-text-secondary">
-			Esta información se mostrará en los comprobantes.
-		</p>
-		<FormCompany
-			bind:ruc
-			bind:razonSocial
-			bind:nombreComercial
-			bind:departamento
-			bind:direccion
-			bind:telefono
-			bind:email
-			bind:ubigeo
-			bind:usuarioSol
-			bind:claveSol
-			bind:certificadoPath
-			bind:certificadoPassword
-			onSelectCertificado={handleSelectCertificado}
-			onSave={handleSave}
-			{saving}
-		>
-			{#snippet messages()}
-				{#if errorMsg}
-					<div
-						class="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-400"
-					>
-						<svg width="16" height="16" viewBox="0 0 16 16" fill="none" class="mt-0.5 shrink-0">
-							<circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" />
-							<path
-								d="M8 5v4M8 11v.5"
-								stroke="currentColor"
-								stroke-width="1.5"
-								stroke-linecap="round"
-							/>
-						</svg>
-						{errorMsg}
-					</div>
-				{/if}
+	<Scroll orientation="vertical" class="min-h-0">
+		<div class="max-h-[80vh]">
+			<p class="px-2 pt-2 text-sm leading-relaxed text-brand-text-secondary">
+				Esta información se mostrará en los comprobantes.
+			</p>
+			<FormCompany
+				bind:ruc
+				bind:razonSocial
+				bind:nombreComercial
+				bind:departamento
+				bind:direccion
+				bind:telefono
+				bind:email
+				bind:ubigeo
+				bind:usuarioSol
+				bind:claveSol
+				bind:certificadoPath
+				bind:certificadoPassword
+				onSelectCertificado={handleSelectCertificado}
+				onSave={handleSave}
+				{saving}
+			>
+				{#snippet messages()}
+					{#if errorMsg}
+						<div
+							class="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-400"
+						>
+							<svg width="16" height="16" viewBox="0 0 16 16" fill="none" class="mt-0.5 shrink-0">
+								<circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" />
+								<path
+									d="M8 5v4M8 11v.5"
+									stroke="currentColor"
+									stroke-width="1.5"
+									stroke-linecap="round"
+								/>
+							</svg>
+							{errorMsg}
+						</div>
+					{/if}
 
-				{#if successMsg}
-					<div
-						class="flex items-start gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-3 text-sm text-emerald-400"
-					>
-						<svg width="16" height="16" viewBox="0 0 16 16" fill="none" class="mt-0.5 shrink-0">
-							<circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" />
-							<path
-								d="M5 8l2 2 4-4"
-								stroke="currentColor"
-								stroke-width="1.5"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							/>
-						</svg>
-						{successMsg}
-					</div>
-				{/if}
-			{/snippet}
-		</FormCompany>
-	</div>
+					{#if successMsg}
+						<div
+							class="flex items-start gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-3 text-sm text-emerald-400"
+						>
+							<svg width="16" height="16" viewBox="0 0 16 16" fill="none" class="mt-0.5 shrink-0">
+								<circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" />
+								<path
+									d="M5 8l2 2 4-4"
+									stroke="currentColor"
+									stroke-width="1.5"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								/>
+							</svg>
+							{successMsg}
+						</div>
+					{/if}
+				{/snippet}
+			</FormCompany>
+		</div>
+	</Scroll>
 </Modal>

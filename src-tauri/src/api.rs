@@ -63,8 +63,8 @@ use crate::models::series::{
 };
 use crate::models::ubigeos::{core_get_ubigeos, Ubigeo};
 use crate::models::vouchers::{
-    core_create_voucher, core_get_vouchers, core_next_correlativo, core_preview_voucher_hash,
-    CreateVoucherPayload, Voucher,
+    core_create_voucher, core_get_voucher_detalles, core_get_vouchers, core_next_correlativo,
+    core_preview_voucher_hash, CreateVoucherPayload, Voucher, VoucherDetalle,
 };
 use crate::AppState;
 
@@ -132,6 +132,7 @@ pub fn build_router(app: AppHandle) -> Router {
         .route("/api/vouchers/:id/cobranza", get(get_cobranza_api))
         .route("/api/vouchers/:id/cuotas", post(create_cuota_api))
         .route("/api/vouchers/:id/pagos", post(create_pago_api))
+        .route("/api/vouchers/:id/detalles", get(get_voucher_detalles_api))
         .route("/api/cuotas/:id", delete(delete_cuota_api))
         .route("/api/pagos/:id", delete(delete_pago_api))
         .route("/api/inventory/stock", get(get_stock_status_api))
@@ -543,6 +544,14 @@ async fn get_next_correlativo_api(
 ) -> Result<Json<i64>, (StatusCode, String)> {
     let correlativo = run_db_task(state, move |db| core_next_correlativo(db, &serie)).await?;
     Ok(Json(correlativo))
+}
+
+async fn get_voucher_detalles_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+) -> Result<Json<Vec<VoucherDetalle>>, (StatusCode, String)> {
+    let items = run_db_task(state, move |db| core_get_voucher_detalles(db, id)).await?;
+    Ok(Json(items))
 }
 
 async fn create_voucher_api(

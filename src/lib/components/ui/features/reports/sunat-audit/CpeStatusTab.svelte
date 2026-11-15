@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { IconShieldCheck, IconAlertTriangle, IconClock, IconX } from '@tabler/icons-svelte';
 	import { estadoCpeStore } from '$lib/features/reports';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import type { CheckItem } from '$lib/components/core/primitives/data/TableFilter.svelte';
 	import CpeStatusControls from './CpeStatusControls.svelte';
@@ -55,8 +55,8 @@
 		estadoCpeStore.load(fechaInicio, fechaFin);
 	}
 
-	async function handleExport(format: ExportFormat) {
-		const path = await exportData(filasFiltradas, columnasVisibles, 'estado_cpe_sunat', format);
+	async function handleExport() {
+		const path = await exportData(filasFiltradas, columnasVisibles, 'estado_cpe_sunat');
 		if (path) taxoLog.info(`Reporte CPE exportado: ${path}`, 'reportes');
 	}
 </script>

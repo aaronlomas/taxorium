@@ -145,7 +145,7 @@
 					bind:value={usuarioSol}
 					label="Usuario SOL"
 					placeholder="MODDATOS"
-          required
+					required
 				/>
 				<Input
 					id="clave-sol"
@@ -153,7 +153,7 @@
 					bind:value={claveSol}
 					label="Clave SOL"
 					placeholder="••••••••"
-          required
+					required
 				/>
 				<div class="md:col-span-2">
 					<label for="" class="mb-2 block text-sm font-medium text-brand-text-secondary"
@@ -167,7 +167,7 @@
 							placeholder="/ruta/al/certificado.p12"
 							class="flex-1"
 							readonly
-              required
+							required
 						/>
 						{#if onSelectCertificado}
 							<Button type="button" variant="secondary" onclick={onSelectCertificado}>
@@ -185,7 +185,7 @@
 					bind:value={certificadoPassword}
 					label="Contraseña del Certificado"
 					placeholder="••••••••"
-          required
+					required
 				/>
 			</div>
 		</div>
@@ -199,11 +199,8 @@
 	{/if}
 
 	<div class="flex justify-end">
-		<Button type="submit" variant="primary" disabled={saving} class="px-6 py-2.5">
+		<Button type="submit" variant="primary" disabled={saving}>
 			{#if saving}
-				<span
-					class="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-white"
-				></span>
 				{savingLabel}
 			{:else}
 				{submitLabel}

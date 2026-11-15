@@ -9,10 +9,15 @@
 		customersStore,
 		editingCustomer,
 		customerClient,
-		type Customer
+		exportCustomerImportTemplate,
+		importCustomersFromFile,
+		type Customer,
+		type CustomerImportResult
 	} from '$lib/features/customers';
 	import { taxoLog } from '$lib/features/taxoLog';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
+	import Button from '$lib/components/core/primitives/actions/Button.svelte';
+	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 
 	interface ColumnConfig extends CheckItem {
 		key: keyof Customer;
@@ -34,6 +39,9 @@
 
 	let columnasVisibles = $derived(columnas.filter((c) => c.checked));
 	let isModalOpen = $state(false);
+	let isImportResultOpen = $state(false);
+	let importResult = $state<CustomerImportResult | null>(null);
+	let importing = $state(false);
 	let searchTerm = $state('');
 	let searchBy = $state('');
 	let order = $state<'asc' | 'desc'>('asc');
@@ -78,10 +86,54 @@
 		isModalOpen = true;
 	}
 
-	async function handleExportFile(format: ExportFormat) {
-		const savedPath = await exportData(clientesFiltrados, columnasVisibles, 'clientes', format);
+	async function handleExportFile() {
+		const savedPath = await exportData(clientesFiltrados, columnasVisibles, 'clientes');
 		if (savedPath) {
 			taxoLog.info(`Exportado exitosamente en: ${savedPath}`, 'clientes');
+		}
+	}
+
+	async function handleDownloadTemplate() {
+		try {
+			const savedPath = await exportCustomerImportTemplate();
+			if (savedPath) {
+				taxoLog.info(`Formato de importación guardado en: ${savedPath}`, 'clientes');
+			}
+		} catch (e: any) {
+			taxoLog.error(e?.message ?? 'Error al generar el formato de importación', 'clientes');
+		}
+	}
+
+	async function handleImport() {
+		if (importing) return;
+		importing = true;
+		try {
+			const result = await importCustomersFromFile();
+			if (!result) return;
+
+			await customersStore.load();
+			importResult = result;
+			isImportResultOpen = true;
+
+			if (result.imported > 0) {
+				taxoLog.info(
+					`Importación completada: ${result.imported} de ${result.total} clientes`,
+					'clientes'
+				);
+			}
+			if (result.failed > 0) {
+				taxoLog.warn(
+					`Importación finalizada con ${result.failed} fila(s) con error.`,
+					'clientes'
+				);
+				for (const issue of result.issues) {
+					taxoLog.error(`Fila ${issue.row}: ${issue.message}`, 'clientes');
+				}
+			}
+		} catch (e: any) {
+			taxoLog.error(e?.message ?? 'Error al importar clientes', 'clientes');
+		} finally {
+			importing = false;
 		}
 	}
 
@@ -114,9 +166,56 @@
 		bind:order
 		onAdd={handleAdd}
 		onExport={handleExportFile}
+		onDownloadTemplate={handleDownloadTemplate}
+		onImport={handleImport}
 	/>
 
 	<CustomersModal bind:isOpen={isModalOpen} onClose={() => (isModalOpen = false)} />
+
+	<Modal
+		bind:isOpen={isImportResultOpen}
+		title="Resultado de la Importación"
+		onClose={() => (isImportResultOpen = false)}
+	>
+		<div class="flex w-160 flex-col gap-3 p-3 text-sm">
+			<div class="grid grid-cols-3 gap-2">
+				<div class="rounded border border-brand-border bg-brand-bg-secondary p-3 text-center">
+					<p class="text-xs text-brand-text-secondary">Filas leídas</p>
+					<p class="text-xl font-semibold text-brand-text-primary">{importResult?.total ?? 0}</p>
+				</div>
+				<div class="rounded border border-emerald-500/20 bg-emerald-500/5 p-3 text-center">
+					<p class="text-xs text-emerald-400">Importados</p>
+					<p class="text-xl font-semibold text-emerald-400">{importResult?.imported ?? 0}</p>
+				</div>
+				<div class="rounded border border-red-500/20 bg-red-500/5 p-3 text-center">
+					<p class="text-xs text-red-400">Con error</p>
+					<p class="text-xl font-semibold text-red-400">{importResult?.failed ?? 0}</p>
+				</div>
+			</div>
+
+			{#if importResult && importResult.issues.length > 0}
+				<div class="flex min-h-0 flex-col gap-1">
+					<p class="text-xs font-medium text-brand-text-secondary">Detalle de errores</p>
+					<div class="max-h-72 overflow-auto rounded border border-brand-border">
+						{#each importResult.issues as issue (issue.row + issue.message)}
+							<div class="border-b border-brand-border px-3 py-2 text-xs last:border-b-0">
+								<span class="mr-2 font-medium text-red-400">Fila {issue.row}:</span>
+								<span class="text-brand-text-secondary">{issue.message}</span>
+							</div>
+						{/each}
+					</div>
+				</div>
+			{:else if importResult && importResult.total > 0}
+				<p class="text-xs text-emerald-400">Todos los clientes se importaron correctamente.</p>
+			{:else}
+				<p class="text-xs text-brand-text-secondary">El archivo no contiene filas para importar.</p>
+			{/if}
+
+			<div class="flex justify-end">
+				<Button variant="outline" onclick={() => (isImportResultOpen = false)}>Cerrar</Button>
+			</div>
+		</div>
+	</Modal>
 
 	<Table>
 		{#snippet head()}

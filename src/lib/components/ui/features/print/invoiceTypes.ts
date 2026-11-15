@@ -1,3 +1,17 @@
+export type LogoPosition = 'top' | 'left' | 'banner';
+export type LogoShape = 'circle' | 'square' | 'rounded';
+export type LogoSize = 'sm' | 'md' | 'lg';
+
+export interface CompanyLogoLayout {
+	position?: LogoPosition;
+	shape?: LogoShape;
+	size?: LogoSize;
+	x?: number;
+	y?: number;
+	width?: number;
+	height?: number;
+}
+
 export interface PrintCompanyData {
 	ruc: string;
 	razon_social: string;
@@ -6,6 +20,7 @@ export interface PrintCompanyData {
 	telefono?: string;
 	email?: string;
 	logo_url?: string;
+	logo_layout?: CompanyLogoLayout;
 }
 
 export interface PrintCustomerData {
@@ -35,6 +50,13 @@ export interface PrintTotalsData {
 	total_letras?: string; // Ej: "CIEN Y 00/100 SOLES"
 }
 
+export interface RelatedDocumentData {
+	tipo: 'Factura' | 'Boleta' | 'Nota de Crédito' | 'Nota de Débito';
+	serie: string;
+	numero: string;
+	motivo?: string;
+}
+
 export interface PrintableInvoiceData {
 	// Metadatos del comprobante
 	formato?: 'A4' | 'TICKET'; // Permite al template saber si debe renderizar estilo ancho o angosto
@@ -57,6 +79,9 @@ export interface PrintableInvoiceData {
 	forma_pago?: string;
 	/** Estado de pago: 'Pagado' | 'Pendiente' */
 	estado_pago?: string;
+
+	/** Documento relacionado para notas de crédito o débito. */
+	documento_relacionado?: RelatedDocumentData;
 
 	// Extra SUNAT
 	/** Hash de la firma digital (DigestValue); el QR usa sus primeros 28 caracteres. */

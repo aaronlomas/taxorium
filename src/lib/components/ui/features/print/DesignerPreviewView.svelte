@@ -1,7 +1,8 @@
 <script lang="ts">
 	import InvoiceTemplate from './InvoiceTemplate.svelte';
-	import type { PrintableInvoiceData } from './invoiceTypes';
-
+	import InvoiceHeader from './settings/InvoiceHeader.svelte';
+	import type { PrintableInvoiceData, LogoPosition, LogoShape, LogoSize } from './invoiceTypes';
+	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
 	// Datos de prueba para FACTURA
 	const dummyFactura: PrintableInvoiceData = {
 		formato: 'A4',
@@ -131,29 +132,30 @@
 		hash_cpe: 'y9+BCdEfGhIjKkLmMNoPqRsTuVwXyZ='
 	};
 
-	let tipoPrueba = $state<'factura' | 'boleta' | 'ticket'>('factura');
+	let tipoPrueba = $state<'factura' | 'boleta' | 'ticket'>('ticket');
 	let dummyData = $derived(
 		tipoPrueba === 'factura' ? dummyFactura : tipoPrueba === 'boleta' ? dummyBoleta : dummyTicket
 	);
 
-	function handlePrint() {
-		window.print();
-	}
+	let logoPosition = $state<LogoPosition>('top');
+	let logoShape = $state<LogoShape>('circle');
+	let logoSize = $state<LogoSize>('md');
 </script>
 
-<div class="flex h-full flex-col overflow-hidden bg-neutral-900 p-4 text-white">
-	<div class="mb-4 flex items-center justify-between">
+<div class="flex h-full flex-col bg-brand-bg-secondary text-brand-text-primary">
+	<div class="flex items-center justify-between rounded-b bg-brand-bg-primary p-2">
+		<!-- TITULO Y DESCRIPCION -->
 		<div>
-			<h1 class="text-xl font-bold text-blue-400">Diseñador de Comprobantes</h1>
-			<p class="text-sm text-neutral-400">
-				Edita <code>InvoiceTemplate.svelte</code> para cambiar el diseño.
-			</p>
+			<h1 class="text-xl font-bold text-blue-400">Plantillas</h1>
 		</div>
-		<div class="flex items-center gap-4">
-			<div class="flex gap-1 rounded-lg bg-neutral-800 p-1">
+		<div class="flex items-center gap-2">
+			<div
+				class="flex gap-1 rounded-lg border border-dashed border-brand-border bg-brand-bg-secondary p-1"
+			>
 				<button
 					onclick={() => (tipoPrueba = 'factura')}
-					class="rounded-md px-4 py-1 text-sm transition-colors {tipoPrueba === 'factura'
+					class="cursor-pointer rounded-md px-4 py-0.5 text-sm transition-colors {tipoPrueba ===
+					'factura'
 						? 'bg-blue-600 text-white'
 						: 'text-neutral-400 hover:text-white'}"
 				>
@@ -161,7 +163,8 @@
 				</button>
 				<button
 					onclick={() => (tipoPrueba = 'boleta')}
-					class="rounded-md px-4 py-1 text-sm transition-colors {tipoPrueba === 'boleta'
+					class="cursor-pointer rounded-md px-4 py-0.5 text-sm transition-colors {tipoPrueba ===
+					'boleta'
 						? 'bg-blue-600 text-white'
 						: 'text-neutral-400 hover:text-white'}"
 				>
@@ -169,29 +172,33 @@
 				</button>
 				<button
 					onclick={() => (tipoPrueba = 'ticket')}
-					class="rounded-md px-4 py-1 text-sm transition-colors {tipoPrueba === 'ticket'
+					class="cursor-pointer rounded-md px-4 py-0.5 text-sm transition-colors {tipoPrueba ===
+					'ticket'
 						? 'bg-blue-600 text-white'
 						: 'text-neutral-400 hover:text-white'}"
 				>
 					Ver Ticket
 				</button>
 			</div>
-			<button
-				onclick={handlePrint}
-				class="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white transition-colors hover:bg-blue-500"
-			>
-				Probar Impresión (PDF)
-			</button>
 		</div>
 	</div>
 
 	<!-- Contenedor scrolleable que muestra el template en el centro -->
-	<div
-		class="flex flex-1 items-start justify-center overflow-y-auto rounded-xl bg-neutral-800 p-8 shadow-inner"
-	>
-		<!-- Envolvemos el template para aislarlo visualmente -->
-		<div class="w-full max-w-4xl shadow-2xl">
-			<InvoiceTemplate data={dummyData} />
+
+	<div class="grid min-h-0 grid-cols-[1fr_240px] py-1">
+		<Scroll orientation="both" class="min-h-0 min-w-0" contentClass="w-max min-w-full">
+			<!-- Envolvemos el template para aislarlo visualmente -->
+			<div class="max-w-4xl shadow">
+				<InvoiceTemplate data={dummyData} {logoPosition} {logoShape} {logoSize} />
+			</div>
+		</Scroll>
+		<!-- Panel de controles de edición -->
+		<div
+			class="h-full w-full rounded border border-brand-border bg-brand-bg-secondary p-1 text-sm text-brand-text-secondary"
+		>
+			<h1 class="text-center">Ajustes</h1>
+
+			<InvoiceHeader data={dummyData} bind:logoPosition bind:logoShape bind:logoSize />
 		</div>
 	</div>
 </div>

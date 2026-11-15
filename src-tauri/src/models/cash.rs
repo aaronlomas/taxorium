@@ -152,9 +152,18 @@ fn hidratar_sesion(
     nota_cierre: Option<String>,
 ) -> Result<CajaSesion, String> {
     if estado == "cerrada" {
+        let total_devoluciones_efectivo: f64 = db
+            .query_row(
+                "SELECT COALESCE(SUM(monto), 0.0) FROM cajas_movimientos \
+                 WHERE sesion_id = ?1 AND tipo = 'egreso' AND origen = 'devolucion' AND metodo_pago = 'Efectivo'",
+                params![id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0.0);
+
         let total_ventas = saved_v_efectivo + saved_v_tarjeta + saved_v_billetera + saved_v_transf;
         let total_ingresos = total_ventas + saved_ing_manuales;
-        let total_egresos = saved_egr_manuales;
+        let total_egresos = saved_egr_manuales + total_devoluciones_efectivo;
         let saldo_actual_efectivo = monto_cierre_efectivo.unwrap_or(0.0);
 
         return Ok(CajaSesion {
@@ -1164,5 +1173,64 @@ mod tests {
         assert!(normalizar_ip(Some("192.168.1.50:abc".into())).is_err());
         assert!(normalizar_ip(Some("192.168.1.50:70000".into())).is_err());
         assert!(normalizar_ip(Some(".local".into())).is_err());
+    }
+
+    #[test]
+    fn sesiones_cerradas_incluyen_devoluciones_en_total_egresos() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE cajas_sesiones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nombre TEXT NOT NULL DEFAULT 'Caja Principal',
+                vendedor_id INTEGER,
+                vendedor_nombre TEXT NOT NULL,
+                fecha_apertura TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                monto_apertura REAL NOT NULL DEFAULT 0.0,
+                fecha_cierre TEXT,
+                monto_cierre_efectivo REAL,
+                monto_esperado_efectivo REAL,
+                diferencia_efectivo REAL,
+                total_ventas_efectivo REAL NOT NULL DEFAULT 0.0,
+                total_ventas_tarjeta REAL NOT NULL DEFAULT 0.0,
+                total_ventas_billetera REAL NOT NULL DEFAULT 0.0,
+                total_ventas_transferencia REAL NOT NULL DEFAULT 0.0,
+                total_ingresos_manuales REAL NOT NULL DEFAULT 0.0,
+                total_egresos_manuales REAL NOT NULL DEFAULT 0.0,
+                estado TEXT NOT NULL DEFAULT 'abierta' CHECK (estado IN ('abierta', 'cerrada')),
+                nota_apertura TEXT,
+                nota_cierre TEXT
+            );
+            CREATE TABLE cajas_movimientos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sesion_id INTEGER NOT NULL,
+                tipo TEXT NOT NULL CHECK (tipo IN ('ingreso', 'egreso')),
+                origen TEXT NOT NULL CHECK (origen IN ('apertura', 'venta', 'pago', 'devolucion', 'manual')),
+                metodo_pago TEXT NOT NULL DEFAULT 'Efectivo',
+                monto REAL NOT NULL CHECK (monto > 0),
+                comprobante_id INTEGER,
+                motivo TEXT NOT NULL,
+                fecha TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                usuario TEXT
+            );
+            INSERT INTO cajas_sesiones (
+                id, nombre, vendedor_nombre, fecha_apertura, monto_apertura,
+                fecha_cierre, monto_cierre_efectivo, monto_esperado_efectivo, diferencia_efectivo,
+                total_ventas_efectivo, total_ventas_tarjeta, total_ventas_billetera,
+                total_ventas_transferencia, total_ingresos_manuales, total_egresos_manuales,
+                estado, nota_apertura, nota_cierre)
+            VALUES (
+                1, 'Caja 1', 'Admin', '2026-11-13 09:00:00', 100.0,
+                '2026-11-13 12:00:00', 120.0, 120.0, 0.0,
+                200.0, 0.0, 0.0, 0.0, 0.0, 35.0,
+                'cerrada', NULL, NULL
+            );
+            INSERT INTO cajas_movimientos (sesion_id, tipo, origen, metodo_pago, monto, motivo)
+            VALUES (1, 'egreso', 'devolucion', 'Efectivo', 15.0, 'Devolución de venta');",
+        )
+        .unwrap();
+
+        let sesion = core_get_sesion_por_id(&db, 1).unwrap();
+
+        assert!((sesion.total_egresos - 50.0).abs() < 0.0001);
     }
 }

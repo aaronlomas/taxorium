@@ -34,6 +34,7 @@ pub const SERIES_DEFECTO: &[(&str, &str, &str)] = &[
     ("BC01", "07", "Notas de crédito de boletas"),
     ("FD01", "08", "Notas de débito de facturas"),
     ("BD01", "08", "Notas de débito de boletas"),
+    ("NV01", "NV", "Notas de venta / consumo"),
 ];
 
 /// Valida la serie según las reglas de SUNAT (ver apoyo/seriesDeComprobantes.png)
@@ -50,6 +51,7 @@ pub fn is_valid_serie(codigo: &str, tipo_documento: &str) -> bool {
         "08" => codigo.starts_with('F') || codigo.starts_with('B'), // Nota de Débito
         "09" => codigo.starts_with('T') || codigo == "EG07", // Guía Remitente
         "31" => codigo.starts_with('V') || codigo == "EG03", // Guía Transportista
+        "NV" => codigo.starts_with("NV") || codigo.starts_with('N'), // Nota de Venta interna
         _ => {
             // Guía por evento usa EG05, pero dependerá del código que se asigne (no estándar para emisión normal)
             if codigo == "EG05" {

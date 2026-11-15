@@ -47,6 +47,25 @@
 		cargando = true;
 
 		try {
+			const isNotaVenta =
+				voucher.numero_comprobante?.toUpperCase().startsWith('NV') ||
+				voucher.numero_comprobante?.toUpperCase().startsWith('N');
+
+			if (isNotaVenta) {
+				await invoke('anular_voucher', {
+					payload: {
+						voucher_id: voucher.id,
+						motivo: motivo.trim()
+					}
+				});
+				resultado = {
+					ok: true,
+					mensaje: 'Nota de Venta anulada exitosamente en el sistema.'
+				};
+				onSuccess?.();
+				return;
+			}
+
 			const tenant = get(tenantStore).tenant;
 			if (!tenant || !tenant.ruc || !tenant.usuario_sol || !tenant.clave_sol) {
 				throw new Error('Faltan las credenciales SOL de la empresa.');

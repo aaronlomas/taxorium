@@ -15,6 +15,7 @@ export { default as TableToolbar } from './data/TableToolbar.svelte';
 
 export { default as Modal } from './feedback/Modal.svelte';
 export { default as Notifier } from './feedback/Notifier.svelte';
+export { default as VoucherPreviewModal } from './feedback/VoucherPreviewModal.svelte';
 
 export { default as Dropdown } from './navigation/dropdown/Dropdown.svelte';
 export { default as DropdownDivider } from './navigation/dropdown/DropdownDivider.svelte';

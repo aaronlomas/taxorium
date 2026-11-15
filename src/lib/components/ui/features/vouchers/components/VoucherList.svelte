@@ -8,7 +8,8 @@
 		IconSend,
 		IconDownload,
 		IconCash,
-		IconBan
+		IconBan,
+		IconNote
 	} from '@tabler/icons-svelte';
 	// PRIMITIVAS
 	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
@@ -19,16 +20,18 @@
 	import Select from '$lib/components/core/primitives/forms/Select.svelte';
 	import Search from '$lib/components/core/primitives/data/Search.svelte';
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
+	import { VoucherPreviewModal } from '$lib/components/core/primitives';
 	// MODALES MODULARIZADOS
 	import VoucherDownloadModal from './VoucherDownloadModal.svelte';
 	import VoucherCancelModal from './VoucherCancelModal.svelte';
 	import VoucherPaymentModal from './VoucherPaymentModal.svelte';
 	import NotaCreditoModal from '../notes/CreditNoteModal.svelte';
+	import NotaDebitoModal from '../notes/DebitNoteModal.svelte';
 	// SERVICIOS
 	import { invoke } from '@tauri-apps/api/core';
 	import { get } from 'svelte/store';
 	import { tenantStore } from '$lib/features/tenant';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import { voucherClient, type Voucher } from '$lib/features/vouchers';
 	import { toIsoFecha } from '$lib/components/ui/features/vouchers/state/voucherContext';
@@ -37,9 +40,14 @@
 		key: keyof Voucher;
 	}
 
-	let { tipoComprobante = 'todos' }: { tipoComprobante?: 'todos' | 'boleta' | 'factura' } =
-		$props();
+	let {
+		tipoComprobante = 'todos'
+	}: {
+		tipoComprobante?:
+			'todos' | 'boleta' | 'factura' | 'nota_venta' | 'nota_credito' | 'nota_debito';
+	} = $props();
 
+	// Estado de la grilla y columnas visibles
 	let columnas = $state<ColumnConfig[]>([
 		{ id: 'fecha_de_emision', key: 'fecha_de_emision', label: 'Fecha de Emisión', checked: true },
 		{ id: 'cliente', key: 'cliente', label: 'Cliente', checked: true },
@@ -55,13 +63,17 @@
 
 	let columnasVisibles = $derived(columnas.filter((c) => c.checked));
 
+	// Dataset y filtros de la tabla
 	let vouchers = $state<Voucher[]>([]);
 	let isLoading = $state(true);
 	let searchTerm = $state('');
 	let searchBy = $state('');
 	let order = $state<'asc' | 'desc'>('desc');
 
-	// Modales
+	// Modales por acción del comprobante
+	let isPreviewOpen = $state(false);
+	let previewVoucher = $state<Voucher | null>(null);
+
 	let isDownloadOpen = $state(false);
 	let downloadVoucher = $state<Voucher | null>(null);
 
@@ -71,11 +83,15 @@
 	let isNotaCreditoOpen = $state(false);
 	let notaCreditoVoucher = $state<Voucher | null>(null);
 
+	let isNotaDebitoOpen = $state(false);
+	let notaDebitoVoucher = $state<Voucher | null>(null);
+
 	let isPagoOpen = $state(false);
 	let pagoVoucher = $state<Voucher | null>(null);
 
 	let isEmitting = $state<number | null>(null);
 
+	// Búsqueda por campo disponible
 	const SEARCH_OPTIONS = [
 		{ value: '', label: 'Todos' },
 		{ value: 'cliente', label: 'Cliente' },
@@ -83,6 +99,7 @@
 		{ value: 'estado', label: 'Estado' }
 	];
 
+	// Carga y refresco del listado
 	async function reloadVouchers() {
 		try {
 			vouchers = await voucherClient.getVouchers();
@@ -100,12 +117,23 @@
 		}
 	});
 
+	// Regla de clasificación por tipo de comprobante
 	let vouchersFiltrados = $derived.by(() => {
 		const filtrados = vouchers.filter((v) => {
 			if (tipoComprobante !== 'todos') {
-				const esFactura = v.numero_comprobante?.toUpperCase().startsWith('F') ?? false;
+				const num = v.numero_comprobante?.toUpperCase() ?? '';
+				const esNotaCredito = num.startsWith('FC') || num.startsWith('BC');
+				const esNotaDebito = num.startsWith('FD') || num.startsWith('BD');
+				const esNotaVenta =
+					num.startsWith('NV') || (num.startsWith('N') && !esNotaCredito && !esNotaDebito);
+				const esFactura = num.startsWith('F') && !esNotaCredito && !esNotaDebito;
+				const esBoleta = num.startsWith('B') && !esNotaCredito && !esNotaDebito && !esNotaVenta;
+
 				if (tipoComprobante === 'factura' && !esFactura) return false;
-				if (tipoComprobante === 'boleta' && esFactura) return false;
+				if (tipoComprobante === 'boleta' && !esBoleta) return false;
+				if (tipoComprobante === 'nota_venta' && !esNotaVenta) return false;
+				if (tipoComprobante === 'nota_credito' && !esNotaCredito) return false;
+				if (tipoComprobante === 'nota_debito' && !esNotaDebito) return false;
 			}
 
 			if (!searchTerm.trim()) return true;
@@ -137,15 +165,17 @@
 		});
 	});
 
-	async function handleExportFile(format: ExportFormat) {
-		const savedPath = await exportData(vouchersFiltrados, columnasVisibles, 'comprobantes', format);
+	// Exportación y acciones del grid
+	async function handleExportFile() {
+		const savedPath = await exportData(vouchersFiltrados, columnasVisibles, 'comprobantes');
 		if (savedPath) {
 			taxoLog.info(`Exportado exitosamente en: ${savedPath}`, 'comprobantes');
 		}
 	}
 
 	function handleConsultar(voucher: Voucher) {
-		taxoLog.info(`Consultando comprobante ${voucher.numero_comprobante}`, 'comprobantes');
+		previewVoucher = voucher;
+		isPreviewOpen = true;
 	}
 
 	function handleAbrirDescargas(voucher: Voucher) {
@@ -154,7 +184,11 @@
 	}
 
 	function handleAbrirAnular(voucher: Voucher) {
-		if (voucher.numero_comprobante?.startsWith('B')) {
+		const num = voucher.numero_comprobante?.toUpperCase() ?? '';
+		if (num.startsWith('NV') || num.startsWith('N')) {
+			anularVoucher = voucher;
+			isAnularOpen = true;
+		} else if (num.startsWith('B')) {
 			// Las boletas de venta ante SUNAT se anulan mediante Nota de Crédito
 			notaCreditoVoucher = voucher;
 			isNotaCreditoOpen = true;
@@ -211,6 +245,7 @@
 		}
 	}
 
+	// Formato visual de valores monetarios y fechas
 	const CURRENCY_SYMBOL: Record<string, string> = {
 		PEN: 'S/.',
 		USD: '$',
@@ -238,6 +273,7 @@
 		return String(val);
 	}
 
+	// Estado visual para validación y pagos
 	function estadoValidezClass(estado: Voucher['estado_validez']): string {
 		switch (estado) {
 			case 'aceptado':
@@ -272,29 +308,12 @@
 			>
 				<IconDatabaseImport size={20} />Importar
 			</button>
-			<div class="group relative">
-				<button
-					class="flex cursor-pointer gap-2 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1 hover:bg-brand-bg-hover"
-				>
-					<IconDatabaseExport size={20} />Exportar
-				</button>
-				<div
-					class="absolute top-full z-10 hidden w-48 flex-col overflow-hidden rounded-md border border-brand-border bg-brand-bg-secondary shadow-lg group-hover:flex"
-				>
-					<button
-						class="px-4 py-2 text-left text-sm hover:bg-brand-bg-hover"
-						onclick={() => handleExportFile('xlsx')}>Excel (.xlsx)</button
-					>
-					<button
-						class="px-4 py-2 text-left text-sm hover:bg-brand-bg-hover"
-						onclick={() => handleExportFile('csv-comma')}>CSV (comas)</button
-					>
-					<button
-						class="px-4 py-2 text-left text-sm hover:bg-brand-bg-hover"
-						onclick={() => handleExportFile('csv-semicolon')}>CSV (puntos y comas)</button
-					>
-				</div>
-			</div>
+			<button
+				class="flex cursor-pointer gap-2 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1 hover:bg-brand-bg-hover"
+				onclick={handleExportFile}
+			>
+				<IconDatabaseExport size={20} />Exportar
+			</button>
 			<TableFilter bind:items={columnas} storageKey="comprobantes" />
 			<TableFilter
 				label={order === 'asc' ? 'Creciente' : 'Decreciente'}
@@ -362,7 +381,13 @@
 							? 'boletas de venta'
 							: tipoComprobante === 'factura'
 								? 'facturas'
-								: 'comprobantes'} registrados.
+								: tipoComprobante === 'nota_venta'
+									? 'notas de venta'
+									: tipoComprobante === 'nota_credito'
+										? 'notas de crédito'
+										: tipoComprobante === 'nota_debito'
+											? 'notas de débito'
+											: 'comprobantes'} registrados.
 					{/snippet}
 					{@render cell({
 						colspan: columnasVisibles.length + 2,
@@ -395,7 +420,10 @@
 						{/each}
 						{#snippet cellActions()}
 							<div class="flex items-center justify-center gap-1.5">
-								{#if voucher.estado_sunat === 0}
+								{#if voucher.estado_sunat === 0 && !voucher.numero_comprobante
+										?.toUpperCase()
+										.startsWith('NV') && !voucher.numero_comprobante?.toUpperCase().startsWith('N')}
+									<!-- Emisión a SUNAT: comprobantes pendientes -->
 									<Hint text="Emitir a SUNAT" side="left">
 										<button
 											class="flex cursor-pointer items-center justify-center rounded-sm border border-emerald-500/40 p-1.5 text-emerald-400 transition-colors hover:bg-emerald-500/10 disabled:opacity-50"
@@ -412,8 +440,13 @@
 											{/if}
 										</button>
 									</Hint>
-								{:else if voucher.estado_sunat === 2 && voucher.estado_validez !== 'anulado'}
-									<Hint text="Anular comprobante" side="left">
+								{:else if voucher.estado_validez !== 'anulado' && (voucher.estado_sunat === 2 || voucher.numero_comprobante
+											?.toUpperCase()
+											.startsWith('NV') || voucher.numero_comprobante
+											?.toUpperCase()
+											.startsWith('N'))}
+									<!-- Anulación: comprobantes ya emitidos o notas de venta -->
+									<Hint text="Anular" align="end" side="top">
 										<button
 											class="flex cursor-pointer items-center justify-center rounded-sm border border-rose-500/40 p-1.5 text-rose-400 transition-colors hover:bg-rose-500/10 disabled:opacity-50"
 											onclick={() => handleAbrirAnular(voucher)}
@@ -423,8 +456,36 @@
 										</button>
 									</Hint>
 								{/if}
+								{#if voucher.estado_sunat === 2 && voucher.estado_validez !== 'anulado' && !voucher.numero_comprobante
+										?.toUpperCase()
+										.startsWith('NV') && !voucher.numero_comprobante
+										?.toUpperCase()
+										.startsWith('N') && !voucher.numero_comprobante
+										?.toUpperCase()
+										.startsWith('FC') && !voucher.numero_comprobante
+										?.toUpperCase()
+										.startsWith('BC') && !voucher.numero_comprobante
+										?.toUpperCase()
+										.startsWith('FD') && !voucher.numero_comprobante
+										?.toUpperCase()
+										.startsWith('BD')}
+									<!-- Nota de débito: solo para comprobantes emitidos y no anulados -->
+									<Hint text="Nota de Débito" align="end" side="top">
+										<button
+											class="flex cursor-pointer items-center justify-center rounded-sm border border-amber-500/40 p-1.5 text-amber-400 transition-colors hover:bg-amber-500/10 disabled:opacity-50"
+											onclick={() => {
+												notaDebitoVoucher = voucher;
+												isNotaDebitoOpen = true;
+											}}
+											disabled={isEmitting === voucher.id}
+										>
+											<IconNote size={15} />
+										</button>
+									</Hint>
+								{/if}
 								{#if voucher.estado_validez !== 'anulado'}
-									<Hint text="Registrar pago / ver cobranza" side="left">
+									<!-- Cobranza: registrar pagos o cuotas del comprobante -->
+									<Hint text="Pagos / Cobranzas" align="end" side="top">
 										<button
 											class="flex cursor-pointer items-center justify-center rounded-sm border p-1.5 transition-colors disabled:opacity-50 {voucher.estado_pago ===
 											'pagado'
@@ -437,7 +498,8 @@
 										</button>
 									</Hint>
 								{/if}
-								<Hint text="Consultar comprobante" side="left">
+								<!-- Consulta rápida del comprobante -->
+								<Hint text="Ver comprobante" align="end" side="top">
 									<button
 										class="flex cursor-pointer items-center justify-center rounded-sm border border-blue-500/40 p-1.5 text-blue-400 transition-colors hover:bg-blue-500/10 disabled:opacity-50"
 										onclick={() => handleConsultar(voucher)}
@@ -446,7 +508,8 @@
 										<IconEye size={15} />
 									</button>
 								</Hint>
-								<Hint text="Opciones de descarga (PDF, XML, CDR)" side="left">
+								<!-- Descarga de documentos relacionados -->
+								<Hint text="Descargar" align="end" side="top">
 									<button
 										class="flex cursor-pointer items-center justify-center rounded-sm border border-purple-500/40 p-1.5 text-purple-400 transition-colors hover:bg-purple-500/10 disabled:opacity-50"
 										onclick={() => handleAbrirDescargas(voucher)}
@@ -486,6 +549,14 @@
 	onSuccess={reloadVouchers}
 />
 
+<!-- Modal de Nota de Débito Electrónica -->
+<NotaDebitoModal
+	bind:isOpen={isNotaDebitoOpen}
+	voucher={notaDebitoVoucher}
+	onClose={() => (isNotaDebitoOpen = false)}
+	onSuccess={reloadVouchers}
+/>
+
 <!-- Modal de Cobranza (registrar abonos y cuotas) -->
 <VoucherPaymentModal
 	bind:isOpen={isPagoOpen}
@@ -499,4 +570,13 @@
 	bind:isOpen={isDownloadOpen}
 	voucher={downloadVoucher}
 	onClose={() => (isDownloadOpen = false)}
+/>
+
+<!-- Modal de Vista Previa / Consulta de Comprobante -->
+<VoucherPreviewModal
+	bind:isOpen={isPreviewOpen}
+	voucher={previewVoucher}
+	onClose={() => {
+		isPreviewOpen = false;
+	}}
 />

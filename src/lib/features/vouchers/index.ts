@@ -7,5 +7,6 @@ export type {
 	Cuota,
 	Pago,
 	Voucher,
+	VoucherDetalle,
 	VoucherItem
 } from './types';

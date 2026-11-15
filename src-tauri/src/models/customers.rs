@@ -35,6 +35,17 @@ pub struct CreateCustomerPayload {
     pub correo: Option<String>,
 }
 
+/// La columna `clientes.pais` es NOT NULL con valor por defecto `PERU`. Como la
+/// API recibe `Option<String>`, se normaliza aquí para no insertar `NULL` de
+/// forma explícita y saltarnos el valor por defecto de la tabla.
+fn pais_con_defecto(pais: &Option<String>) -> String {
+    pais.as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("PERU")
+        .to_string()
+}
+
 // --- CORE LOGIC ---
 
 pub fn core_get_customers(db: &Connection) -> Result<Vec<Customer>, String> {
@@ -74,6 +85,7 @@ pub fn core_create_customer(
     db: &Connection,
     payload: CreateCustomerPayload,
 ) -> Result<Customer, String> {
+    let pais = pais_con_defecto(&payload.pais);
     let existing = db
         .query_row(
             "SELECT id, activo FROM clientes WHERE numero_documento = ?1 LIMIT 1",
@@ -98,7 +110,7 @@ pub fn core_create_customer(
                 payload.numero_documento,
                 payload.nombre,
                 payload.nombre_comercial,
-                payload.pais,
+                pais,
                 payload.departamento,
                 payload.provincia,
                 payload.distrito,
@@ -115,7 +127,7 @@ pub fn core_create_customer(
             numero_documento: payload.numero_documento,
             nombre: payload.nombre,
             nombre_comercial: payload.nombre_comercial,
-            pais: payload.pais,
+            pais: Some(pais),
             departamento: payload.departamento,
             provincia: payload.provincia,
             distrito: payload.distrito,
@@ -133,7 +145,7 @@ pub fn core_create_customer(
             payload.numero_documento,
             payload.nombre,
             payload.nombre_comercial,
-            payload.pais,
+            pais,
             payload.departamento,
             payload.provincia,
             payload.distrito,
@@ -151,7 +163,7 @@ pub fn core_create_customer(
         numero_documento: payload.numero_documento,
         nombre: payload.nombre,
         nombre_comercial: payload.nombre_comercial,
-        pais: payload.pais,
+        pais: Some(pais),
         departamento: payload.departamento,
         provincia: payload.provincia,
         distrito: payload.distrito,
@@ -167,6 +179,7 @@ pub fn core_update_customer(
     id: i64,
     payload: CreateCustomerPayload,
 ) -> Result<Customer, String> {
+    let pais = pais_con_defecto(&payload.pais);
     let conflict = db
         .query_row(
             "SELECT id FROM clientes WHERE numero_documento = ?1 AND id != ?2 LIMIT 1",
@@ -190,7 +203,7 @@ pub fn core_update_customer(
             payload.numero_documento,
             payload.nombre,
             payload.nombre_comercial,
-            payload.pais,
+            pais,
             payload.departamento,
             payload.provincia,
             payload.distrito,
@@ -207,7 +220,7 @@ pub fn core_update_customer(
         numero_documento: payload.numero_documento,
         nombre: payload.nombre,
         nombre_comercial: payload.nombre_comercial,
-        pais: payload.pais,
+        pais: Some(pais),
         departamento: payload.departamento,
         provincia: payload.provincia,
         distrito: payload.distrito,
@@ -288,6 +301,27 @@ mod tests {
         )
         .unwrap();
         db
+    }
+
+    #[test]
+    fn defaults_country_when_missing() {
+        let db = create_test_db();
+        let payload = CreateCustomerPayload {
+            tipo_documento: "DNI".to_string(),
+            numero_documento: "87654321".to_string(),
+            nombre: "Cliente sin país".to_string(),
+            nombre_comercial: None,
+            pais: None,
+            departamento: None,
+            provincia: None,
+            distrito: None,
+            direccion: None,
+            telefono: None,
+            correo: None,
+        };
+
+        let created = core_create_customer(&db, payload).unwrap();
+        assert_eq!(created.pais.as_deref(), Some("PERU"));
     }
 
     #[test]

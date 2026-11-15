@@ -185,7 +185,7 @@
 
 		<Select
 			id="unidad"
-			label="Unidad"
+			label="Tipo de Unidad"
 			bind:value={unidad}
 			options={$unidadesOptions}
 			editable={true}

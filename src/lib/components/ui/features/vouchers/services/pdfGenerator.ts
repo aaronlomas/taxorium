@@ -109,6 +109,8 @@ export function mapToPrintableData(
 			gravado: data.opGravadas,
 			igv: data.igv,
 			exonerado: data.opExoneradas,
+			inafecto: data.opInafectas,
+			gratuito: data.opGratuitas,
 			total: data.total,
 			total_letras: formatAmountInWords(data.total, data.moneda)
 		},
@@ -162,7 +164,8 @@ export function openVoucherPreview(
 		height: isTicket ? 780 : 720,
 		center: true,
 		focus: true,
-		decorations: true,
+		decorations: false,
+		transparent: true,
 		resizable: true
 	});
 }
@@ -188,7 +191,8 @@ export async function generateProfessionalPdf(
 		height: isTicket ? 780 : 720,
 		center: true,
 		focus: true,
-		decorations: true,
+		decorations: false,
+		transparent: true,
 		resizable: true
 	});
 	return new Uint8Array(0);

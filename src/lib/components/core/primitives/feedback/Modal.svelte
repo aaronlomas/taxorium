@@ -110,7 +110,7 @@
 						type="button"
 						onclick={onClose}
 						onpointerdown={(e) => e.stopPropagation()}
-						class="rounded text-brand-text-primary hover:text-red-700"
+						class="cursor-pointer rounded text-brand-text-primary hover:text-red-700"
 						aria-label="Cerrar modal"
 					>
 						✕
@@ -119,8 +119,8 @@
 			</div>
 
 			<!-- Contenido principal -->
-			
-				{@render children?.()}
+
+			{@render children?.()}
 		</div>
 	</div>
 {/if}

@@ -20,6 +20,10 @@
 	--txt-s: theme(colors.neutral.400);
 	--txt-sky: theme(colors.blue.400);
 	--txt-h: #ffffff;
+  /* TEXT EVENTS */
+  --txt-error: theme(colors.red.300);
+  --txt-warning: theme(colors.yellow.300);
+  --txt-info: theme(colors.blue.300);
 	/* BORDER */
 	--bordr-p: theme(colors.neutral.800);
 	--bordr-sky-p: theme(colors.blue.400);
@@ -40,6 +44,10 @@
 	--txt-s: #666666;
 	--txt-h: #303030;
 	--txt-sky: theme(colors.blue.400);
+    /* TEXT EVENTS */
+  --txt-error: theme(colors.red.600);
+  --txt-warning: theme(colors.yellow.500);
+  --txt-info: theme(colors.blue.500);
 	/* BORDER */
 	--bordr-p: #dddddd;
 	--bordr-sky-p: theme(colors.blue.400);
@@ -68,6 +76,10 @@ html.window-transparent body {
 	--color-brand-text-secondary: var(--txt-s);
 	--color-brand-text-hover: var(--txt-h);
 	--color-brand-text-sky: var(--txt-sky);
+  /* TEXT EVENTS */
+  --color-brand-text-error: var(--txt-error);
+  --color-brand-text-warning: var(--txt-warning);
+  --color-brand-text-info: var(--txt-info);
 	/* BORDER */
 	--color-brand-border: var(--bordr-p);
 	--color-brand-border-sky: var(--bordr-sky-p);

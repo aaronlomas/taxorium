@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ventasMetodoPagoStore } from '$lib/features/reports';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import PaymentMethodsControls from './PaymentMethodsControls.svelte';
 	import PaymentMethodsTable from './PaymentMethodsTable.svelte';
@@ -43,7 +43,7 @@
 		ventasMetodoPagoStore.load(fechaInicio, fechaFin);
 	}
 
-	async function handleExport(format: ExportFormat) {
+	async function handleExport() {
 		const datosConPorcentaje = filasFiltradas.map((r) => ({
 			...r,
 			porcentaje: totalGeneral > 0 ? ((r.total / totalGeneral) * 100).toFixed(2) + '%' : '0%'
@@ -51,8 +51,7 @@
 		const path = await exportData(
 			datosConPorcentaje,
 			columnasVisibles,
-			'ventas_metodos_pago',
-			format
+			'ventas_metodos_pago'
 		);
 		if (path) taxoLog.info(`Reporte de métodos de pago exportado: ${path}`, 'reportes');
 	}

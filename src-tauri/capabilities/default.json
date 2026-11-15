@@ -16,6 +16,7 @@
 		"core:webview:allow-create-webview",
 		"core:webview:allow-print",
 		"dialog:default",
+		"log:default",
 		"fs:default",
 		"fs:allow-read-file",
 		"fs:allow-write-file",
@@ -23,6 +24,9 @@
 		"fs:scope-desktop-recursive",
 		"fs:scope-document-recursive",
 		"fs:scope-download-recursive",
+		"fs:scope-temp-recursive",
+		"fs:allow-temp-write-recursive",
+		"fs:allow-temp-read-recursive",
 		"opener:default"
 	]
 }

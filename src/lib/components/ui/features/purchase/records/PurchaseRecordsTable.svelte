@@ -14,7 +14,7 @@
 	} from '$lib/features/purchase';
 	import { catalogoStore, tiposComprobanteOptions } from '$lib/features/catalogos';
 	import { taxoLog } from '$lib/features/taxoLog';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 
 	interface ColumnConfig extends CheckItem {
 		key: keyof Purchase;
@@ -88,8 +88,8 @@
 		isModalOpen = true;
 	}
 
-	async function handleExportFile(format: ExportFormat) {
-		const savedPath = await exportData(comprasFiltradas, columnasVisibles, 'compras', format);
+	async function handleExportFile() {
+		const savedPath = await exportData(comprasFiltradas, columnasVisibles, 'compras');
 		if (savedPath) {
 			taxoLog.info(`Exportado exitosamente en: ${savedPath}`, 'compras');
 		}

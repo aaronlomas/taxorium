@@ -6,7 +6,7 @@
 		IconAlertCircle
 	} from '@tabler/icons-svelte';
 	import { auditoriaStockStore } from '$lib/features/reports';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import type { CheckItem } from '$lib/components/core/primitives/data/TableFilter.svelte';
 	import Notifier from '$lib/components/core/primitives/feedback/Notifier.svelte';
@@ -89,7 +89,7 @@
 		auditoriaStockStore.load(fechaInicio, fechaFin);
 	}
 
-	async function handleExport(format: ExportFormat) {
+	async function handleExport() {
 		const datosExport = filasFiltradas.map((r) => ({
 			...r,
 			diagnostico: DIAGNOSTICO_CONFIG[r.estado_consistencia]?.label ?? r.estado_consistencia
@@ -97,8 +97,7 @@
 		const path = await exportData(
 			datosExport,
 			columnasVisibles,
-			'auditoria_consistencia_stock',
-			format
+			'auditoria_consistencia_stock'
 		);
 		if (path) taxoLog.info(`Reporte de consistencia de stock exportado: ${path}`, 'reportes');
 	}

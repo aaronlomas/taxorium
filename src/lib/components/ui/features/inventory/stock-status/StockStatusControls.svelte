@@ -7,9 +7,6 @@
 	import Search from '$lib/components/core/primitives/data/Search.svelte';
 	import Select from '$lib/components/core/primitives/forms/Select.svelte';
 	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
-	import Dropdown from '$lib/components/core/primitives/navigation/dropdown/Dropdown.svelte';
-	import DropdownItem from '$lib/components/core/primitives/navigation/dropdown/DropdownItem.svelte';
-	import type { ExportFormat } from '$lib/utilities/formats/export';
 
 	interface ColumnConfig extends CheckItem {
 		key: string;
@@ -23,7 +20,7 @@
 		onOpenInbound: () => void;
 		onOpenOutbound: () => void;
 		onOpenAdjustment: () => void;
-		onExport: (format: ExportFormat) => void;
+		onExport: () => void;
 	}
 
 	let {
@@ -85,19 +82,14 @@
 		</Hint>
 
 		<!-- Exportar reporte -->
-		<Dropdown
+		<button
+			type="button"
 			class="group flex cursor-pointer items-center gap-1.5 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary hover:bg-brand-bg-hover hover:text-brand-text-primary"
+			onclick={onExport}
 		>
-			{#snippet trigger()}
-				<IconDatabaseExport size={16} />
-				<span>Exportar</span>
-			{/snippet}
-			{#snippet menu()}
-				<DropdownItem onclick={() => onExport('xlsx')}>Excel (.xlsx)</DropdownItem>
-				<DropdownItem onclick={() => onExport('csv-comma')}>CSV (,)</DropdownItem>
-				<DropdownItem onclick={() => onExport('csv-semicolon')}>CSV (;)</DropdownItem>
-			{/snippet}
-		</Dropdown>
+			<IconDatabaseExport size={16} />
+			<span>Exportar</span>
+		</button>
 	{/snippet}
 
 	{#snippet filters()}

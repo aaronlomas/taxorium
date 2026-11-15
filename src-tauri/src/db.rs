@@ -2038,27 +2038,19 @@ fn seed_ubigeos(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
 }
 
 fn seed_series(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
-    let count: i64 = conn
-        .query_row("SELECT COUNT(*) FROM series", [], |row| row.get(0))
-        .unwrap_or(0);
-
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     {
-        // Solo se siembran todas las series cuando la tabla está vacía. Si ya
-        // existen, la migración 6 se encargó de agregar las faltantes sin
-        // re-crear series que el usuario haya renombrado.
-        if count == 0 {
-            let mut stmt = tx
-                .prepare(
-                    "INSERT INTO series (codigo, tipo_documento, descripcion, numero_actual)
-                     VALUES (?1, ?2, ?3, 1)",
-                )
-                .map_err(|e| e.to_string())?;
+        // Se siembran las series por defecto que no existan aún (INSERT OR IGNORE).
+        let mut stmt = tx
+            .prepare(
+                "INSERT OR IGNORE INTO series (codigo, tipo_documento, descripcion, numero_actual)
+                 VALUES (?1, ?2, ?3, 1)",
+            )
+            .map_err(|e| e.to_string())?;
 
-            for item in SERIES_DEFECTO {
-                stmt.execute(params![item.0, item.1, item.2])
-                    .map_err(|e| e.to_string())?;
-            }
+        for item in SERIES_DEFECTO {
+            stmt.execute(params![item.0, item.1, item.2])
+                .map_err(|e| e.to_string())?;
         }
 
         // Completa descripciones vacías de las series conocidas sin pisar las

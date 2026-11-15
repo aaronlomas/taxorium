@@ -41,6 +41,23 @@ pub struct Voucher {
     pub fecha_vencimiento: Option<String>,
 }
 
+/// Línea de detalle de un comprobante.
+///
+/// Las notas de venta no guardan XML firmado ni escriben en
+/// `comprobantes_detalles`; sus líneas viven en la comanda de restaurante
+/// asociada (`comandas.comprobante_id`). Este struct unifica ambos orígenes
+/// para que la previsualización pueda mostrar el detalle real.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct VoucherDetalle {
+    pub descripcion: String,
+    pub cantidad: f64,
+    pub precio_unitario: f64,
+    pub total: f64,
+    pub unidad: String,
+    /// Código de afectación del catálogo 07 de SUNAT.
+    pub afectacion: String,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct CreateVoucherPayload {
     pub fecha_de_emision: String,
@@ -171,6 +188,75 @@ pub fn core_get_vouchers(db: &Connection) -> Result<Vec<Voucher>, String> {
         vouchers.push(voucher.map_err(|e| e.to_string())?);
     }
     Ok(vouchers)
+}
+
+/// Obtiene las líneas de un comprobante.
+///
+/// Primero intenta `comprobantes_detalles`. Si no hay filas (caso de las notas
+/// de venta emitidas desde restaurante), recurre a los detalles de la comanda
+/// vinculada al comprobante. En ese caso el precio de la comanda ya incluye
+/// IGV y la afectación es siempre gravada (`10`).
+pub fn core_get_voucher_detalles(
+    db: &Connection,
+    voucher_id: i64,
+) -> Result<Vec<VoucherDetalle>, String> {
+    let mut stmt = db
+        .prepare(
+            "SELECT COALESCE(p.nombre, 'Producto'), cd.cantidad, cd.precio_unitario,
+                    cd.total, cd.afectacion_venta
+             FROM comprobantes_detalles cd
+             LEFT JOIN productos p ON p.id = cd.producto_id
+             WHERE cd.comprobante_id = ?1
+             ORDER BY cd.id",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let detalles = stmt
+        .query_map(params![voucher_id], |row| {
+            Ok(VoucherDetalle {
+                descripcion: row.get(0)?,
+                cantidad: row.get(1)?,
+                precio_unitario: row.get(2)?,
+                total: row.get(3)?,
+                unidad: "NIU".to_string(),
+                afectacion: row.get(4)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .filter_map(|r| r.ok())
+        .collect::<Vec<_>>();
+
+    if !detalles.is_empty() {
+        return Ok(detalles);
+    }
+
+    let mut stmt = db
+        .prepare(
+            "SELECT COALESCE(p.nombre, 'Producto'), d.cantidad, d.precio_unitario, d.importe
+             FROM comandas_detalles d
+             JOIN comandas c ON c.id = d.comanda_id
+             LEFT JOIN productos p ON p.id = d.producto_id
+             WHERE c.comprobante_id = ?1 AND d.estado != 'anulado'
+             ORDER BY d.id",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let detalles = stmt
+        .query_map(params![voucher_id], |row| {
+            Ok(VoucherDetalle {
+                descripcion: row.get(0)?,
+                cantidad: row.get(1)?,
+                precio_unitario: row.get(2)?,
+                total: row.get(3)?,
+                unidad: "NIU".to_string(),
+                afectacion: "10".to_string(),
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .filter_map(|r| r.ok())
+        .collect();
+
+    Ok(detalles)
 }
 
 /// Resultado de validar un payload de comprobante y armar su documento UBL.
@@ -407,10 +493,174 @@ fn preparar_factura(payload: &CreateVoucherPayload) -> Result<FacturaPreparada, 
 /// no se ha registrado. Es lo que alimenta el QR de la vista previa: el mismo
 /// valor que `core_create_voucher` guardará en `hash_cpe` al confirmar.
 pub fn core_preview_voucher_hash(payload: CreateVoucherPayload) -> Result<String, String> {
+    if payload.tipo_comprobante == "NV"
+        || payload.serie.to_uppercase().starts_with("NV")
+        || payload.serie.to_uppercase().starts_with('N')
+    {
+        return Ok(format!("NV-{}", payload.numero_comprobante));
+    }
     let preparada = preparar_factura(&payload)?;
     let raw_xml = generate_xml(&preparada.f_payload)?;
     let c14n_xml = canonicalize_xml(&raw_xml)?;
     Ok(hash_xml_sha256(&c14n_xml))
+}
+
+fn core_create_nota_venta(
+    db: &mut Connection,
+    payload: CreateVoucherPayload,
+) -> Result<Voucher, String> {
+    if !is_valid_serie(&payload.serie, "NV") {
+        return Err(format!(
+            "La serie {} no es válida para Nota de Venta.",
+            payload.serie
+        ));
+    }
+
+    let items = items_de_venta(payload.items.clone(), payload.tasa_icbper)?;
+    if items.is_empty() {
+        return Err("Una nota de venta no puede emitirse sin ítems.".into());
+    }
+    let totales = totales_de(&items);
+
+    let fecha_emision = parse_fecha_emision_iso(&payload.fecha_de_emision)
+        .unwrap_or_else(|_| payload.fecha_de_emision.clone());
+    let fecha_de_emision_db = normalizar_fecha_hora(&payload.fecha_de_emision)
+        .unwrap_or_else(|_| payload.fecha_de_emision.clone());
+
+    let forma_pago = if payload.forma_pago.trim().is_empty() {
+        "Contado".to_string()
+    } else {
+        payload.forma_pago.clone()
+    };
+    let pago_inicial = payload.pago_inicial.map(|m| m.0).unwrap_or(0.0);
+    let (estado_pago, monto_neto_pendiente) = if forma_pago == "Credito" {
+        let saldo = (totales.total_pagar - pago_inicial).max(0.0);
+        if saldo == 0.0 {
+            ("pagado".to_string(), None)
+        } else if pago_inicial > 0.0 {
+            ("parcial".to_string(), Some(Monto(saldo)))
+        } else {
+            ("pendiente".to_string(), Some(Monto(saldo)))
+        }
+    } else {
+        ("pagado".to_string(), None)
+    };
+
+    let hash_cpe = format!("NV-{}", payload.numero_comprobante);
+
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+
+    tx.execute(
+        "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, estado_pago, moneda, tipo_cambio, gravado, igv, total, forma_pago, monto_neto_pendiente, fecha_vencimiento, hash_cpe, xml_firmado, estado_sunat, estado_validez) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, NULL, 2, 'aceptado')",
+        params![
+            fecha_de_emision_db.clone(),
+            payload.cliente,
+            payload.numero_comprobante,
+            estado_pago,
+            payload.moneda,
+            payload.tipo_cambio.map(|t| t.0),
+            totales.base_gravada,
+            totales.igv,
+            totales.total_pagar,
+            forma_pago,
+            monto_neto_pendiente.map(|m| m.0),
+            payload.fecha_vencimiento,
+            hash_cpe,
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+
+    let id = tx.last_insert_rowid();
+
+    // Guardar cuotas si la venta es al crédito
+    if forma_pago == "Credito" {
+        if !payload.cuotas.is_empty() {
+            for cuota in &payload.cuotas {
+                let fv = parse_fecha_emision_iso(&cuota.fecha_vencimiento).unwrap_or_else(|_| {
+                    payload
+                        .fecha_vencimiento
+                        .clone()
+                        .unwrap_or_else(|| fecha_emision.clone())
+                });
+                tx.execute(
+                    "INSERT INTO cuotas (comprobante_id, numero, monto, fecha_vencimiento, estado) \
+                     VALUES (?1, ?2, ?3, ?4, 'pendiente')",
+                    params![id, cuota.numero, cuota.monto, fv],
+                )
+                .map_err(|e| format!("No se pudo registrar la cuota {}: {e}", cuota.numero))?;
+            }
+        } else if let Some(ref fv) = payload.fecha_vencimiento {
+            let saldo_credito = (totales.total_pagar - pago_inicial).max(0.0);
+            if saldo_credito > 0.0 {
+                tx.execute(
+                    "INSERT INTO cuotas (comprobante_id, numero, monto, fecha_vencimiento, estado) \
+                     VALUES (?1, 1, ?2, ?3, 'pendiente')",
+                    params![id, saldo_credito, fv],
+                )
+                .map_err(|e| format!("No se pudo registrar la cuota única de crédito: {e}"))?;
+            }
+        }
+    }
+
+    if pago_inicial > 0.0 {
+        tx.execute(
+            "INSERT INTO pagos (comprobante_id, monto, fecha_pago, metodo_pago, nota) \
+             VALUES (?1, ?2, ?3, ?4, 'Pago inicial')",
+            params![id, pago_inicial, fecha_emision.clone(), payload.metodo_pago],
+        )
+        .map_err(|e| format!("No se pudo registrar el pago inicial: {e}"))?;
+    }
+
+    // Avanza el número actual de la serie si el correlativo emitido lo supera.
+    tx.execute(
+        "UPDATE series SET numero_actual = ?1 WHERE codigo = ?2 AND numero_actual <= ?1",
+        params![payload.correlativo + 1, payload.serie.to_uppercase()],
+    )
+    .map_err(|e| e.to_string())?;
+
+    // Si hay una caja abierta, registrar el cobro en el arqueo del turno
+    let monto_cobrado = if forma_pago == "Credito" {
+        pago_inicial
+    } else if pago_inicial > 0.0 {
+        pago_inicial
+    } else {
+        totales.total_pagar
+    };
+    if monto_cobrado > 0.0 {
+        let _ = core_vincular_venta_a_caja_activa(
+            &tx,
+            id,
+            &payload.numero_comprobante,
+            &payload.cliente,
+            monto_cobrado,
+            &payload.metodo_pago,
+            &payload.emisor_razon_social,
+        );
+    }
+
+    tx.commit().map_err(|e| e.to_string())?;
+
+    Ok(Voucher {
+        id,
+        fecha_de_emision: fecha_de_emision_db,
+        cliente: payload.cliente,
+        numero_comprobante: payload.numero_comprobante,
+        estado_validez: "aceptado".to_string(),
+        estado_pago,
+        moneda: payload.moneda,
+        tipo_cambio: payload.tipo_cambio.map(|t| t.0),
+        gravado: totales.base_gravada,
+        igv: totales.igv,
+        total: totales.total_pagar,
+        monto_neto_pendiente: monto_neto_pendiente.map(|m| m.0),
+        forma_pago,
+        fecha_vencimiento: payload.fecha_vencimiento,
+        estado: true,
+        hash_cpe: Some(hash_cpe),
+        estado_sunat: 2,
+        codigo_cdr: None,
+        descripcion_cdr: None,
+    })
 }
 
 /// Inserta un comprobante en la tabla `comprobantes` y avanza el correlativo de
@@ -419,6 +669,12 @@ pub fn core_create_voucher(
     db: &mut Connection,
     payload: CreateVoucherPayload,
 ) -> Result<Voucher, String> {
+    if payload.tipo_comprobante == "NV"
+        || payload.serie.to_uppercase().starts_with("NV")
+        || payload.serie.to_uppercase().starts_with('N')
+    {
+        return core_create_nota_venta(db, payload);
+    }
     let FacturaPreparada {
         mut f_payload,
         fecha_emision,
@@ -608,6 +864,16 @@ pub fn get_vouchers(state: State<'_, AppState>) -> Result<Vec<Voucher>, String> 
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Database not initialized.")?;
     core_get_vouchers(db)
+}
+
+#[tauri::command]
+pub fn get_voucher_detalles(
+    id: i64,
+    state: State<'_, AppState>,
+) -> Result<Vec<VoucherDetalle>, String> {
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    core_get_voucher_detalles(db, id)
 }
 
 /// Calcula el digest del comprobante sin registrarlo, para que la ventana de

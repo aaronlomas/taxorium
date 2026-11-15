@@ -6,7 +6,7 @@
 	import StockStatusControls from './StockStatusControls.svelte';
 	import { stockStore, type StockStatus } from '$lib/features/inventory';
 	import { catalogoStore, getUnitDisplay } from '$lib/features/catalogos';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 
 	interface Props {
@@ -68,12 +68,11 @@
 		});
 	});
 
-	async function handleExport(format: ExportFormat) {
+	async function handleExport() {
 		const savedPath = await exportData(
 			stockFiltrado,
 			columnasVisibles,
-			'estado_inventario',
-			format
+			'estado_inventario'
 		);
 		if (savedPath) {
 			taxoLog.info(`Reporte de inventario exportado en: ${savedPath}`, 'inventario');

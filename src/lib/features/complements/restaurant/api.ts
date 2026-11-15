@@ -60,7 +60,10 @@ class RestaurantClient extends ApiClient {
 	async getComandaActiva(mesaId: number): Promise<Comanda | null> {
 		return this.request<Comanda | null>(
 			`api/restaurant/mesas/${mesaId}/comanda`,
-			'get_comanda_activa'
+			'get_comanda_activa',
+			{},
+			undefined,
+			{ id: mesaId }
 		);
 	}
 
@@ -78,7 +81,8 @@ class RestaurantClient extends ApiClient {
 			`api/restaurant/comandas/${comandaId}/detalles`,
 			'add_detalle',
 			{ method: 'POST' },
-			payload
+			payload,
+			{ id: comandaId }
 		);
 	}
 
@@ -90,7 +94,8 @@ class RestaurantClient extends ApiClient {
 			`api/restaurant/detalles/${detalleId}/estado`,
 			'update_detalle_estado',
 			{ method: 'PUT' },
-			payload
+			payload,
+			{ id: detalleId }
 		);
 	}
 
@@ -99,7 +104,8 @@ class RestaurantClient extends ApiClient {
 			`api/restaurant/mesas/${mesaId}/estado`,
 			'update_mesa_estado',
 			{ method: 'PUT' },
-			payload
+			payload,
+			{ id: mesaId }
 		);
 	}
 
@@ -108,7 +114,8 @@ class RestaurantClient extends ApiClient {
 			`api/restaurant/comandas/${comandaId}/finalizar`,
 			'finalizar_comanda',
 			{ method: 'POST' },
-			payload
+			payload,
+			{ id: comandaId }
 		);
 	}
 }

@@ -5,9 +5,6 @@
 		type CheckItem
 	} from '$lib/components/core/primitives/data/TableFilter.svelte';
 	import Search from '$lib/components/core/primitives/data/Search.svelte';
-	import Dropdown from '$lib/components/core/primitives/navigation/dropdown/Dropdown.svelte';
-	import DropdownItem from '$lib/components/core/primitives/navigation/dropdown/DropdownItem.svelte';
-	import type { ExportFormat } from '$lib/utilities/formats/export';
 
 	interface ColumnConfig extends CheckItem {
 		key: string;
@@ -18,7 +15,7 @@
 		searchTerm: string;
 		order?: 'asc' | 'desc';
 		onReload: () => void;
-		onExport: (format: ExportFormat) => void;
+		onExport: () => void;
 	}
 
 	let {
@@ -40,19 +37,14 @@
 			<IconRefresh size={16} />
 			<span>Recargar</span>
 		</button>
-		<Dropdown
+		<button
+			type="button"
 			class="group flex cursor-pointer items-center gap-1.5 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary hover:bg-brand-bg-hover hover:text-brand-text-primary"
+			onclick={onExport}
 		>
-			{#snippet trigger()}
-				<IconDatabaseExport size={16} />
-				<span>Exportar</span>
-			{/snippet}
-			{#snippet menu()}
-				<DropdownItem onclick={() => onExport('xlsx')}>Excel (.xlsx)</DropdownItem>
-				<DropdownItem onclick={() => onExport('csv-comma')}>CSV (,)</DropdownItem>
-				<DropdownItem onclick={() => onExport('csv-semicolon')}>CSV (;)</DropdownItem>
-			{/snippet}
-		</Dropdown>
+			<IconDatabaseExport size={16} />
+			<span>Exportar</span>
+		</button>
 		<TableFilter bind:items={columnas} storageKey="reporte_metodos_pago_v1" />
 		<TableFilter
 			label={order === 'asc' ? 'Creciente' : 'Decreciente'}

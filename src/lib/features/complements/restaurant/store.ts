@@ -1,4 +1,5 @@
 import { writable } from 'svelte/store';
+import { taxoLog } from '$lib/features/taxoLog';
 import { restaurantClient } from './api';
 import type {
 	Ambiente,
@@ -17,7 +18,29 @@ interface RestaurantState {
 	comandaActiva: Comanda | null;
 	loading: boolean;
 	loadingComanda: boolean;
-	error: string | null;
+}
+
+const LOG_SOURCE = 'restaurante';
+
+function toErrorMessage(error: unknown, fallback: string): string {
+	if (error instanceof Error) return error.message;
+	if (typeof error === 'string') return error;
+	if (
+		error &&
+		typeof error === 'object' &&
+		'message' in error &&
+		typeof error.message === 'string'
+	) {
+		return error.message;
+	}
+	return fallback;
+}
+
+/** Registra en el log cualquier fallo proveniente de la base de datos / backend. */
+function logDbError(error: unknown, fallback: string): string {
+	const message = toErrorMessage(error, fallback);
+	taxoLog.error(message, LOG_SOURCE);
+	return message;
 }
 
 function createRestaurantStore() {
@@ -26,12 +49,11 @@ function createRestaurantStore() {
 		mesaSeleccionada: null,
 		comandaActiva: null,
 		loading: false,
-		loadingComanda: false,
-		error: null
+		loadingComanda: false
 	});
 
 	async function cargarAmbientes() {
-		update((s) => ({ ...s, loading: true, error: null }));
+		update((s) => ({ ...s, loading: true }));
 		try {
 			const ambientes = await restaurantClient.getAmbientes();
 			update((s) => ({
@@ -44,11 +66,8 @@ function createRestaurantStore() {
 					: null
 			}));
 		} catch (e) {
-			update((s) => ({
-				...s,
-				loading: false,
-				error: e instanceof Error ? e.message : 'Error al cargar ambientes'
-			}));
+			update((s) => ({ ...s, loading: false }));
+			logDbError(e, 'Error al cargar ambientes');
 		}
 	}
 
@@ -58,16 +77,13 @@ function createRestaurantStore() {
 			return;
 		}
 
-		update((s) => ({ ...s, mesaSeleccionada: mesa, loadingComanda: true, error: null }));
+		update((s) => ({ ...s, mesaSeleccionada: mesa, loadingComanda: true }));
 		try {
 			const comanda = await restaurantClient.getComandaActiva(mesa.id);
 			update((s) => ({ ...s, comandaActiva: comanda, loadingComanda: false }));
 		} catch (e) {
-			update((s) => ({
-				...s,
-				loadingComanda: false,
-				error: e instanceof Error ? e.message : 'Error al obtener comanda'
-			}));
+			update((s) => ({ ...s, loadingComanda: false }));
+			logDbError(e, 'Error al obtener comanda');
 		}
 	}
 
@@ -79,10 +95,11 @@ function createRestaurantStore() {
 		let currentMesa: Mesa | null = null;
 		update((s) => {
 			currentMesa = s.mesaSeleccionada;
-			return { ...s, loadingComanda: true, error: null };
+			return { ...s, loadingComanda: true };
 		});
 
 		if (!currentMesa) {
+			update((s) => ({ ...s, loadingComanda: false }));
 			throw new Error('No hay mesa seleccionada');
 		}
 
@@ -98,16 +115,18 @@ function createRestaurantStore() {
 				mozo: payload.mozo ?? null
 			});
 
+			taxoLog.info(
+				`Comanda ${comanda.numero_comanda} creada para la mesa ${mesaId}`,
+				LOG_SOURCE
+			);
+
 			// Actualizar estado local y recargar mesas
 			update((s) => ({ ...s, comandaActiva: comanda, loadingComanda: false }));
 			await cargarAmbientes();
 			return comanda;
 		} catch (e) {
-			update((s) => ({
-				...s,
-				loadingComanda: false,
-				error: e instanceof Error ? e.message : 'Error al crear comanda'
-			}));
+			update((s) => ({ ...s, loadingComanda: false }));
+			logDbError(e, 'Error al crear comanda');
 			throw e;
 		}
 	}
@@ -136,6 +155,11 @@ function createRestaurantStore() {
 				notas: payload.notas ?? null
 			});
 
+			taxoLog.info(
+				`Producto "${nuevoDetalle.producto_nombre}" agregado a la comanda ${(currentComanda as Comanda).numero_comanda}`,
+				LOG_SOURCE
+			);
+
 			update((s) => {
 				if (!s.comandaActiva) return s;
 				return {
@@ -148,10 +172,7 @@ function createRestaurantStore() {
 			});
 			return nuevoDetalle;
 		} catch (e) {
-			update((s) => ({
-				...s,
-				error: e instanceof Error ? e.message : 'Error al agregar producto'
-			}));
+			logDbError(e, 'Error al agregar producto');
 			throw e;
 		}
 	}
@@ -159,6 +180,11 @@ function createRestaurantStore() {
 	async function cambiarEstadoDetalle(detalleId: number, estado: DetalleEstado) {
 		try {
 			const actualizado = await restaurantClient.updateDetalleEstado(detalleId, { estado });
+			taxoLog.info(
+				`Producto "${actualizado.producto_nombre}" actualizado a estado ${estado}`,
+				LOG_SOURCE
+			);
+
 			update((s) => {
 				if (!s.comandaActiva) return s;
 				return {
@@ -170,10 +196,7 @@ function createRestaurantStore() {
 				};
 			});
 		} catch (e) {
-			update((s) => ({
-				...s,
-				error: e instanceof Error ? e.message : 'Error al actualizar estado del producto'
-			}));
+			logDbError(e, 'Error al actualizar estado del producto');
 			throw e;
 		}
 	}
@@ -181,12 +204,10 @@ function createRestaurantStore() {
 	async function cambiarEstadoMesa(mesaId: number, estado: MesaEstado) {
 		try {
 			await restaurantClient.updateMesaEstado(mesaId, { estado });
+			taxoLog.info(`Mesa ${mesaId} actualizada a estado ${estado}`, LOG_SOURCE);
 			await cargarAmbientes();
 		} catch (e) {
-			update((s) => ({
-				...s,
-				error: e instanceof Error ? e.message : 'Error al actualizar estado de la mesa'
-			}));
+			logDbError(e, 'Error al actualizar estado de la mesa');
 			throw e;
 		}
 	}
@@ -195,10 +216,11 @@ function createRestaurantStore() {
 		let currentComanda: Comanda | null = null;
 		update((s) => {
 			currentComanda = s.comandaActiva;
-			return { ...s, loadingComanda: true, error: null };
+			return { ...s, loadingComanda: true };
 		});
 
 		if (!currentComanda) {
+			update((s) => ({ ...s, loadingComanda: false }));
 			throw new Error('No hay comanda activa para finalizar');
 		}
 
@@ -208,6 +230,13 @@ function createRestaurantStore() {
 				limpiar_mesa: limpiarMesa
 			});
 
+			taxoLog.info(
+				`Comanda ${(currentComanda as Comanda).numero_comanda} finalizada${
+					comprobanteId ? ` con comprobante ${comprobanteId}` : ''
+				}`,
+				LOG_SOURCE
+			);
+
 			update((s) => ({
 				...s,
 				comandaActiva: null,
@@ -216,11 +245,8 @@ function createRestaurantStore() {
 			}));
 			await cargarAmbientes();
 		} catch (e) {
-			update((s) => ({
-				...s,
-				loadingComanda: false,
-				error: e instanceof Error ? e.message : 'Error al finalizar comanda'
-			}));
+			update((s) => ({ ...s, loadingComanda: false }));
+			logDbError(e, 'Error al finalizar comanda');
 			throw e;
 		}
 	}
@@ -228,12 +254,10 @@ function createRestaurantStore() {
 	async function crearAmbiente(nombre: string, codigoSede?: string) {
 		try {
 			await restaurantClient.createAmbiente({ nombre, codigo_sede: codigoSede });
+			taxoLog.info(`Ambiente "${nombre}" creado`, LOG_SOURCE);
 			await cargarAmbientes();
 		} catch (e) {
-			update((s) => ({
-				...s,
-				error: e instanceof Error ? e.message : 'Error al crear ambiente'
-			}));
+			logDbError(e, 'Error al crear ambiente');
 			throw e;
 		}
 	}
@@ -245,12 +269,10 @@ function createRestaurantStore() {
 				numero,
 				capacidad
 			});
+			taxoLog.info(`Mesa "${numero}" creada en el ambiente ${ambienteId}`, LOG_SOURCE);
 			await cargarAmbientes();
 		} catch (e) {
-			update((s) => ({
-				...s,
-				error: e instanceof Error ? e.message : 'Error al crear mesa'
-			}));
+			logDbError(e, 'Error al crear mesa');
 			throw e;
 		}
 	}
@@ -258,12 +280,10 @@ function createRestaurantStore() {
 	async function actualizarMesa(mesaId: number, payload: UpdateMesaPayload) {
 		try {
 			await restaurantClient.updateMesa(mesaId, payload);
+			taxoLog.info(`Mesa ${mesaId} actualizada`, LOG_SOURCE);
 			await cargarAmbientes();
 		} catch (e) {
-			update((s) => ({
-				...s,
-				error: e instanceof Error ? e.message : 'Error al actualizar mesa'
-			}));
+			logDbError(e, 'Error al actualizar mesa');
 			throw e;
 		}
 	}
@@ -271,16 +291,14 @@ function createRestaurantStore() {
 	async function eliminarMesa(mesaId: number) {
 		try {
 			await restaurantClient.deleteMesa(mesaId);
+			taxoLog.info(`Mesa ${mesaId} eliminada`, LOG_SOURCE);
 			update((s) => ({
 				...s,
 				mesaSeleccionada: s.mesaSeleccionada?.id === mesaId ? null : s.mesaSeleccionada
 			}));
 			await cargarAmbientes();
 		} catch (e) {
-			update((s) => ({
-				...s,
-				error: e instanceof Error ? e.message : 'Error al eliminar mesa'
-			}));
+			logDbError(e, 'Error al eliminar mesa');
 			throw e;
 		}
 	}
@@ -304,8 +322,7 @@ function createRestaurantStore() {
 				mesaSeleccionada: null,
 				comandaActiva: null,
 				loading: false,
-				loadingComanda: false,
-				error: null
+				loadingComanda: false
 			})
 	};
 }

@@ -36,6 +36,17 @@ export interface VoucherItem {
 	descripcion: string;
 }
 
+/** Línea de detalle de un comprobante ya registrado. */
+export interface VoucherDetalle {
+	descripcion: string;
+	cantidad: number;
+	precio_unitario: number;
+	total: number;
+	unidad: string;
+	/** Código de afectación del catálogo 07 de SUNAT. */
+	afectacion: string;
+}
+
 export interface CreateVoucherPayload {
 	fecha_de_emision: string;
 	cliente: string;

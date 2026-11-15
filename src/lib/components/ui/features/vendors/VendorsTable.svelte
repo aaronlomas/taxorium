@@ -6,7 +6,7 @@
 	import { taxoLog } from '$lib/features/taxoLog';
 	import VendorsControls from './VendorsControls.svelte';
 	import VendorsModal from './VendorsModal.svelte';
-	import { exportData, type ExportFormat } from '$lib/utilities/formats/export';
+	import { exportData } from '$lib/utilities/formats/export';
 	import type { CheckItem } from '$lib/components/core/primitives/data/TableFilter.svelte';
 
 	interface ColumnConfig extends CheckItem {
@@ -86,12 +86,11 @@
 		isModalOpen = true;
 	}
 
-	async function handleExportFile(format: ExportFormat) {
+	async function handleExportFile() {
 		const savedPath = await exportData(
 			proveedoresFiltrados,
 			columnasVisibles,
-			'proveedores',
-			format
+			'proveedores'
 		);
 		if (savedPath) {
 			taxoLog.info(`Exportado exitosamente en: ${savedPath}`, 'proveedores');

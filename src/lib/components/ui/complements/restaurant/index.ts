@@ -1,7 +1,6 @@
 export { default as RestaurantView } from './RestaurantView.svelte';
-export { default as MesaGrid } from './MesaGrid.svelte';
-export { default as MesaCard } from './MesaCard.svelte';
-export { default as ComandaPanel } from './ComandaPanel.svelte';
-export { default as CerrarMesaModal } from './CerrarMesaModal.svelte';
-export { default as GestionMesasModal } from './GestionMesasModal.svelte';
-
+export { default as TableGrid } from './TableGrid.svelte';
+export { default as TableCard } from './TableCard.svelte';
+export { default as OrderPanel } from './OrderPanel.svelte';
+export { default as CloseTableModal } from './CloseTableModal.svelte';
+export { default as TableManagementModal } from './TableManagementModal.svelte';

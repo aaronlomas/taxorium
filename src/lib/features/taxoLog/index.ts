@@ -1,2 +1,3 @@
 export { taxoLog } from './store';
-export type { LogEntry, LogLevel } from './store';
+export { initGlobalLogHandlers } from './guards';
+export type { LogEntry, LogErrorInfo, LogLayer, LogLevel, LogOptions } from './store';
