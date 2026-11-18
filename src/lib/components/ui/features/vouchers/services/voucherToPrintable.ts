@@ -2,9 +2,14 @@ import { invoke } from '@tauri-apps/api/core';
 import { get } from 'svelte/store';
 import { tenantStore } from '$lib/features/tenant';
 import { voucherClient, type Voucher } from '$lib/features/vouchers';
-import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoiceTypes';
-import { extractDigestValue } from '$lib/components/ui/features/print/invoiceQr';
-import { formatAmountInWords } from '$lib/components/ui/features/print/amountToText';
+import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoice/invoiceTypes';
+import { extractDigestValue } from '$lib/components/ui/features/print/invoice/invoiceQr';
+import {
+	getTemplateKindForVoucher,
+	readStoredLogoLayout
+} from '$lib/components/ui/features/print/invoice/logoLayout';
+import { readStoredTextHeaderLayout } from '$lib/components/ui/features/print/invoice/textHeaderLayout';
+import { formatAmountInWords } from '$lib/components/ui/features/print/invoice/amountToText';
 import { formatFecha } from '$lib/components/ui/features/vouchers/state/voucherContext';
 
 /**
@@ -27,7 +32,8 @@ export async function voucherToPrintable(
 	const num = voucher.numero_comprobante?.toUpperCase() ?? '';
 	const isNotaCredito = num.startsWith('FC') || num.startsWith('BC');
 	const isNotaDebito = num.startsWith('FD') || num.startsWith('BD');
-	const isNotaVenta = num.startsWith('NV') || (num.startsWith('N') && !isNotaCredito && !isNotaDebito);
+	const isNotaVenta =
+		num.startsWith('NV') || (num.startsWith('N') && !isNotaCredito && !isNotaDebito);
 
 	let parsedItems: PrintableInvoiceData['items'] | null = null;
 	let parsedCliente: PrintableInvoiceData['cliente'] | null = null;
@@ -236,15 +242,7 @@ export async function voucherToPrintable(
 						? 'BOLETA DE VENTA ELECTRÓNICA'
 						: 'COMPROBANTE ELECTRÓNICO';
 
-	let savedLogoLayout = undefined;
-	if (typeof window !== 'undefined') {
-		try {
-			const raw = localStorage.getItem('taxorium_ticket_logo_layout');
-			if (raw) savedLogoLayout = JSON.parse(raw);
-		} catch {
-			// Ignorar si el parseo falla
-		}
-	}
+	const templateKind = getTemplateKindForVoucher(voucher.numero_comprobante ?? '', paperFormat);
 
 	return {
 		formato: paperFormat === 'ticket80mm' ? 'TICKET' : 'A4',
@@ -259,7 +257,8 @@ export async function voucherToPrintable(
 			ubigeo: tenant?.ubigeo ?? '',
 			telefono: tenant?.telefono ?? undefined,
 			email: tenant?.email ?? undefined,
-			logo_layout: savedLogoLayout
+			logo_layout: readStoredLogoLayout(templateKind),
+			text_header_layout: readStoredTextHeaderLayout(templateKind)
 		},
 		cliente: parsedCliente ?? {
 			tipo_doc: num.startsWith('F') ? 'RUC' : 'DNI',
@@ -299,4 +298,3 @@ export async function voucherToPrintable(
 		resolucion_sunat: 'Representación impresa de Comprobante de Pago Electrónico'
 	};
 }
-

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { confirm as tauriConfirm } from '@tauri-apps/plugin-dialog';
 	import { IconTrash, IconEdit } from '@tabler/icons-svelte';
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
 	import type { CheckItem } from '$lib/components/core/primitives/data/TableFilter.svelte';
@@ -122,10 +123,7 @@
 				);
 			}
 			if (result.failed > 0) {
-				taxoLog.warn(
-					`Importación finalizada con ${result.failed} fila(s) con error.`,
-					'clientes'
-				);
+				taxoLog.warn(`Importación finalizada con ${result.failed} fila(s) con error.`, 'clientes');
 				for (const issue of result.issues) {
 					taxoLog.error(`Fila ${issue.row}: ${issue.message}`, 'clientes');
 				}
@@ -138,15 +136,19 @@
 	}
 
 	async function handleDelete(id: number, nombre: string) {
-		if (confirm(`¿Estás seguro de eliminar el cliente "${nombre}"?`)) {
-			try {
-				await customerClient.deleteCustomer(id);
-				taxoLog.info(`Cliente '${nombre}' eliminado`, 'clientes');
-				await customersStore.load();
-			} catch (e: any) {
-				const msg = typeof e === 'string' ? e : (e?.message ?? 'Error al eliminar el cliente');
-				taxoLog.error(msg, 'clientes');
-			}
+		const confirmed = await tauriConfirm(`¿Estás seguro de eliminar el cliente "${nombre}"?`, {
+			title: 'Taxorium',
+			kind: 'warning'
+		});
+		if (!confirmed) return;
+
+		try {
+			await customerClient.deleteCustomer(id);
+			taxoLog.info(`Cliente '${nombre}' eliminado`, 'clientes');
+			await customersStore.load();
+		} catch (e: any) {
+			const msg = typeof e === 'string' ? e : (e?.message ?? 'Error al eliminar el cliente');
+			taxoLog.error(msg, 'clientes');
 		}
 	}
 

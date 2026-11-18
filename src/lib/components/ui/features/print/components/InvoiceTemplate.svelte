@@ -1,6 +1,20 @@
 <script lang="ts">
-	import type { PrintableInvoiceData, LogoPosition, LogoShape, LogoSize } from './invoiceTypes';
-	import { buildInvoiceQrString } from './invoiceQr';
+	import type {
+		PrintableInvoiceData,
+		LogoPosition,
+		LogoShape,
+		LogoSize,
+		PrintTemplateKind,
+		TextHeaderLayout
+	} from '../invoice/invoiceTypes';
+	import { buildInvoiceQrString } from '../invoice/invoiceQr';
+	import {
+		getEffectiveLogoDimensions,
+		getPaperKindForTemplate,
+		getTemplateKindFromPrintable,
+		resolveLogoLayout
+	} from '../invoice/logoLayout';
+	import { resolveTextHeaderLayout } from '../invoice/textHeaderLayout';
 	import QrCode from './QrCode.svelte';
 
 	interface Props {
@@ -10,55 +24,35 @@
 		 * la estructura de datos se mantendrá igual.
 		 */
 		data: PrintableInvoiceData;
+		/** Plantilla del logo. Si se omite, se infiere del comprobante. */
+		template?: PrintTemplateKind;
 		/** Posición del logo. Si se omite, se usa el layout guardado en el comprobante. */
 		logoPosition?: LogoPosition;
 		/** Forma del logo. Si se omite, se usa el layout guardado en el comprobante. */
 		logoShape?: LogoShape;
 		/** Tamaño del logo. Si se omite, se usa el layout guardado en el comprobante. */
 		logoSize?: LogoSize;
+		/** Ancho personalizado en px. Si se omite, se usa el layout guardado. */
+		logoWidth?: number;
+		/** Alto personalizado en px. Si se omite, se usa el layout guardado. */
+		logoHeight?: number;
+		/** Configuración del encabezado de texto. Si se omite, se resuelve del comprobante. */
+		textHeaderLayout?: TextHeaderLayout;
 	}
 
 	const {
 		data,
+		template,
 		logoPosition: logoPositionProp,
 		logoShape: logoShapeProp,
-		logoSize: logoSizeProp
+		logoSize: logoSizeProp,
+		logoWidth: logoWidthProp,
+		logoHeight: logoHeightProp,
+		textHeaderLayout
 	}: Props = $props();
 
-	const STORAGE_KEY = 'taxorium_ticket_logo_layout';
-
-	const getInitialLayout = () => {
-		const propLayout = data.empresa.logo_layout;
-		if (propLayout?.position || propLayout?.shape || propLayout?.size) {
-			return {
-				position: (propLayout.position ?? 'top') as LogoPosition,
-				shape: (propLayout.shape ?? 'circle') as LogoShape,
-				size: (propLayout.size ?? 'md') as LogoSize
-			};
-		}
-		if (typeof window !== 'undefined') {
-			try {
-				const saved = localStorage.getItem(STORAGE_KEY);
-				if (saved) {
-					const parsed = JSON.parse(saved);
-					return {
-						position: (parsed.position ?? 'top') as LogoPosition,
-						shape: (parsed.shape ?? 'circle') as LogoShape,
-						size: (parsed.size ?? 'md') as LogoSize
-					};
-				}
-			} catch {
-				// Ignorar error de acceso a localStorage
-			}
-		}
-		return {
-			position: 'top' as LogoPosition,
-			shape: 'circle' as LogoShape,
-			size: 'md' as LogoSize
-		};
-	};
-
-	const fallbackLayout = $derived(getInitialLayout());
+	const activeTemplate = $derived(template ?? getTemplateKindFromPrintable(data));
+	const fallbackLayout = $derived(resolveLogoLayout(activeTemplate, data.empresa.logo_layout));
 
 	const logoPosition = $derived(logoPositionProp ?? fallbackLayout.position);
 	const logoShape = $derived(logoShapeProp ?? fallbackLayout.shape);
@@ -79,6 +73,52 @@
 
 	const sizeBannerClass = $derived(
 		logoSize === 'sm' ? 'h-12 w-full' : logoSize === 'lg' ? 'h-20 w-full' : 'h-16 w-full'
+	);
+
+	/**
+	 * El ancho/alto que ve el usuario es el área visible del logo. El contenedor
+	 * tiene 1px de borde por lado, así que se compensan esos 2px para que el
+	 * área interior mida exactamente lo indicado por P/M/G o por los inputs.
+	 */
+	const LOGO_BORDER_PX = 2;
+
+	const effectiveLogoDimensions = $derived(
+		getEffectiveLogoDimensions(activeTemplate, logoPosition, logoSize, {
+			width: logoWidthProp ?? fallbackLayout.width,
+			height: logoHeightProp ?? fallbackLayout.height
+		})
+	);
+
+	const logoBoxStyle = $derived(
+		`width: ${effectiveLogoDimensions.width + LOGO_BORDER_PX}px; height: ${effectiveLogoDimensions.height + LOGO_BORDER_PX}px;`
+	);
+
+	/** El banner mantiene el ancho completo y solo toma el alto efectivo. */
+	const logoBannerStyle = $derived(
+		`height: ${effectiveLogoDimensions.height + LOGO_BORDER_PX}px; width: 100%;`
+	);
+
+	const resolvedTextHeader = $derived(
+		textHeaderLayout ??
+			resolveTextHeaderLayout(
+				activeTemplate,
+				getPaperKindForTemplate(activeTemplate),
+				logoPosition,
+				data.empresa.text_header_layout
+			)
+	);
+
+	const titleTextStyle = $derived(
+		`font-size: ${resolvedTextHeader.titleSize}px; letter-spacing: ${resolvedTextHeader.titleSpacing}px;`
+	);
+	const addressTextStyle = $derived(
+		`font-size: ${resolvedTextHeader.addressSize}px; font-weight: ${resolvedTextHeader.addressBold ? 700 : 400};`
+	);
+	const rucTextStyle = $derived(
+		`font-size: ${resolvedTextHeader.rucSize}px; font-weight: ${resolvedTextHeader.rucBold ? 700 : 400};`
+	);
+	const phoneTextStyle = $derived(
+		`font-size: ${resolvedTextHeader.phoneSize}px; font-weight: ${resolvedTextHeader.phoneBold ? 700 : 400};`
 	);
 
 	// Clases de tamaño para la cabecera A4
@@ -174,6 +214,7 @@
 		class="flex shrink-0 items-center justify-center overflow-hidden border border-neutral-300 bg-white shadow-2xs {isBanner
 			? 'rounded-lg'
 			: shapeClass} {sizeClass}"
+		style={isBanner ? logoBannerStyle : logoBoxStyle}
 	>
 		{#if data.empresa.logo_url}
 			<img
@@ -195,11 +236,11 @@
 {/snippet}
 
 {#snippet companyInfo()}
-	<h1 class="text-xl font-bold uppercase">{data.empresa.razon_social}</h1>
+	<h1 class="text-xl font-bold uppercase" style={titleTextStyle}>{data.empresa.razon_social}</h1>
 	<div class="leading-tight text-neutral-600">
-		<p>{data.empresa.direccion}</p>
-		{#if data.empresa.telefono}<p>Tel: {data.empresa.telefono}</p>{/if}
-		{#if data.empresa.email}<p>Email: {data.empresa.email}</p>{/if}
+		<p style={addressTextStyle}>{data.empresa.direccion}</p>
+		{#if data.empresa.telefono}<p style={phoneTextStyle}>Tel: {data.empresa.telefono}</p>{/if}
+		{#if data.empresa.email}<p style={addressTextStyle}>Email: {data.empresa.email}</p>{/if}
 	</div>
 {/snippet}
 
@@ -215,6 +256,7 @@
 				<div class="flex flex-col items-center gap-1.5 text-center">
 					<div
 						class="relative flex items-center justify-center overflow-hidden border border-neutral-300 bg-white shadow-2xs {shapeClass} {sizeTopClass}"
+						style={logoBoxStyle}
 					>
 						{#if data.empresa.logo_url}
 							<img
@@ -233,10 +275,14 @@
 					</div>
 
 					<div class="leading-tight">
-						<h1 class="text-sm font-bold uppercase">{data.empresa.razon_social}</h1>
-						<p>{data.empresa.direccion}</p>
-						<p class="font-semibold">RUC: {data.empresa.ruc}</p>
-						{#if data.empresa.telefono}<p>Tel: {data.empresa.telefono}</p>{/if}
+						<h1 class="text-sm font-bold uppercase" style={titleTextStyle}>
+							{data.empresa.razon_social}
+						</h1>
+						<p style={addressTextStyle}>{data.empresa.direccion}</p>
+						<p class="font-semibold" style={rucTextStyle}>RUC: {data.empresa.ruc}</p>
+						{#if data.empresa.telefono}<p style={phoneTextStyle}>
+								Tel: {data.empresa.telefono}
+							</p>{/if}
 					</div>
 				</div>
 			{:else if logoPosition === 'left'}
@@ -244,6 +290,7 @@
 				<div class="flex flex-row items-center gap-2.5 text-left">
 					<div
 						class="relative flex shrink-0 items-center justify-center overflow-hidden border border-neutral-300 bg-white shadow-2xs {shapeClass} {sizeLeftClass}"
+						style={logoBoxStyle}
 					>
 						{#if data.empresa.logo_url}
 							<img
@@ -262,12 +309,16 @@
 					</div>
 
 					<div class="min-w-0 flex-1 leading-tight">
-						<h1 class="text-xs leading-tight font-bold uppercase">{data.empresa.razon_social}</h1>
-						<p class="text-[11px] leading-tight text-neutral-800">{data.empresa.direccion}</p>
-						<p class="text-[11px] leading-tight font-semibold">RUC: {data.empresa.ruc}</p>
-						{#if data.empresa.telefono}<p class="text-[11px] leading-tight">
-								Tel: {data.empresa.telefono}
-							</p>{/if}
+						<h1 class="text-xs leading-tight font-bold uppercase" style={titleTextStyle}>
+							{data.empresa.razon_social}
+						</h1>
+						<p class="leading-tight text-neutral-800" style={addressTextStyle}>
+							{data.empresa.direccion}
+						</p>
+						<p class="leading-tight font-semibold" style={rucTextStyle}>RUC: {data.empresa.ruc}</p>
+						{#if data.empresa.telefono}
+							<p class="leading-tight" style={phoneTextStyle}>Tel: {data.empresa.telefono}</p>
+						{/if}
 					</div>
 				</div>
 			{:else}
@@ -275,6 +326,7 @@
 				<div class="flex flex-col items-center gap-1.5 text-center">
 					<div
 						class="relative flex items-center justify-center overflow-hidden rounded-lg border border-neutral-300 bg-white shadow-2xs {sizeBannerClass}"
+						style={logoBannerStyle}
 					>
 						{#if data.empresa.logo_url}
 							<img
@@ -293,10 +345,14 @@
 					</div>
 
 					<div class="leading-tight">
-						<h1 class="text-sm font-bold uppercase">{data.empresa.razon_social}</h1>
-						<p>{data.empresa.direccion}</p>
-						<p class="font-semibold">RUC: {data.empresa.ruc}</p>
-						{#if data.empresa.telefono}<p>Tel: {data.empresa.telefono}</p>{/if}
+						<h1 class="text-sm font-bold uppercase" style={titleTextStyle}>
+							{data.empresa.razon_social}
+						</h1>
+						<p style={addressTextStyle}>{data.empresa.direccion}</p>
+						<p class="font-semibold" style={rucTextStyle}>RUC: {data.empresa.ruc}</p>
+						{#if data.empresa.telefono}<p style={phoneTextStyle}>
+								Tel: {data.empresa.telefono}
+							</p>{/if}
 					</div>
 				</div>
 			{/if}
@@ -469,7 +525,7 @@
 				{/if}
 
 				<div class="min-w-62.5 rounded-lg border-2 border-neutral-800 p-4 text-center">
-					<p class="mb-2 text-lg font-bold">RUC: {data.empresa.ruc}</p>
+					<p class="mb-2 font-bold" style={rucTextStyle}>RUC: {data.empresa.ruc}</p>
 					<p class="mb-2 bg-neutral-100 py-1 text-lg font-bold uppercase">
 						{data.tipo_comprobante}
 					</p>
@@ -612,9 +668,7 @@
 						</tr>
 						<tr>
 							<td class="py-1 text-right font-semibold">Op. Exoneradas:</td>
-							<td class="py-1 text-right"
-								>{formatCurrency(totalExonerado, data.totales.moneda)}</td
-							>
+							<td class="py-1 text-right">{formatCurrency(totalExonerado, data.totales.moneda)}</td>
 						</tr>
 						<tr>
 							<td class="py-1 text-right font-semibold">IGV (18%):</td>

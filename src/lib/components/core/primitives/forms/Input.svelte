@@ -95,7 +95,7 @@
 
 <div class="grid w-full {containerClass}">
 	{#if label}
-		<label for={id} class="block text-sm text-brand-text-secondary">
+		<label for={id} class="block text-sm font-medium text-brand-text-secondary">
 			{label}{#if required}<span class="text-red-500"> *</span>{/if}
 		</label>
 	{/if}

@@ -249,13 +249,13 @@
 			</div>
 
 			<div class="flex justify-end">
-				<button
+				<Button
 					type="button"
+          variant="outline"
 					onclick={onClose}
-					class="rounded-sm border border-brand-border px-4 py-1.5 text-sm text-brand-text-primary hover:bg-brand-bg-hover"
 				>
 					Cerrar
-				</button>
+				</Button>
 			</div>
 		{/if}
 	</div>

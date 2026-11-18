@@ -1,10 +1,20 @@
 <script lang="ts">
 	import InvoiceTemplate from './InvoiceTemplate.svelte';
-	import InvoiceHeader from './settings/InvoiceHeader.svelte';
-	import type { PrintableInvoiceData, LogoPosition, LogoShape, LogoSize } from './invoiceTypes';
+	import InvoiceHeader from '../settings/InvoiceHeader.svelte';
+	import type {
+		PrintableInvoiceData,
+		LogoPosition,
+		LogoShape,
+		LogoSize,
+		PrintTemplateKind,
+		TextHeaderLayout
+	} from '../invoice/invoiceTypes';
 	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
+	import { templateEditor } from '$lib/features/print';
+
+	const { editTemplateEnabled } = templateEditor;
 	// Datos de prueba para FACTURA
-	const dummyFactura: PrintableInvoiceData = {
+	let dummyFactura = $state<PrintableInvoiceData>({
 		formato: 'A4',
 		tipo_comprobante: 'Factura Electrónica',
 		serie_correlativo: 'F001-00000123',
@@ -49,10 +59,10 @@
 		forma_pago: 'Efectivo - Contado',
 		estado_pago: 'Pagado',
 		hash_cpe: 'x8+ABcDeFgHiJkLmNoPqRsTuVwXyZ='
-	};
+	});
 
 	// Datos de prueba para TICKET
-	const dummyTicket: PrintableInvoiceData = {
+	let dummyTicket = $state<PrintableInvoiceData>({
 		formato: 'TICKET',
 		tipo_comprobante: 'Boleta de Venta Electrónica',
 		serie_correlativo: 'B001-00000456',
@@ -90,10 +100,10 @@
 		forma_pago: 'Efectivo - Contado',
 		estado_pago: 'Pagado',
 		hash_cpe: 'y9+BCdEfGhIjKkLmMNoPqRsTuVwXyZ='
-	};
+	});
 
 	// Datos de prueba para BOLETA
-	const dummyBoleta: PrintableInvoiceData = {
+	let dummyBoleta = $state<PrintableInvoiceData>({
 		tipo_comprobante: 'Boleta de Venta Electrónica',
 		serie_correlativo: 'B001-00000456',
 		fecha_emision: '2023-10-25 15:00:00',
@@ -130,16 +140,22 @@
 		forma_pago: 'Efectivo - Contado',
 		estado_pago: 'Pagado',
 		hash_cpe: 'y9+BCdEfGhIjKkLmMNoPqRsTuVwXyZ='
-	};
+	});
 
-	let tipoPrueba = $state<'factura' | 'boleta' | 'ticket'>('ticket');
-	let dummyData = $derived(
-		tipoPrueba === 'factura' ? dummyFactura : tipoPrueba === 'boleta' ? dummyBoleta : dummyTicket
-	);
+	let tipoPrueba = $state<PrintTemplateKind>('ticket');
+	let dummyData = $state<PrintableInvoiceData>(dummyTicket);
+
+	$effect(() => {
+		dummyData =
+			tipoPrueba === 'factura' ? dummyFactura : tipoPrueba === 'boleta' ? dummyBoleta : dummyTicket;
+	});
 
 	let logoPosition = $state<LogoPosition>('top');
 	let logoShape = $state<LogoShape>('circle');
 	let logoSize = $state<LogoSize>('md');
+	let logoWidth = $state<number | undefined>(undefined);
+	let logoHeight = $state<number | undefined>(undefined);
+	let textHeaderLayout = $state<TextHeaderLayout>();
 </script>
 
 <div class="flex h-full flex-col bg-brand-bg-secondary text-brand-text-primary">
@@ -185,20 +201,40 @@
 
 	<!-- Contenedor scrolleable que muestra el template en el centro -->
 
-	<div class="grid min-h-0 grid-cols-[1fr_240px] py-1">
+	<div class="grid min-h-0 {$editTemplateEnabled ? 'grid-cols-[1fr_240px]' : 'grid-cols-1'} py-1">
 		<Scroll orientation="both" class="min-h-0 min-w-0" contentClass="w-max min-w-full">
 			<!-- Envolvemos el template para aislarlo visualmente -->
 			<div class="max-w-4xl shadow">
-				<InvoiceTemplate data={dummyData} {logoPosition} {logoShape} {logoSize} />
+				<InvoiceTemplate
+					data={dummyData}
+					template={tipoPrueba}
+					{logoPosition}
+					{logoShape}
+					{logoSize}
+					{logoWidth}
+					{logoHeight}
+					{textHeaderLayout}
+				/>
 			</div>
 		</Scroll>
-		<!-- Panel de controles de edición -->
-		<div
-			class="h-full w-full rounded border border-brand-border bg-brand-bg-secondary p-1 text-sm text-brand-text-secondary"
-		>
-			<h1 class="text-center">Ajustes</h1>
+		{#if $editTemplateEnabled}
+			<!-- Panel de controles de edición -->
+			<div
+				class="h-full w-full rounded border border-brand-border bg-brand-bg-secondary p-1 text-sm text-brand-text-secondary"
+			>
+				<h1 class="text-center">Ajustes de Plantilla</h1>
 
-			<InvoiceHeader data={dummyData} bind:logoPosition bind:logoShape bind:logoSize />
-		</div>
+				<InvoiceHeader
+					bind:data={dummyData}
+					template={tipoPrueba}
+					bind:logoPosition
+					bind:logoShape
+					bind:logoSize
+					bind:logoWidth
+					bind:logoHeight
+					bind:textHeaderLayout
+				/>
+			</div>
+		{/if}
 	</div>
 </div>

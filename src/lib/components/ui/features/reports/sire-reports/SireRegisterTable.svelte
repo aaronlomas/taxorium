@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
+	import Badge from '$lib/components/core/primitives/feedback/Badge.svelte';
 
 	interface ColumnConfig {
 		id: string;
@@ -117,11 +118,12 @@
 					{/if}
 					{#if columnas.find((c) => c.id === 'estado_validez')?.checked}
 						{#snippet cVal()}
-							<span
-								class="inline-flex rounded-full border border-sky-500/20 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-400 capitalize"
+							<Badge
+								variant={r.estado_validez === 'anulado' ? 'basic' : 'info'}
+								textClass="capitalize"
 							>
 								{r.estado_validez}
-							</span>
+							</Badge>
 						{/snippet}
 						{@render cell({ children: cVal })}
 					{/if}

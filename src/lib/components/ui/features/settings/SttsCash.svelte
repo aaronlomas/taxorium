@@ -28,7 +28,7 @@
 <div class="flex flex-col gap-2 bg-brand-bg-secondary p-2 text-sm text-brand-text-primary">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div class="flex items-center gap-1.5">
-			<h1 class="font-bold text-brand-text-secondary">- CONTROL DE CAJA Y TURNOS</h1>
+			<h1 class="font-bold text-brand-text-secondary">- CONTROL DE CAJA</h1>
 			<button
 				type="button"
 				class="text-brand-text-secondary hover:text-brand-text-primary transition-colors cursor-pointer"

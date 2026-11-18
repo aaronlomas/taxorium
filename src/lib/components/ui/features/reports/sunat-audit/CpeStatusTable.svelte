@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
+	import Badge, { type BadgeVariant } from '$lib/components/core/primitives/feedback/Badge.svelte';
 
 	interface ColumnConfig {
 		id: string;
@@ -16,12 +17,12 @@
 
 	let { filasFiltradas, columnas, columnasVisibles }: Props = $props();
 
-	const ESTADO_SUNAT_LABEL: Record<number, { label: string; clase: string }> = {
-		0: { label: 'Pendiente', clase: 'text-amber-400 border-amber-500/20 bg-amber-500/10' },
-		1: { label: 'Enviado', clase: 'text-sky-400 border-sky-500/20 bg-sky-500/10' },
-		2: { label: 'Aceptado', clase: 'text-emerald-400 border-emerald-500/20 bg-emerald-500/10' },
-		3: { label: 'Rechazado', clase: 'text-rose-400 border-rose-500/20 bg-rose-500/10' },
-		4: { label: 'Anulado', clase: 'text-neutral-400 border-neutral-500/20 bg-neutral-500/10' }
+	const ESTADO_SUNAT_LABEL: Record<number, { label: string; variant: BadgeVariant }> = {
+		0: { label: 'Pendiente', variant: 'warning' },
+		1: { label: 'Enviado', variant: 'info' },
+		2: { label: 'Aceptado', variant: 'success' },
+		3: { label: 'Rechazado', variant: 'alert' },
+		4: { label: 'Anulado', variant: 'basic' }
 	};
 
 	function soles(val: number) {
@@ -70,7 +71,10 @@
 	{#snippet body()}
 		{#if filasFiltradas.length === 0}
 			<tr>
-				<td colspan={columnasVisibles.length} class="py-8 text-center text-sm text-neutral-500">
+				<td
+					colspan={columnasVisibles.length}
+					class="py-8 text-center text-sm text-brand-text-secondary"
+				>
 					No se encontraron comprobantes con los filtros seleccionados.
 				</td>
 			</tr>
@@ -78,7 +82,7 @@
 			{#each filasFiltradas as c (c.id)}
 				{@const estadoInfo = ESTADO_SUNAT_LABEL[c.estado_sunat] ?? {
 					label: 'Desconocido',
-					clase: 'text-neutral-400 border-neutral-500/20 bg-neutral-500/10'
+					variant: 'basic' as BadgeVariant
 				}}
 				{#snippet rowData()}
 					{#if columnas.find((col) => col.id === 'fecha_de_emision')?.checked}
@@ -111,24 +115,20 @@
 					{/if}
 					{#if columnas.find((col) => col.id === 'estado_validez')?.checked}
 						{#snippet cDoc()}
-							<span
-								class="inline-flex rounded-full border px-2 py-0.5 text-[11px] capitalize {c.estado_validez ===
-								'anulado'
-									? 'border-neutral-500/20 bg-neutral-500/10 text-neutral-400'
-									: 'border-sky-500/20 bg-sky-500/10 text-sky-400'}"
+							<Badge
+								variant={c.estado_validez === 'anulado' ? 'basic' : 'info'}
+								textClass="capitalize"
 							>
 								{c.estado_validez}
-							</span>
+							</Badge>
 						{/snippet}
 						{@render cell({ children: cDoc })}
 					{/if}
 					{#if columnas.find((col) => col.id === 'estado_sunat')?.checked}
 						{#snippet cSun()}
-							<span
-								class="inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium {estadoInfo.clase}"
-							>
+							<Badge variant={estadoInfo.variant}>
 								{estadoInfo.label}
-							</span>
+							</Badge>
 						{/snippet}
 						{@render cell({ children: cSun })}
 					{/if}

@@ -16,7 +16,7 @@
 	import { tenantStore } from '$lib/features/tenant';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import { voucherClient, type Voucher } from '$lib/features/vouchers';
-	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoiceTypes';
+	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoice/invoiceTypes';
 	import { saveVoucherFile } from '../services/voucherFile';
 	import { voucherToPrintable } from '../services/voucherToPrintable';
 

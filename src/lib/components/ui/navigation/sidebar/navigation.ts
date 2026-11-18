@@ -22,7 +22,7 @@ import CashSessionsView from '../../features/reports/cash-sessions/CashSessionsV
 import CustomersView from '../../features/customers/CustomersView.svelte';
 import VendorsView from '../../features/vendors/VendorsView.svelte';
 import InventoryView from '../../features/inventory/InventoryView.svelte';
-import DesignerPreviewView from '../../features/print/DesignerPreviewView.svelte';
+import DesignerPreviewView from '../../features/print/components/DesignerInvoiceView.svelte';
 import PanelSalesView from '../../features/sales/panel/SalesView.svelte';
 import SalesReceiptView from '../../features/vouchers/components/SalesReceiptView.svelte';
 import InvoiceView from '../../features/vouchers/components/InvoiceView.svelte';
@@ -121,7 +121,7 @@ export const navegacionRegistros: ElementoNavegacion[] = [
 			{ nombre: 'Lista de Compras', vista: PurchaseRecordsView }
 		]
 	},
-	{ nombre: 'Editar Plantillas', icono: IconFileInvoice, vista: DesignerPreviewView }
+	{ nombre: 'Plantillas', icono: IconFileInvoice, vista: DesignerPreviewView }
 ];
 
 // Opciones para el panel de Rubros (módulos sectoriales)

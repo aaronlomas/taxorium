@@ -16,3 +16,4 @@ export * from './inventory';
 export * from './reports';
 export * from './dashboard';
 export * from './complements';
+export * from './print';

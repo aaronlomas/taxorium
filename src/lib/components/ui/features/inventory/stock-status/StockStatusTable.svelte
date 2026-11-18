@@ -3,6 +3,7 @@
 	import { IconAdjustments, IconHistory } from '@tabler/icons-svelte';
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
 	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+	import Badge from '$lib/components/core/primitives/feedback/Badge.svelte';
 	import StockStatusControls from './StockStatusControls.svelte';
 	import { stockStore, type StockStatus } from '$lib/features/inventory';
 	import { catalogoStore, getUnitDisplay } from '$lib/features/catalogos';
@@ -69,11 +70,7 @@
 	});
 
 	async function handleExport() {
-		const savedPath = await exportData(
-			stockFiltrado,
-			columnasVisibles,
-			'estado_inventario'
-		);
+		const savedPath = await exportData(stockFiltrado, columnasVisibles, 'estado_inventario');
 		if (savedPath) {
 			taxoLog.info(`Reporte de inventario exportado en: ${savedPath}`, 'inventario');
 		}
@@ -261,23 +258,11 @@
 						{#if columnas.find((c) => c.id === 'estado')?.checked}
 							{#snippet cEstado()}
 								{#if item.stock_actual <= 0}
-									<span
-										class="rounded-md border border-rose-500/20 bg-rose-500/10 px-2 py-0.5 text-xs font-medium text-rose-400"
-									>
-										Agotado
-									</span>
+									<Badge variant="alert">Agotado</Badge>
 								{:else if item.alerta_stock}
-									<span
-										class="rounded-md border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-400"
-									>
-										Bajo Stock
-									</span>
+									<Badge variant="warning">Bajo Stock</Badge>
 								{:else}
-									<span
-										class="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-400"
-									>
-										Óptimo
-									</span>
+									<Badge variant="success">Óptimo</Badge>
 								{/if}
 							{/snippet}
 							{@render cell({ children: cEstado })}
@@ -289,7 +274,7 @@
 									<button
 										type="button"
 										onclick={() => onViewKardex(item)}
-										class="cursor-pointer rounded-lg p-1.5 text-sky-400 hover:bg-sky-500/10"
+										class="cursor-pointer rounded-lg p-1.5 hover:bg-brand-bg-hover"
 									>
 										<IconHistory size={16} />
 									</button>
@@ -298,7 +283,7 @@
 									<button
 										type="button"
 										onclick={() => onOpenAdjustment(item)}
-										class="cursor-pointer rounded-lg p-1.5 text-amber-400 hover:bg-amber-500/10"
+										class="cursor-pointer rounded-lg p-1.5 hover:bg-brand-bg-hover"
 									>
 										<IconAdjustments size={16} />
 									</button>

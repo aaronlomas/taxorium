@@ -120,7 +120,6 @@
 		<div class="flex flex-col border-l border-brand-border bg-brand-bg-secondary">
 			<button
 				aria-label="Incrementar"
-				title="Incrementar"
 				type="button"
 				tabindex="-1"
 				{disabled}
@@ -133,7 +132,6 @@
 			</button>
 			<button
 				aria-label="Decrementar"
-				title="Decrementar"
 				type="button"
 				tabindex="-1"
 				{disabled}

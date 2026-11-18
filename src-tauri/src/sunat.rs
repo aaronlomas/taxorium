@@ -698,10 +698,26 @@ pub struct EnviarBajaPayload {
 pub struct ResultadoBaja {
     /// Ticket SUNAT para consultar el estado de forma asíncrona.
     pub ticket: String,
+    /// Identificador del resumen enviado (RA-YYYYMMDD-N).
+    pub id_baja: String,
     /// Código de CDR una vez consultado el ticket (si está disponible).
     pub codigo: String,
     /// Descripción del CDR.
     pub descripcion: String,
+    /// `true` si SUNAT aún no confirma (ticket vigente, reintentar la consulta luego).
+    pub pendiente: bool,
+}
+
+/// Payload para el comando `consultar_baja_sunat`.
+#[derive(Debug, Deserialize)]
+pub struct ConsultarBajaPayload {
+    pub ruc: String,
+    pub usuario_sol: String,
+    pub clave_sol: String,
+    /// "beta" | "produccion"
+    pub ambiente: String,
+    /// ID del comprobante en la BD local.
+    pub voucher_id: i64,
 }
 
 impl AmbienteSunat {
@@ -992,27 +1008,259 @@ async fn consultar_ticket_sunat(
         parsear_cdr(&cdr_xml).ok()
     })();
 
-    // Solo statusCode "0" es éxito. Cualquier otro código es error o rechazo (99, 0127, etc.)
-    if status_code != "0" {
-        return Err(format!(
-            "SUNAT rechazó el comprobante (statusCode {}). Respuesta: {}",
-            status_code,
-            cdr_opt
-                .as_ref()
-                .map(|c| c.descripcion.as_str())
-                .unwrap_or("sin detalle")
-        ));
+    // Si SUNAT adjuntó el CDR, ese es el resultado real del procesamiento, sea
+    // aceptado (0) o rechazado (99, 0127, etc.). Se devuelve como resultado para
+    // poder persistir el rechazo en lugar de dejar la baja pendiente para siempre.
+    if let Some(cdr) = cdr_opt {
+        return Ok(cdr);
     }
 
-    // Éxito: devolver CDR real si está disponible, o CDR sintético
-    Ok(cdr_opt.unwrap_or_else(|| CdrSunat {
+    if status_code != "0" {
+        return Ok(CdrSunat {
+            codigo: status_code.clone(),
+            descripcion: format!(
+                "SUNAT devolvió el estado {status_code} sin CDR adjunto. Revise la baja en SOL."
+            ),
+            xml_cdr: resp_xml.clone(),
+        });
+    }
+
+    // Éxito sin CDR adjunto: CDR sintético
+    Ok(CdrSunat {
         codigo: "0".to_string(),
         descripcion: format!(
             "Aceptado por SUNAT vía procesamiento asíncrono (statusCode: {}).",
             status_code
         ),
         xml_cdr: resp_xml.clone(),
-    }))
+    })
+}
+
+/// Errores de SUNAT que no son un rechazo del comprobante y admiten reintento.
+/// El caso típico es el 0135 ("No se pudo encolar el pedido").
+fn es_error_transitorio_sunat(mensaje: &str) -> bool {
+    let m = mensaje.to_lowercase();
+    m.contains("no se pudo encolar el pedido")
+        || m.contains("0135")
+        || m.contains("error de red")
+        || m.contains("timed out")
+        || m.contains("tiempo de espera")
+        || m.contains("connection")
+        || m.contains("502")
+        || m.contains("503")
+        || m.contains("504")
+}
+
+/// Registra en `anulaciones` la baja ya enviada a SUNAT, todavía sin CDR.
+///
+/// Guardar el ticket permite retomarla después con `consultar_baja_sunat`
+/// sin volver a enviar el resumen, evitando duplicados y pérdida del rastro.
+fn persistir_baja_pendiente(
+    db: &rusqlite::Connection,
+    voucher_id: i64,
+    motivo: &str,
+    id_baja: &str,
+    ticket: &str,
+    xml_firmado: &str,
+) -> Result<(), String> {
+    // Si había una anulación local previa, se convierte en la baja en curso.
+    let actualizada = db
+        .execute(
+            "UPDATE anulaciones SET
+                tipo = 'baja', motivo = ?1, id_baja = ?2, ticket = ?3,
+                codigo_cdr = NULL, descripcion_cdr = NULL, xml_cdr = NULL,
+                xml_baja_firmado = ?4, fecha_anulacion = datetime('now')
+             WHERE comprobante_id = ?5 AND tipo = 'local'",
+            rusqlite::params![motivo, id_baja, ticket, xml_firmado, voucher_id],
+        )
+        .map_err(|e| e.to_string())?;
+
+    if actualizada > 0 {
+        return Ok(());
+    }
+
+    db.execute(
+        "INSERT INTO anulaciones (
+            comprobante_id, tipo, motivo, id_baja, ticket, xml_baja_firmado, fecha_anulacion
+        ) VALUES (?1, 'baja', ?2, ?3, ?4, ?5, datetime('now'))",
+        rusqlite::params![voucher_id, motivo, id_baja, ticket, xml_firmado],
+    )
+    .map_err(|e| format!("Error al registrar la baja pendiente: {e}"))?;
+
+    Ok(())
+}
+
+/// Persiste el CDR de una baja: actualiza el comprobante y la fila de `anulaciones`.
+///
+/// Una baja rechazada no invalida el comprobante original: este sigue aceptado y
+/// vigente, solo se registra el rechazo de la baja en `anulaciones`.
+fn aplicar_cdr_baja(
+    db: &rusqlite::Connection,
+    voucher_id: i64,
+    ticket: &str,
+    cdr: &CdrSunat,
+) -> Result<(), String> {
+    if cdr.codigo == "0" {
+        // estado_sunat: 4 = anulado
+        db.execute(
+            "UPDATE comprobantes SET estado_validez = 'anulado', estado_sunat = 4 WHERE id = ?1",
+            [voucher_id],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    let actualizada = db
+        .execute(
+            "UPDATE anulaciones SET
+                tipo = 'baja', codigo_cdr = ?1, descripcion_cdr = ?2, xml_cdr = ?3,
+                fecha_anulacion = datetime('now')
+             WHERE comprobante_id = ?4 AND ticket = ?5",
+            rusqlite::params![cdr.codigo, cdr.descripcion, cdr.xml_cdr, voucher_id, ticket],
+        )
+        .map_err(|e| e.to_string())?;
+
+    if actualizada == 0 {
+        db.execute(
+            "INSERT INTO anulaciones (
+                comprobante_id, tipo, motivo, ticket, codigo_cdr, descripcion_cdr, xml_cdr, fecha_anulacion
+            ) VALUES (?1, 'baja', 'Anulación procesada por SUNAT', ?2, ?3, ?4, ?5, datetime('now'))",
+            rusqlite::params![
+                voucher_id,
+                ticket,
+                cdr.codigo,
+                cdr.descripcion,
+                cdr.xml_cdr
+            ],
+        )
+        .map_err(|e| format!("Error al registrar el resultado de la baja: {e}"))?;
+    }
+
+    Ok(())
+}
+
+/// Consulta el ticket de una baja hasta obtener el CDR.
+///
+/// Si SUNAT sigue procesando (o el servicio no responde), devuelve
+/// `pendiente = true` conservando el ticket para reintentar la consulta.
+async fn esperar_cdr_baja(
+    creds: &CredencialesSunat,
+    ambiente: AmbienteSunat,
+    voucher_id: i64,
+    ticket: &str,
+    id_baja: &str,
+    db_state: &State<'_, crate::AppState>,
+) -> Result<ResultadoBaja, String> {
+    let mut cdr_result: Option<CdrSunat> = None;
+    let mut ultimo_error = String::new();
+
+    // 5 intentos con pausa creciente (3s, 5s, 7s, 9s, 11s)
+    for intento in 0..5u32 {
+        tokio::time::sleep(tokio::time::Duration::from_secs(3 + intento as u64 * 2)).await;
+        match consultar_ticket_sunat(creds, ambiente, ticket).await {
+            Ok(cdr) => {
+                cdr_result = Some(cdr);
+                break;
+            }
+            // 98: SUNAT todavía está procesando el resumen.
+            Err(e) if e.contains("código 98") || es_error_transitorio_sunat(&e) => {
+                ultimo_error = e;
+                continue;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+
+    let Some(cdr) = cdr_result else {
+        return Ok(ResultadoBaja {
+            ticket: ticket.to_string(),
+            id_baja: id_baja.to_string(),
+            codigo: String::new(),
+            descripcion: if ultimo_error.is_empty() {
+                "SUNAT aún no confirma el procesamiento de la baja.".to_string()
+            } else {
+                ultimo_error
+            },
+            pendiente: true,
+        });
+    };
+
+    {
+        let mut db_guard = db_state
+            .db
+            .lock()
+            .map_err(|_| "Error al bloquear la base de datos".to_string())?;
+        let db = db_guard
+            .as_mut()
+            .ok_or("Base de datos no inicializada".to_string())?;
+        aplicar_cdr_baja(db, voucher_id, ticket, &cdr)?;
+    }
+
+    Ok(ResultadoBaja {
+        ticket: ticket.to_string(),
+        id_baja: id_baja.to_string(),
+        codigo: cdr.codigo,
+        descripcion: cdr.descripcion,
+        pendiente: false,
+    })
+}
+
+/// Comando Tauri: consulta el estado de una baja ya enviada (ticket pendiente).
+/// No vuelve a enviar nada a SUNAT; solo consulta y persiste el CDR.
+#[tauri::command]
+pub async fn consultar_baja_sunat(
+    payload: ConsultarBajaPayload,
+    db_state: State<'_, crate::AppState>,
+) -> Result<ResultadoBaja, String> {
+    let ambiente = if payload.ambiente == "produccion" {
+        AmbienteSunat::Produccion
+    } else {
+        AmbienteSunat::Beta
+    };
+
+    let creds = CredencialesSunat {
+        ruc: payload.ruc,
+        usuario_sol: payload.usuario_sol,
+        clave_sol: payload.clave_sol,
+        client_id: String::new(),
+        client_secret: String::new(),
+    };
+
+    let (ticket, id_baja) = {
+        let mut db_guard = db_state
+            .db
+            .lock()
+            .map_err(|_| "Error al bloquear la base de datos".to_string())?;
+        let db = db_guard
+            .as_mut()
+            .ok_or("Base de datos no inicializada".to_string())?;
+
+        db.query_row(
+            "SELECT ticket, id_baja FROM anulaciones
+             WHERE comprobante_id = ?1 AND tipo = 'baja'
+               AND ticket IS NOT NULL AND codigo_cdr IS NULL
+             ORDER BY id DESC LIMIT 1",
+            [payload.voucher_id],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+        .map(|(t, id)| (t, id.unwrap_or_default()))
+        .ok_or(
+            "No hay una Comunicación de Baja pendiente para este comprobante. \
+             Vuelva a intentar la anulación."
+                .to_string(),
+        )?
+    };
+
+    esperar_cdr_baja(
+        &creds,
+        ambiente,
+        payload.voucher_id,
+        &ticket,
+        &id_baja,
+        &db_state,
+    )
+    .await
 }
 
 /// Comando Tauri: envía una Comunicación de Baja (RA / RC) a SUNAT,
@@ -1074,6 +1322,42 @@ pub async fn enviar_baja_sunat(
             );
         }
     };
+
+    // 1.b Si ya se envió una baja y SUNAT aún no la confirma, se retoma ese
+    // ticket en lugar de enviar un segundo resumen (evita duplicados).
+    let baja_pendiente = {
+        let mut db_guard = db_state
+            .db
+            .lock()
+            .map_err(|_| "Error al bloquear la base de datos".to_string())?;
+        let db = db_guard
+            .as_mut()
+            .ok_or("Base de datos no inicializada".to_string())?;
+
+        db.query_row(
+            "SELECT ticket, id_baja FROM anulaciones
+             WHERE comprobante_id = ?1 AND tipo = 'baja'
+               AND ticket IS NOT NULL AND codigo_cdr IS NULL
+             ORDER BY id DESC LIMIT 1",
+            [payload.voucher_id],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+    };
+
+    if let Some((ticket, id_baja_previo)) = baja_pendiente {
+        let id_baja = id_baja_previo.unwrap_or_default();
+        return esperar_cdr_baja(
+            &creds,
+            ambiente,
+            payload.voucher_id,
+            &ticket,
+            &id_baja,
+            &db_state,
+        )
+        .await;
+    }
 
     // 2. Descomponer el número de comprobante
     let (serie, tipo_doc, correlativo) =
@@ -1154,33 +1438,8 @@ pub async fn enviar_baja_sunat(
     let ticket =
         enviar_summary_sunat(&creds, ambiente, &payload.ruc, &id_baja, &xml_firmado).await?;
 
-    // 6. Esperar y consultar el ticket (hasta 5 intentos con 3s de pausa)
-    let mut cdr_result: Option<CdrSunat> = None;
-    for intento in 0..5u32 {
-        tokio::time::sleep(tokio::time::Duration::from_secs(3 + intento as u64 * 2)).await;
-        match consultar_ticket_sunat(&creds, ambiente, &ticket).await {
-            Ok(cdr) => {
-                cdr_result = Some(cdr);
-                break;
-            }
-            Err(e) if e.contains("código 98") => continue, // aún procesando en SUNAT
-            Err(e) => return Err(e),
-        }
-    }
-
-    let cdr = cdr_result.ok_or_else(|| {
-        format!("SUNAT tardó demasiado en procesar la baja. Ticket: {ticket}. Consulte más tarde.")
-    })?;
-
-    // 7. Actualizar comprobante y registrar anulación con CDR en la tabla anulaciones
-    let estado_validez = if cdr.codigo == "0" {
-        "anulado"
-    } else {
-        "rechazado"
-    };
-    // estado_sunat: 2 = aceptado, 3 = rechazado, 4 = anulado
-    let nuevo_estado_sunat = estado_sunat_por_contexto(&cdr.codigo, "anular");
-
+    // 6. Persistir el ticket antes de consultar: si la consulta se corta, la baja
+    // queda recuperable con `consultar_baja_sunat` sin reenviar el resumen.
     {
         let mut db_guard = db_state
             .db
@@ -1190,60 +1449,57 @@ pub async fn enviar_baja_sunat(
             .as_mut()
             .ok_or("Base de datos no inicializada".to_string())?;
 
-        // Actualizamos estado en comprobantes
-        db.execute(
-            "UPDATE comprobantes SET estado_validez = ?1, estado_sunat = ?2 WHERE id = ?3",
-            rusqlite::params![estado_validez, nuevo_estado_sunat, payload.voucher_id],
+        persistir_baja_pendiente(
+            db,
+            payload.voucher_id,
+            &payload.motivo,
+            &id_baja,
+            &ticket,
+            &xml_firmado,
+        )?;
+    }
+
+    // 7. Esperar y consultar el ticket; si no hay confirmación, queda pendiente
+    esperar_cdr_baja(
+        &creds,
+        ambiente,
+        payload.voucher_id,
+        &ticket,
+        &id_baja,
+        &db_state,
+    )
+    .await
+}
+
+/// Comando Tauri: descarta una baja pendiente que SUNAT nunca confirmó
+/// (por ejemplo, tickets vencidos), para permitir un nuevo envío.
+#[tauri::command]
+pub fn descartar_baja_pendiente(
+    voucher_id: i64,
+    db_state: State<'_, crate::AppState>,
+) -> Result<(), String> {
+    let mut db_guard = db_state
+        .db
+        .lock()
+        .map_err(|_| "Error al bloquear la base de datos".to_string())?;
+    let db = db_guard
+        .as_mut()
+        .ok_or("Base de datos no inicializada".to_string())?;
+
+    let borradas = db
+        .execute(
+            "DELETE FROM anulaciones
+             WHERE comprobante_id = ?1 AND tipo = 'baja'
+               AND ticket IS NOT NULL AND codigo_cdr IS NULL",
+            [voucher_id],
         )
         .map_err(|e| e.to_string())?;
 
-        // Si existía un registro local previo, actualizarlo con los datos del CDR y ticket
-        let updated = db
-            .execute(
-                "UPDATE anulaciones SET
-                tipo = 'baja', motivo = ?1, id_baja = ?2, ticket = ?3,
-                codigo_cdr = ?4, descripcion_cdr = ?5, xml_cdr = ?6, xml_baja_firmado = ?7,
-                fecha_anulacion = datetime('now')
-             WHERE comprobante_id = ?8 AND tipo = 'local'",
-                rusqlite::params![
-                    payload.motivo,
-                    id_baja,
-                    ticket,
-                    cdr.codigo,
-                    cdr.descripcion,
-                    cdr.xml_cdr,
-                    xml_firmado,
-                    payload.voucher_id,
-                ],
-            )
-            .unwrap_or(0);
-
-        if updated == 0 {
-            db.execute(
-                "INSERT INTO anulaciones (
-                    comprobante_id, tipo, motivo, id_baja, ticket,
-                    codigo_cdr, descripcion_cdr, xml_cdr, xml_baja_firmado, fecha_anulacion
-                ) VALUES (?1, 'baja', ?2, ?3, ?4, ?5, ?6, ?7, ?8, datetime('now'))",
-                rusqlite::params![
-                    payload.voucher_id,
-                    payload.motivo,
-                    id_baja,
-                    ticket,
-                    cdr.codigo,
-                    cdr.descripcion,
-                    cdr.xml_cdr,
-                    xml_firmado,
-                ],
-            )
-            .map_err(|e| format!("Error al registrar anulación en tabla anulaciones: {e}"))?;
-        }
+    if borradas == 0 {
+        return Err("No hay una Comunicación de Baja pendiente para este comprobante.".to_string());
     }
 
-    Ok(ResultadoBaja {
-        ticket,
-        codigo: cdr.codigo,
-        descripcion: cdr.descripcion,
-    })
+    Ok(())
 }
 
 /// Anulación local de último recurso (sin conexión a SUNAT).
@@ -2245,5 +2501,129 @@ mod tests {
         ));
         assert!(!xml.contains("<cbc:DocumentSerialID>"));
         assert!(!xml.contains("<cbc:DocumentNumberID>"));
+    }
+
+    /// El 0135 ("No se pudo encolar el pedido") no es rechazo: se reintenta.
+    #[test]
+    fn errores_transitorios_de_sunat_se_reconocen() {
+        assert!(es_error_transitorio_sunat(
+            "Error SUNAT (Fault): El sistema no puede responder su solicitud. (No se pudo encolar el pedido) - Detalle: value='ticket: 1794877974852 error: Encolar archivo Error (2059)'"
+        ));
+        assert!(es_error_transitorio_sunat(
+            "Error de red consultando ticket: timeout"
+        ));
+        assert!(!es_error_transitorio_sunat(
+            "SUNAT rechazó el comprobante (statusCode 99)"
+        ));
+        assert!(!es_error_transitorio_sunat(
+            "SUNAT rechazó la Nota de Crédito (código 2335): la firma digital no es válida"
+        ));
+    }
+
+    fn db_de_prueba() -> rusqlite::Connection {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::obtener_migraciones()
+            .to_latest(&mut conn)
+            .unwrap();
+        conn.execute(
+            "INSERT OR IGNORE INTO tipos_pago (codigo, descripcion) VALUES ('Contado', 'Pago al contado')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO comprobantes (
+                fecha_de_emision, cliente, numero_comprobante, estado_pago,
+                moneda, gravado, igv, total, forma_pago, estado_sunat, estado_validez
+            ) VALUES ('2026-11-16', 'CLIENTE', 'F001-00000002', 'pagado',
+                'PEN', 15.68, 2.82, 18.5, 'Contado', 2, 'aceptado')",
+            [],
+        )
+        .unwrap();
+        conn
+    }
+
+    /// El ticket se guarda antes de consultar: así la baja se puede retomar.
+    #[test]
+    fn la_baja_pendiente_se_guarda_y_se_cierra_con_el_cdr() {
+        let conn = db_de_prueba();
+
+        persistir_baja_pendiente(
+            &conn,
+            1,
+            "ERROR EN RUC",
+            "RA-20261116-1",
+            "TICKET-1",
+            "<baja/>",
+        )
+        .unwrap();
+
+        let (ticket, codigo_cdr): (Option<String>, Option<String>) = conn
+            .query_row(
+                "SELECT ticket, codigo_cdr FROM anulaciones WHERE comprobante_id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(ticket.as_deref(), Some("TICKET-1"));
+        assert!(codigo_cdr.is_none(), "aún no hay CDR");
+
+        let cdr = CdrSunat {
+            codigo: "0".to_string(),
+            descripcion: "Aceptada".to_string(),
+            xml_cdr: "<cdr/>".to_string(),
+        };
+        aplicar_cdr_baja(&conn, 1, "TICKET-1", &cdr).unwrap();
+
+        let (validez, estado_sunat): (String, i64) = conn
+            .query_row(
+                "SELECT estado_validez, estado_sunat FROM comprobantes WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(validez, "anulado");
+        assert_eq!(estado_sunat, 4);
+
+        let codigo: String = conn
+            .query_row(
+                "SELECT codigo_cdr FROM anulaciones WHERE comprobante_id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(codigo, "0");
+    }
+
+    /// Si SUNAT rechaza la baja, el comprobante original sigue vigente.
+    #[test]
+    fn una_baja_rechazada_no_invalida_el_comprobante() {
+        let conn = db_de_prueba();
+        persistir_baja_pendiente(&conn, 1, "motivo", "RA-20261116-1", "T-2", "<baja/>").unwrap();
+
+        let cdr = CdrSunat {
+            codigo: "2335".to_string(),
+            descripcion: "La firma digital no es válida".to_string(),
+            xml_cdr: "<cdr/>".to_string(),
+        };
+        aplicar_cdr_baja(&conn, 1, "T-2", &cdr).unwrap();
+
+        let (validez, estado_sunat): (String, i64) = conn
+            .query_row(
+                "SELECT estado_validez, estado_sunat FROM comprobantes WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(validez, "aceptado");
+        assert_eq!(estado_sunat, 2);
+
+        let codigo: String = conn
+            .query_row(
+                "SELECT codigo_cdr FROM anulaciones WHERE comprobante_id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(codigo, "2335");
     }
 }

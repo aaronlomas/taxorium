@@ -162,29 +162,13 @@ async function loadMetadata() {
 async function persistEntry(entry: LogEntry) {
 	if (!isTauri()) return;
 
-	const payload: PersistedLog = {
-		timestamp: entry.timestamp.toISOString(),
-		level: entry.level.toUpperCase(),
-		layer: entry.layer,
-		app_version: entry.app_version,
-		os_info: entry.os_info,
-		device_id: entry.device_id,
-		trace_id: entry.trace_id,
-		event: entry.event,
-		message: entry.message,
-		context: entry.context,
-		error: entry.error
-	};
-
-	try {
-		const plugin = await import('@tauri-apps/plugin-log');
-		const line = JSON.stringify(payload);
-		if (entry.level === 'error') await plugin.error(line);
-		else if (entry.level === 'warn') await plugin.warn(line);
-		else await plugin.info(line);
-	} catch {
-		// Si el plugin no está disponible, el log sigue visible en memoria.
-	}
+	/*
+	 * No reenviamos cada entrada del frontend al plugin de Tauri porque ello
+	 * duplica el mismo evento en la consola del sistema y en la UI de log
+	 * interna. La app ya mantiene un historial central (taxoLog) y los eventos
+	 * del backend se sincronizan con el listener de `taxo://log`.
+	 */
+	void entry;
 }
 
 function createTaxoLogStore() {

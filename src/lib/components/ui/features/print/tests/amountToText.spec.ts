@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmountInWords } from './amountToText';
+import { formatAmountInWords } from '../invoice/amountToText';
 
 describe('formatAmountInWords', () => {
 	it('formats PEN amounts with the expected SUNAT-style text', () => {

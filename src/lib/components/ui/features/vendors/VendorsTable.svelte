@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { confirm as tauriConfirm } from '@tauri-apps/plugin-dialog';
 	import { IconTrash, IconEdit } from '@tabler/icons-svelte';
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
 	import { vendorsStore, editingVendor, vendorClient, type Vendor } from '$lib/features/vendors';
@@ -87,26 +88,26 @@
 	}
 
 	async function handleExportFile() {
-		const savedPath = await exportData(
-			proveedoresFiltrados,
-			columnasVisibles,
-			'proveedores'
-		);
+		const savedPath = await exportData(proveedoresFiltrados, columnasVisibles, 'proveedores');
 		if (savedPath) {
 			taxoLog.info(`Exportado exitosamente en: ${savedPath}`, 'proveedores');
 		}
 	}
 
 	async function handleDelete(id: number, nombre: string) {
-		if (confirm(`¿Estás seguro de eliminar el proveedor "${nombre}"?`)) {
-			try {
-				await vendorClient.deleteVendor(id);
-				taxoLog.info(`Proveedor '${nombre}' eliminado`, 'proveedores');
-				await vendorsStore.load();
-			} catch (e: any) {
-				const msg = e?.message ?? 'Error al eliminar el proveedor';
-				taxoLog.error(msg, 'proveedores');
-			}
+		const confirmed = await tauriConfirm(`¿Estás seguro de eliminar el proveedor "${nombre}"?`, {
+			title: 'Taxorium',
+			kind: 'warning'
+		});
+		if (!confirmed) return;
+
+		try {
+			await vendorClient.deleteVendor(id);
+			taxoLog.info(`Proveedor '${nombre}' eliminado`, 'proveedores');
+			await vendorsStore.load();
+		} catch (e: any) {
+			const msg = e?.message ?? 'Error al eliminar el proveedor';
+			taxoLog.error(msg, 'proveedores');
 		}
 	}
 

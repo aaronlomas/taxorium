@@ -1,2 +1,3 @@
-export { default as InvoiceTemplate } from './InvoiceTemplate.svelte';
-export type { PrintableInvoiceData } from './invoiceTypes';
+export { default as InvoiceTemplate } from './components/InvoiceTemplate.svelte';
+export { default as VoucherPreviewModal } from './components/VoucherPreviewModal.svelte';
+export type { PrintableInvoiceData } from './invoice/invoiceTypes';

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { confirm as tauriConfirm } from '@tauri-apps/plugin-dialog';
 	import { IconEdit, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-svelte';
 
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
@@ -124,8 +125,9 @@
 
 		// Bajar el correlativo puede duplicar números ya emitidos con esa serie.
 		if (editing && Number(numeroActual) < editing.numero_actual) {
-			const continuar = confirm(
-				`El próximo correlativo (${Number(numeroActual)}) es menor que el actual (${editing.numero_actual}).\n\nEsto puede duplicar comprobantes ya emitidos con la serie ${editing.codigo}. ¿Deseas continuar?`
+			const continuar = await tauriConfirm(
+				`El próximo correlativo (${Number(numeroActual)}) es menor que el actual (${editing.numero_actual}).\n\nEsto puede duplicar comprobantes ya emitidos con la serie ${editing.codigo}. ¿Deseas continuar?`,
+				{ title: 'Taxorium', kind: 'warning' }
 			);
 			if (!continuar) return;
 		}
@@ -162,13 +164,11 @@
 	}
 
 	async function handleDelete(serie: Serie) {
-		if (
-			!confirm(
-				`¿Desactivar la serie "${serie.codigo}"?\n\nDejará de aparecer en los selectores de comprobantes, pero su historial se conserva.`
-			)
-		) {
-			return;
-		}
+		const confirmed = await tauriConfirm(
+			`¿Desactivar la serie "${serie.codigo}"?\n\nDejará de aparecer en los selectores de comprobantes, pero su historial se conserva.`,
+			{ title: 'Taxorium', kind: 'warning' }
+		);
+		if (!confirmed) return;
 
 		try {
 			await catalogoClient.deleteSerie(serie.id);
@@ -202,9 +202,7 @@
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
 			<h1 class="font-bold text-brand-text-secondary">- SERIES</h1>
-			<p class="text-xs text-brand-text-secondary">
-				Series disponibles.
-			</p>
+			<p class="text-xs text-brand-text-secondary">Series disponibles.</p>
 		</div>
 		<Button variant="primary" onclick={handleAdd}>
 			{#snippet children()}

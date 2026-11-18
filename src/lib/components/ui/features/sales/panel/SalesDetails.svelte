@@ -277,7 +277,7 @@
 	});
 </script>
 
-<div class="relative grid h-full grid-cols-[420px_1fr] rounded-md bg-brand-bg-primary p-2">
+<div class="relative grid h-full grid-cols-[420px_1fr] shadow rounded-md bg-brand-bg-primary p-2">
 	<!-- Controles -->
 
 	<div class="flex flex-col gap-1">
@@ -304,23 +304,15 @@
 			{/if}
 		</div>
 		{#if requiereBancarizacion}
-			<div
-				class="flex items-center gap-1.5 rounded border border-amber-500/20 bg-amber-500/10 px-2 py-1 text-xs text-amber-400"
-			>
-				<IconAlertTriangle size={14} class="shrink-0" />
-				<span
-					>Ley N.° 28194: Operaciones desde {symbol}
-					{limiteBancarizacion.toLocaleString()} requieren pago bancarizado.</span
-				>
-			</div>
+			<Notifier title="Ley N.° 28194" tone="warning">
+				Operaciones desde {symbol}
+				{limiteBancarizacion.toLocaleString()} requieren pago bancarizado.
+			</Notifier>
 		{/if}
 		{#if $cashStore.moduloActivo && !$cashStore.sesionActiva}
-			<div
-				class="flex items-center gap-1.5 rounded border border-amber-500/20 bg-amber-500/10 px-2 py-1 text-xs text-amber-400"
-			>
-				<IconAlertTriangle size={14} class="shrink-0" />
-				<span>Control de caja activo: debe abrir un turno en el módulo de Caja.</span>
-			</div>
+			<Notifier title="Control de caja activo" tone="warning">
+				La venta libre está desactivada, debe Aperturar caja para iniciar.
+			</Notifier>
 		{/if}
 	</div>
 

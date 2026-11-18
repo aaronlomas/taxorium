@@ -1,5 +1,5 @@
 import type { PrintableInvoiceData } from './invoiceTypes';
-import { toIsoFecha } from '../vouchers/state/voucherContext';
+import { toIsoFecha } from '../../vouchers/state/voucherContext';
 
 /**
  * Datos que exige SUNAT para el código QR de un comprobante electrónico.

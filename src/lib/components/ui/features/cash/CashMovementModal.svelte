@@ -7,7 +7,7 @@
 	import { cashStore } from '$lib/features/cash';
 	import { sellerAuth } from '$lib/features/sellerAuth';
 	import { auth } from '$lib/features/auth';
-	import { IconTrendingUp, IconTrendingDown } from '@tabler/icons-svelte';
+	import { IconTrendingUp, IconTrendingDown, IconX } from '@tabler/icons-svelte';
 
 	interface Props {
 		isOpen: boolean;
@@ -42,8 +42,8 @@
 	});
 
 	const tiposOpciones = [
-		{ value: 'ingreso', label: '➕ Ingreso (Entrada de dinero)' },
-		{ value: 'egreso', label: '➖ Egreso (Salida / Gasto de caja)' }
+		{ value: 'ingreso', label: 'Ingreso (Entrada de dinero)' },
+		{ value: 'egreso', label: 'Egreso (Salida / Gasto de caja)' }
 	];
 
 	const metodosOpciones = [
@@ -95,10 +95,7 @@
 		<div class="grid grid-cols-2 gap-2">
 			<button
 				type="button"
-				class="flex items-center justify-center gap-2 rounded-md border p-2.5 font-medium transition-colors {tipo ===
-				'ingreso'
-					? 'border-emerald-500 bg-emerald-950/40 text-emerald-300'
-					: 'border-brand-border bg-brand-bg-secondary text-brand-text-secondary hover:text-white'}"
+				class="flex items-center bg-emerald-800 cursor-pointer justify-center gap-2 rounded-md p-2 font-medium text-white hover:bg-emerald-700"
 				onclick={() => (tipo = 'ingreso')}
 			>
 				<IconTrendingUp size={18} class="text-emerald-400" />
@@ -107,10 +104,7 @@
 
 			<button
 				type="button"
-				class="flex items-center justify-center gap-2 rounded-md border p-2.5 font-medium transition-colors {tipo ===
-				'egreso'
-					? 'border-rose-500 bg-rose-950/40 text-rose-300'
-					: 'border-brand-border bg-brand-bg-secondary text-brand-text-secondary hover:text-white'}"
+				class="flex items-center bg-rose-800 cursor-pointer justify-center gap-2 rounded-md p-2.5 font-medium text-white hover:bg-rose-700"
 				onclick={() => (tipo = 'egreso')}
 			>
 				<IconTrendingDown size={18} class="text-rose-400" />
@@ -147,12 +141,12 @@
 		</div>
 
 		{#if error}
-			<div class="rounded border border-red-500/30 bg-red-950/30 px-3 py-2 text-xs text-red-300">
-				⚠ {error}
+			<div class="flex gap-1 items-end rounded px-3 py-2 text-xs text-brand-text-error">
+				<IconX size={14}/> {error}
 			</div>
 		{/if}
 
-		<div class="flex items-center justify-end gap-2 border-t border-brand-border pt-3">
+		<div class="flex items-center justify-end gap-2 border-t border-brand-border pt-2">
 			<Button variant="outline" onclick={onClose} disabled={cargando}>
 				{#snippet children()}
 					Cancelar

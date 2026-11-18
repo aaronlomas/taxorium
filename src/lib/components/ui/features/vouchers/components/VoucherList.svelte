@@ -183,17 +183,26 @@
 		isDownloadOpen = true;
 	}
 
+	/** Notas de crédito o débito: no se cobran ni se anulan con otra nota. */
+	function esNotaCreditoODebito(voucher: Voucher): boolean {
+		const num = voucher.numero_comprobante?.toUpperCase() ?? '';
+		return (
+			num.startsWith('FC') || num.startsWith('BC') || num.startsWith('FD') || num.startsWith('BD')
+		);
+	}
+
 	function handleAbrirAnular(voucher: Voucher) {
 		const num = voucher.numero_comprobante?.toUpperCase() ?? '';
 		if (num.startsWith('NV') || num.startsWith('N')) {
 			anularVoucher = voucher;
 			isAnularOpen = true;
-		} else if (num.startsWith('B')) {
+		} else if (num.startsWith('B') && !esNotaCreditoODebito(voucher)) {
 			// Las boletas de venta ante SUNAT se anulan mediante Nota de Crédito
 			notaCreditoVoucher = voucher;
 			isNotaCreditoOpen = true;
 		} else {
-			// Las facturas dentro de los 7 días pueden anularse con Comunicación de Baja
+			// Facturas y notas de crédito/débito: Comunicación de Baja.
+			// Las notas nunca se anulan emitiendo otra nota.
 			anularVoucher = voucher;
 			isAnularOpen = true;
 		}
@@ -483,7 +492,7 @@
 										</button>
 									</Hint>
 								{/if}
-								{#if voucher.estado_validez !== 'anulado'}
+								{#if voucher.estado_validez !== 'anulado' && !esNotaCreditoODebito(voucher)}
 									<!-- Cobranza: registrar pagos o cuotas del comprobante -->
 									<Hint text="Pagos / Cobranzas" align="end" side="top">
 										<button

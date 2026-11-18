@@ -3,8 +3,80 @@
 	import { getCurrentWindow } from '@tauri-apps/api/window';
 	import IconoTx from '$lib/components/core/primitives/icon/IconoTx.svelte';
 	import { isMaximized, refreshWindowState } from '$lib/features/window';
+	import { isAuthenticated } from '$lib/features/auth';
+	import { templateEditor } from '$lib/features/print';
+	import MenuBar, {
+		type MenuBarEntry,
+		type MenuBarItem
+	} from '$lib/components/core/primitives/navigation/menu-bar/MenuBar.svelte';
 
 	const ventanaApp = getCurrentWindow();
+	const {
+		editTemplateEnabled,
+		showLogoSettings,
+		showHeaderSettings,
+		toggleEditTemplate,
+		toggleLogoSettings,
+		toggleHeaderSettings,
+		setEditTemplate
+	} = templateEditor;
+
+	$effect(() => {
+		if (!$isAuthenticated) {
+			setEditTemplate(false);
+		}
+	});
+
+	const menuEntries = $derived.by<MenuBarEntry[]>(() => {
+		const vistaItems: MenuBarItem[] = [];
+
+		if ($isAuthenticated) {
+			vistaItems.push({
+				label: 'Editar Plantilla',
+				checked: $editTemplateEnabled,
+				onclick: toggleEditTemplate,
+				items: $editTemplateEnabled
+					? [
+							{
+								label: 'Logo',
+								checked: $showLogoSettings,
+								onclick: toggleLogoSettings
+							},
+							{
+								label: 'Encabezado',
+								checked: $showHeaderSettings,
+								onclick: toggleHeaderSettings
+							}
+						]
+					: undefined
+			});
+		}
+
+		vistaItems.push({
+			label: 'Mostrar Categorías',
+			onclick: () => {}
+		});
+
+		return [
+			{
+				label: 'Archivo',
+				items: [
+					{
+						label: 'Generar Copia de Seguridad',
+						onclick: () => {}
+					},
+					{
+						label: 'Importar Copia de Seguridad',
+						onclick: () => {}
+					}
+				]
+			},
+			{
+				label: 'Vista',
+				items: vistaItems
+			}
+		];
+	});
 
 	async function minimizar() {
 		try {
@@ -33,13 +105,18 @@
 </script>
 
 <div
-	class="flex h-8 shrink-0 items-center justify-between border-b border-brand-border bg-brand-bg-primary select-none"
+	class="flex h-8 shrink-0 items-center border-b border-brand-border bg-brand-bg-primary select-none"
 >
-	<!-- Región de arrastre: cubre toda la barra excepto los botones -->
-	<div data-tauri-drag-region class="flex h-full flex-1 cursor-default items-center gap-2 px-4">
+	<div data-tauri-drag-region class="flex h-full items-center gap-2 px-3">
 		<IconoTx size={16} class="pointer-events-none" />
 	</div>
+	<div class="h-5 rounded">
+		<MenuBar entries={menuEntries} class="rounded" />
+	</div>
+	<!-- REGIÓN DE ARRASTRE -->
+	<div data-tauri-drag-region class="h-full flex-1"></div>
 
+	<!-- CONTROLES DE VENTANA -->
 	<div class="flex h-full">
 		<button
 			class="flex h-full cursor-default items-center justify-center px-3.5 text-brand-text-secondary transition-colors hover:bg-brand-bg-secondary hover:text-brand-text-hover"

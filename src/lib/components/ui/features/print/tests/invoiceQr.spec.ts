@@ -5,8 +5,8 @@ import {
 	extractDigestValue,
 	tipoComprobanteCodigo,
 	tipoDocumentoAdquirenteCodigo
-} from './invoiceQr';
-import type { PrintableInvoiceData } from './invoiceTypes';
+} from '../invoice/invoiceQr';
+import type { PrintableInvoiceData } from '../invoice/invoiceTypes';
 
 function base(overrides: Partial<PrintableInvoiceData> = {}): PrintableInvoiceData {
 	return {

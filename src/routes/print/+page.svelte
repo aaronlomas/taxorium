@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import InvoiceTemplate from '$lib/components/ui/features/print/InvoiceTemplate.svelte';
-	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoiceTypes';
+	import InvoiceTemplate from '$lib/components/ui/features/print/components/InvoiceTemplate.svelte';
+	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoice/invoiceTypes';
 	import type { PrintWindowPayload } from '$lib/components/ui/features/vouchers/services/pdfGenerator';
 	import { voucherClient } from '$lib/features/vouchers';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
@@ -109,9 +109,7 @@
 			const raw = localStorage.getItem('taxorium_print_config');
 			const printConfig = raw ? JSON.parse(raw) : null;
 			const impresora =
-				paperFormat === 'ticket80mm'
-					? printConfig?.impresora_ticket
-					: printConfig?.impresora_a4;
+				paperFormat === 'ticket80mm' ? printConfig?.impresora_ticket : printConfig?.impresora_a4;
 
 			if (impresora) {
 				await imprimirDirecto(el, impresora, paperFormat);
@@ -223,11 +221,9 @@
 <div class="flex h-full w-full flex-col bg-brand-bg-secondary text-brand-text-primary">
 	<!-- Barra de herramientas con diseño del sistema -->
 	<div
-		class="print-toolbar flex shrink-0 items-center justify-between gap-3 border-b border-brand-border px-4 py-2.5 bg-brand-bg-primary"
+		class="print-toolbar flex shrink-0 items-center justify-between gap-3 border-b border-brand-border bg-brand-bg-primary px-4 py-2.5"
 	>
-		<span class="text-sm font-semibold tracking-wide text-brand-text-primary">
-			Vista Previa
-		</span>
+		<span class="text-sm font-semibold tracking-wide text-brand-text-primary"> Vista Previa </span>
 
 		<div class="flex items-center gap-2">
 			{#if viewOnly}
@@ -312,7 +308,7 @@
 				<InvoiceTemplate {data} />
 			</div>
 		{:else if !error}
-			<div class="flex items-center justify-center py-20 text-brand-text-secondary text-sm">
+			<div class="flex items-center justify-center py-20 text-sm text-brand-text-secondary">
 				Cargando comprobante...
 			</div>
 		{/if}

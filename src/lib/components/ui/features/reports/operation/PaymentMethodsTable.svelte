@@ -76,7 +76,6 @@
 						{#snippet cMet()}
 							<div class="flex items-center gap-2">
 								<div
-									class="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-border bg-brand-bg-primary text-sky-400"
 								>
 									<Icono size={16} />
 								</div>

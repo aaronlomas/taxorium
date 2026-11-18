@@ -182,7 +182,7 @@
 	});
 </script>
 
-<div class="grid grid-cols-2 bg-brand-bg-primary text-sm">
+<div class="grid grid-cols-2 bg-brand-bg-primary text-sm shadow rounded-b">
 	<!-- COLUMNA 1 -->
 	<!-- configuraciones rápidas para venta -->
 

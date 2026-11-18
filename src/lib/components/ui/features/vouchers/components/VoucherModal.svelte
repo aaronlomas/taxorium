@@ -30,7 +30,7 @@
 	import { readFile } from '@tauri-apps/plugin-fs';
 	import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
-	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoiceTypes';
+	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoice/invoiceTypes';
 	import type { PrintWindowPayload } from '../services/pdfGenerator';
 
 	let { isOpen = $bindable(false), onClose }: { isOpen: boolean; onClose: () => void } = $props();
@@ -51,12 +51,12 @@
 		{
 			value: 'pdf',
 			label: 'PDF',
-			descripcion: 'Ticket / comprobante para imprimir o enviar al cliente'
+			descripcion: 'Listo para impresión o entrega al cliente'
 		},
 		{
 			value: 'xml',
 			label: 'XML SUNAT',
-			descripcion: 'UBL 2.1 para la facturación electrónica'
+			descripcion: 'UBL 2.1'
 		},
 		{ value: 'ambos', label: 'Ambos', descripcion: 'Generar PDF y XML juntos' }
 	];
@@ -293,17 +293,17 @@
 </script>
 
 <Modal bind:isOpen {onClose} title="Tipo de formato">
-	<div class="grid w-140 max-w-full gap-4 p-4">
+	<div class="grid w-140 max-w-full gap-4 p-4 text-brand-text-secondary">
 		<!-- Elección de formato -->
 		<div>
 			<div class="grid grid-cols-3 gap-2">
 				{#each formatos as formato (formato.value)}
 					<button
 						type="button"
-						class="flex flex-col items-start gap-1 rounded-sm border p-3 text-left transition-colors {formatoSeleccionado ===
+						class="flex cursor-pointer flex-col items-start gap-1 rounded-sm border p-3 text-left transition-colors {formatoSeleccionado ===
 						formato.value
-							? 'border-blue-500 bg-blue-900/30 text-white'
-							: 'border-neutral-800 bg-neutral-900 text-neutral-400 hover:border-neutral-700'}"
+							? 'border-brand-border-sky bg-brand-bg-hover text-brand-text-primary'
+							: 'border-brand-border hover:border-brand-border-sky hover:bg-brand-bg-hover'}"
 						onclick={() => (formatoSeleccionado = formato.value)}
 					>
 						<span class="flex items-center gap-2">
@@ -325,14 +325,14 @@
 		<!-- Tamaño de papel (solo cuando se elige PDF) -->
 		{#if formatoSeleccionado === 'pdf' || formatoSeleccionado === 'ambos'}
 			<div>
-				<span class="mb-2 block text-sm font-medium text-neutral-400">Tamaño de papel</span>
+				<span class="mb-2 block text-sm font-medium">Tamaño de papel</span>
 				<div class="grid grid-cols-2 gap-2">
 					<button
 						type="button"
-						class="flex items-center gap-2 rounded-sm border p-2.5 text-left text-sm transition-colors {papelSeleccionado ===
+						class="flex cursor-pointer items-center gap-2 rounded-sm border p-2.5 text-left text-sm transition-colors {papelSeleccionado ===
 						'a4'
-							? 'border-blue-500 bg-blue-900/30 text-white'
-							: 'border-neutral-800 bg-neutral-900 text-neutral-400 hover:border-neutral-700'}"
+							? 'border-brand-border-sky bg-brand-bg-hover text-brand-text-primary'
+							: 'border-brand-border hover:border-brand-border-sky hover:bg-brand-bg-hover'}"
 						onclick={() => (papelSeleccionado = 'a4')}
 					>
 						<IconFile size={16} class="text-blue-400" />
@@ -343,10 +343,10 @@
 					</button>
 					<button
 						type="button"
-						class="flex items-center gap-2 rounded-sm border p-2.5 text-left text-sm transition-colors {papelSeleccionado ===
+						class="flex cursor-pointer items-center gap-2 rounded-sm border p-2.5 text-left text-sm transition-colors {papelSeleccionado ===
 						'ticket80mm'
-							? 'border-blue-500 bg-blue-900/30 text-white'
-							: 'border-neutral-800 bg-neutral-900 text-neutral-400 hover:border-neutral-700'}"
+							? 'border-brand-border-sky bg-brand-bg-hover text-brand-text-primary'
+							: 'border-brand-border hover:border-brand-border-sky hover:bg-brand-bg-hover'}"
 						onclick={() => (papelSeleccionado = 'ticket80mm')}
 					>
 						<IconReceipt size={16} class="text-blue-400" />
@@ -361,14 +361,14 @@
 
 		<!-- Advertencias -->
 		{#if sinItems}
-			<div class="flex items-center gap-2 text-sm text-amber-400">
+			<div class="flex items-center gap-2 text-sm text-brand-text-warning">
 				<IconAlertTriangle size={16} />
 				<span>No hay productos en la venta. Agrega al menos un ítem antes de continuar.</span>
 			</div>
 		{/if}
 
 		{#if sinRucEnFactura}
-			<div class="flex items-center gap-2 text-sm text-red-400">
+			<div class="flex items-center gap-2 text-sm text-brand-text-error">
 				<IconAlertTriangle size={16} class="shrink-0" />
 				<span
 					>Para emitir una Factura Electrónica es obligatorio seleccionar un cliente con RUC válido.</span
@@ -377,28 +377,28 @@
 		{/if}
 
 		{#if documentoReceptorInvalido}
-			<div class="flex items-center gap-2 text-sm text-red-400">
+			<div class="flex items-center gap-2 text-sm text-brand-text-error">
 				<IconAlertTriangle size={16} class="shrink-0" />
 				<span>{documentoReceptorInvalido}</span>
 			</div>
 		{/if}
 
 		{#if sinTipoCambio}
-			<div class="flex items-center gap-2 text-sm text-red-400">
+			<div class="flex items-center gap-2 text-sm text-brand-text-error">
 				<IconAlertTriangle size={16} class="shrink-0" />
 				<span>Para comprobantes en moneda extranjera debes indicar el tipo de cambio.</span>
 			</div>
 		{/if}
 
 		{#if estado === 'error'}
-			<div class="flex items-center gap-2 text-sm text-red-400">
+			<div class="flex items-center gap-2 text-sm text-brand-text-error">
 				<IconAlertTriangle size={16} />
 				<span>{mensaje}</span>
 			</div>
 		{/if}
 
 		<!-- Acciones -->
-		<div class="flex items-center justify-end gap-2 border-t border-neutral-800 pt-3">
+		<div class="flex items-center justify-end gap-2 pt-3">
 			<Button variant="outline" onclick={onClose}>
 				{#snippet children()}
 					Cancelar
@@ -431,4 +431,3 @@
 		paperFormat={previewPaperFormat}
 	/>
 {/if}
-

@@ -12,8 +12,9 @@
 		label?: string;
 		description?: string;
 		disabled?: boolean;
+		block?: boolean;
 		size?: 'sm' | 'md' | 'lg';
-		variant?: 'primary' | 'emerald' | 'purple' | 'blue';
+		variant?: 'primary' | 'emerald' | 'purple' | 'blue' | 'cyan';
 		containerClass?: string;
 		children?: Snippet;
 	}
@@ -23,6 +24,7 @@
 		label,
 		description,
 		disabled = false,
+		block = false,
 		size = 'md',
 		variant = 'emerald',
 		class: className = '',
@@ -49,6 +51,7 @@
 		primary: 'bg-emerald-600 border-emerald-500 text-white',
 		emerald: 'bg-emerald-600 border-emerald-500 text-white',
 		blue: 'bg-brand-bg-blue border-brand-border text-white',
+		cyan: 'bg-cyan-500 border text-brand-text-primary border-brand-border',
 		purple: 'bg-purple-600 border-purple-500 text-white'
 	};
 </script>
@@ -57,7 +60,8 @@
 	for={id}
 	{title}
 	class={[
-		'inline-flex items-center gap-2 select-none',
+		'select-none',
+		block ? 'flex flex-col-reverse items-start gap-1.5' : 'inline-flex items-center gap-2',
 		disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
 		containerClass
 	]}
@@ -66,7 +70,7 @@
 
 	<div
 		class={[
-			'flex items-center justify-center border transition-all duration-150',
+			'flex shrink-0 items-center justify-center border transition-all duration-150',
 			boxSizes[size],
 			checked
 				? variantStyles[variant]

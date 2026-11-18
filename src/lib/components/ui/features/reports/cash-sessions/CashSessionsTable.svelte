@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { confirm as tauriConfirm } from '@tauri-apps/plugin-dialog';
 	import { IconTrash } from '@tabler/icons-svelte';
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
+	import Badge from '$lib/components/core/primitives/feedback/Badge.svelte';
 	import type { CheckItem } from '$lib/components/core/primitives/data/TableFilter.svelte';
 	import CashSessionsControls from './CashSessionsControls.svelte';
 	import { sesionesCajaStore, type CajaSesion } from '$lib/features/cash';
@@ -194,10 +196,11 @@
 			taxoLog.error('No se puede eliminar una sesión de caja abierta.', 'cajas');
 			return;
 		}
-		const ok = confirm(
-			`¿Eliminar la sesión #${sesion.id} de "${sesion.nombre}"? También se eliminarán sus movimientos.`
+		const confirmed = await tauriConfirm(
+			`¿Eliminar la sesión #${sesion.id} de "${sesion.nombre}"? También se eliminarán sus movimientos.`,
+			{ title: 'Taxorium', kind: 'warning' }
 		);
-		if (!ok) return;
+		if (!confirmed) return;
 		try {
 			await sesionesCajaStore.remove(sesion.id);
 			taxoLog.info(`Sesión de caja #${sesion.id} eliminada`, 'cajas');
@@ -260,13 +263,9 @@
 						{#each columnasVisibles as col (col.id)}
 							{#snippet cellVal()}
 								{#if col.key === 'estado'}
-									<span
-										class="rounded px-2 py-0.5 text-xs font-medium {sesion.estado === 'abierta'
-											? 'bg-emerald-500/15 text-emerald-400'
-											: 'bg-neutral-500/15 text-neutral-400'}"
-									>
+									<Badge variant={sesion.estado === 'abierta' ? 'success' : 'basic'}>
 										{formatCellValue(sesion, col.key)}
-									</span>
+									</Badge>
 								{:else}
 									{formatCellValue(sesion, col.key)}
 								{/if}
@@ -276,7 +275,7 @@
 						{#snippet cellActions()}
 							<div class="flex items-center justify-center gap-2">
 								<button
-									class="cursor-pointer text-neutral-400 transition-colors hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:text-neutral-400"
+									class="cursor-pointer transition-colors hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:text-neutral-400"
 									onclick={() => handleDelete(sesion)}
 									disabled={sesion.estado === 'abierta'}
 									title={sesion.estado === 'abierta'

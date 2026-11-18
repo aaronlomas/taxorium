@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { confirm as tauriConfirm } from '@tauri-apps/plugin-dialog';
 	import { IconEdit, IconTrash } from '@tabler/icons-svelte';
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
 	import type { CheckItem } from '$lib/components/core/primitives/data/TableFilter.svelte';
@@ -96,15 +97,19 @@
 	}
 
 	async function handleDelete(id: number, comprobante: string) {
-		if (confirm(`¿Estás seguro de eliminar la compra "${comprobante}"?`)) {
-			try {
-				await purchaseClient.deletePurchase(id);
-				taxoLog.info(`Compra '${comprobante}' eliminada`, 'compras');
-				await purchasesStore.load();
-			} catch (e: any) {
-				const msg = e?.message ?? 'Error al eliminar la compra';
-				taxoLog.error(msg, 'compras');
-			}
+		const confirmed = await tauriConfirm(`¿Estás seguro de eliminar la compra "${comprobante}"?`, {
+			title: 'Taxorium',
+			kind: 'warning'
+		});
+		if (!confirmed) return;
+
+		try {
+			await purchaseClient.deletePurchase(id);
+			taxoLog.info(`Compra '${comprobante}' eliminada`, 'compras');
+			await purchasesStore.load();
+		} catch (e: any) {
+			const msg = e?.message ?? 'Error al eliminar la compra';
+			taxoLog.error(msg, 'compras');
 		}
 	}
 

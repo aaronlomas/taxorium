@@ -2,6 +2,20 @@ export type LogoPosition = 'top' | 'left' | 'banner';
 export type LogoShape = 'circle' | 'square' | 'rounded';
 export type LogoSize = 'sm' | 'md' | 'lg';
 
+/** Plantilla de impresión a la que pertenece una configuración de logo. */
+export type PrintTemplateKind = 'factura' | 'boleta' | 'ticket';
+
+/** Configuración resuelta (sin valores opcionales) del logo de una plantilla. */
+export interface LogoLayout {
+	position: LogoPosition;
+	shape: LogoShape;
+	size: LogoSize;
+	x?: number;
+	y?: number;
+	width?: number;
+	height?: number;
+}
+
 export interface CompanyLogoLayout {
 	position?: LogoPosition;
 	shape?: LogoShape;
@@ -10,6 +24,32 @@ export interface CompanyLogoLayout {
 	y?: number;
 	width?: number;
 	height?: number;
+}
+
+/** Configuración editable del encabezado de texto (valores ausentes = estándar). */
+export interface CompanyTextHeaderLayout {
+	/** Tamaño del título de la empresa en px. */
+	titleSize?: number;
+	/** Letter-spacing del título en px. */
+	titleSpacing?: number;
+	addressSize?: number;
+	addressBold?: boolean;
+	rucSize?: number;
+	rucBold?: boolean;
+	phoneSize?: number;
+	phoneBold?: boolean;
+}
+
+/** Configuración resuelta del encabezado de texto, sin valores opcionales. */
+export interface TextHeaderLayout {
+	titleSize: number;
+	titleSpacing: number;
+	addressSize: number;
+	addressBold: boolean;
+	rucSize: number;
+	rucBold: boolean;
+	phoneSize: number;
+	phoneBold: boolean;
 }
 
 export interface PrintCompanyData {
@@ -21,6 +61,7 @@ export interface PrintCompanyData {
 	email?: string;
 	logo_url?: string;
 	logo_layout?: CompanyLogoLayout;
+	text_header_layout?: CompanyTextHeaderLayout;
 }
 
 export interface PrintCustomerData {

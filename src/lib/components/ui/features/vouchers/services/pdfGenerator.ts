@@ -19,9 +19,11 @@
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import type { VoucherData } from './voucherGenerator';
 import type { PaperFormat, PdfTemplateConfig } from './pdfTemplateConfig';
-import type { PrintableInvoiceData } from '../../print/invoiceTypes';
+import type { PrintableInvoiceData } from '../../print/invoice/invoiceTypes';
+import { getTemplateKindForVoucher, readStoredLogoLayout } from '../../print/invoice/logoLayout';
+import { readStoredTextHeaderLayout } from '../../print/invoice/textHeaderLayout';
 import type { CreateVoucherPayload } from '$lib/features/vouchers';
-import { formatAmountInWords } from '../../print/amountToText';
+import { formatAmountInWords } from '../../print/invoice/amountToText';
 
 // ─── Tipos exportados que consume +page.svelte ───────────────────────────────
 
@@ -78,7 +80,11 @@ export function mapToPrintableData(
 			direccion: data.empresa.direccion,
 			ubigeo: '',
 			telefono: data.empresa.telefono || undefined,
-			email: data.empresa.email || undefined
+			email: data.empresa.email || undefined,
+			logo_layout: readStoredLogoLayout(getTemplateKindForVoucher(data.numeroCompleto, format)),
+			text_header_layout: readStoredTextHeaderLayout(
+				getTemplateKindForVoucher(data.numeroCompleto, format)
+			)
 		},
 		cliente: data.cliente
 			? {

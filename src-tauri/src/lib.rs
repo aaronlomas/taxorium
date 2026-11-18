@@ -131,6 +131,8 @@ pub fn run() {
             sunat::descargar_documento_sunat,
             sunat::anular_voucher,
             sunat::enviar_baja_sunat,
+            sunat::consultar_baja_sunat,
+            sunat::descartar_baja_pendiente,
             sunat::obtener_anulacion_voucher,
             sunat::emitir_nota_credito_anulacion,
             sunat::emitir_nota_debito,

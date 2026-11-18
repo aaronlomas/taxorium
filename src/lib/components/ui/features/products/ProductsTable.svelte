@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { confirm as tauriConfirm } from '@tauri-apps/plugin-dialog';
 	import { IconTrash, IconEdit } from '@tabler/icons-svelte';
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
 	import type { CheckItem } from '$lib/components/core/primitives/data/TableFilter.svelte';
@@ -137,10 +138,7 @@
 				);
 			}
 			if (result.failed > 0) {
-				taxoLog.warn(
-					`Importación finalizada con ${result.failed} fila(s) con error.`,
-					'productos'
-				);
+				taxoLog.warn(`Importación finalizada con ${result.failed} fila(s) con error.`, 'productos');
 				for (const issue of result.issues) {
 					taxoLog.error(`Fila ${issue.row}: ${issue.message}`, 'productos');
 				}
@@ -153,15 +151,19 @@
 	}
 
 	async function handleDelete(id: number, nombre: string) {
-		if (confirm(`¿Estás seguro de eliminar el producto "${nombre}"?`)) {
-			try {
-				await productClient.deleteProduct(id);
-				taxoLog.info(`Producto '${nombre}' eliminado`, 'productos');
-				await productsStore.load();
-			} catch (e: any) {
-				const msg = e?.message ?? 'Error al eliminar el producto';
-				taxoLog.error(msg, 'productos');
-			}
+		const confirmed = await tauriConfirm(`¿Estás seguro de eliminar el producto "${nombre}"?`, {
+			title: 'Taxorium',
+			kind: 'warning'
+		});
+		if (!confirmed) return;
+
+		try {
+			await productClient.deleteProduct(id);
+			taxoLog.info(`Producto '${nombre}' eliminado`, 'productos');
+			await productsStore.load();
+		} catch (e: any) {
+			const msg = e?.message ?? 'Error al eliminar el producto';
+			taxoLog.error(msg, 'productos');
 		}
 	}
 

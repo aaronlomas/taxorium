@@ -36,7 +36,7 @@
 {#if isOpen}
 	<div
 		transition:fly={{ y: 20, duration: 250, easing: cubicOut }}
-		class="pointer-events-none fixed right-4 bottom-8 z-50 max-w-md"
+		class="pointer-events-none fixed right-4 bottom-8 z-10 max-w-md"
 	>
 		<div
 			class="pointer-events-auto rounded border px-3 py-2 shadow-2xl backdrop-blur-sm {toneClasses[

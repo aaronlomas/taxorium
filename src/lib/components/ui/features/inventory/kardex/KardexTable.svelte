@@ -242,16 +242,14 @@
 										</span>
 									{:else if m.tipo === 'salida'}
 										<span
-											class="flex items-center gap-1 rounded-md border border-rose-500/20 bg-rose-500/10 px-2 py-0.5 text-xs font-medium text-rose-400"
+											class="flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium text-rose-400 uppercase"
 										>
-											<IconArrowUpRight size={13} />
 											<span>Salida</span>
 										</span>
 									{:else}
 										<span
-											class="flex items-center gap-1 rounded-md border border-sky-500/20 bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-400"
+											class="flex items-center gap-1 px-2 py-0.5 text-xs font-medium text-sky-400 uppercase"
 										>
-											<IconAdjustments size={13} />
 											<span>Ajuste</span>
 										</span>
 									{/if}

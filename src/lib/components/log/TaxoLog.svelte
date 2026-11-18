@@ -40,9 +40,9 @@
 	let unreadCount = $derived($unreadNotificationsCount);
 
 	const levelClass: Record<LogEntry['level'], string> = {
-		error: 'text-red-400',
-		warn: 'text-yellow-400',
-		info: 'text-green-400'
+		error: 'text-brand-text-error',
+		warn: 'text-brand-text-warning',
+		info: 'text-brand-text-info'
 	};
 
 	const levelLabel: Record<LogEntry['level'], string> = {
@@ -127,8 +127,9 @@
 	<div class="w-full truncate">
 		{#if $animatedLog.entry}
 			<span class="truncate {$animatedLog.entry ? levelClass[$animatedLog.entry.level] : ''}">
-				[{fmt($animatedLog.entry.timestamp)}] [{levelLabel[$animatedLog.entry.level]}] [{$animatedLog
-					.entry.layer}] [{$animatedLog.entry.source}] {$animatedLog.text}
+				[{fmt($animatedLog.entry.timestamp)}] [{levelLabel[$animatedLog.entry.level]}] [{layerLabel[
+					$animatedLog.entry.layer
+				]}] [{$animatedLog.entry.source}] {$animatedLog.text}
 			</span>
 		{:else}
 			<span class="text-brand-text-secondary">Sin eventos</span>
@@ -328,11 +329,11 @@
 			<p class="p-2 text-neutral-600">Sin eventos</p>
 		{:else}
 			{#each $taxoLog as entry (entry.id)}
-				<div class="flex flex-wrap gap-x-2 border-b border-neutral-800/60 px-2 py-1.5">
-					<span class="text-neutral-500">[{fmt(entry.timestamp)}]</span>
+				<div class="flex flex-wrap gap-x-2 text-brand-text-secondary border-b border-brand-border px-2 py-1.5">
+					<span>[{fmt(entry.timestamp)}]</span>
 					<span class={levelClass[entry.level]}>[{levelLabel[entry.level]}]</span>
-					<span class="text-neutral-500">[{layerLabel[entry.layer]}]</span>
-					<span class="text-neutral-500">[{entry.source}]</span>
+					<span>[{layerLabel[entry.layer]}]</span>
+					<span>[{entry.source}]</span>
 					<span class="wrap-break flex-1 whitespace-pre-wrap {levelClass[entry.level]}">
 						{entry.message}
 					</span>

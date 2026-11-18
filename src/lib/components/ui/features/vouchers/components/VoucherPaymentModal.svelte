@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { confirm as tauriConfirm } from '@tauri-apps/plugin-dialog';
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import Input from '$lib/components/core/primitives/forms/Input.svelte';
 	import InputTextarea from '$lib/components/core/primitives/forms/InputTextarea.svelte';
@@ -39,7 +40,6 @@
 		{ value: 'Tarjeta', label: 'Tarjeta' },
 		{ value: 'Depósito', label: 'Depósito' }
 	];
-
 
 	function fechaHoy(): string {
 		const hoy = new Date();
@@ -211,7 +211,11 @@
 
 	async function eliminarCuota(cuota: Cuota) {
 		if (!voucher) return;
-		if (!confirm(`¿Eliminar la cuota ${cuota.numero}?`)) return;
+		const confirmed = await tauriConfirm(`¿Eliminar la cuota ${cuota.numero}?`, {
+			title: 'Taxorium',
+			kind: 'warning'
+		});
+		if (!confirmed) return;
 
 		error = '';
 		exito = '';
@@ -227,7 +231,14 @@
 
 	async function eliminarPago(pago: Pago) {
 		if (!voucher) return;
-		if (!confirm(`¿Eliminar el pago de ${simbolo} ${pago.monto.toFixed(2)}?`)) return;
+		const confirmed = await tauriConfirm(
+			`¿Eliminar el pago de ${simbolo} ${pago.monto.toFixed(2)}?`,
+			{
+				title: 'Taxorium',
+				kind: 'warning'
+			}
+		);
+		if (!confirmed) return;
 
 		error = '';
 		exito = '';
@@ -254,7 +265,7 @@
 </script>
 
 <Modal bind:isOpen {onClose} title="Registrar pago" closable={!guardando}>
-	<div class="grid w-160 max-w-[95vw] gap-2 p-4 text-sm bg-brand-bg-secondary">
+	<div class="grid w-160 max-w-[95vw] gap-2 bg-brand-bg-secondary p-4 text-sm">
 		{#if voucher}
 			<div class="flex items-center justify-between">
 				<p class="text-brand-text-secondary">
@@ -309,7 +320,7 @@
 			{/if}
 
 			<!-- Formulario de pago -->
-			<section class="grid gap-3 bg-brand-bg-primary rounded-sm border border-brand-border p-3">
+			<section class="grid gap-3 rounded-sm border border-brand-border bg-brand-bg-primary p-3">
 				<p class="text-xs font-semibold tracking-wide text-brand-text-secondary uppercase">
 					Nuevo abono
 				</p>
@@ -474,7 +485,9 @@
 					</Table>
 				{/if}
 
-				<div class="grid grid-cols-[1fr_1fr_auto] items-end gap-2 border border-brand-border bg-brand-bg-primary rounded p-2 ">
+				<div
+					class="grid grid-cols-[1fr_1fr_auto] items-end gap-2 rounded border border-brand-border bg-brand-bg-primary p-2"
+				>
 					<NumberInput
 						label="Monto de la cuota"
 						bind:value={cuotaMonto}

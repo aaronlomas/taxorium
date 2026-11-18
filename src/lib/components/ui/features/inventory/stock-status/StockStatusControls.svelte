@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { IconPlus, IconMinus, IconAdjustments, IconDatabaseExport } from '@tabler/icons-svelte';
+	import { IconPlus, IconMinus, IconDatabaseExport } from '@tabler/icons-svelte';
 	import TableToolbar from '$lib/components/core/primitives/data/TableToolbar.svelte';
 	import TableFilter, {
 		type CheckItem
@@ -30,7 +30,6 @@
 		order = $bindable('asc'),
 		onOpenInbound,
 		onOpenOutbound,
-		onOpenAdjustment,
 		onExport
 	}: Props = $props();
 
@@ -45,6 +44,15 @@
 
 <TableToolbar>
 	{#snippet actions()}
+  <!-- Exportar reporte -->
+  <button
+    type="button"
+    class="group flex cursor-pointer items-center gap-1.5 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary hover:bg-brand-bg-hover hover:text-brand-text-primary"
+    onclick={onExport}
+  >
+    <IconDatabaseExport size={16} />
+    <span>Exportar</span>
+  </button>
 		<!-- Botón para registrar Entrada -->
 		<Hint text="Registrar Entrada de Mercadería" side="bottom" align="start">
 			<button
@@ -68,31 +76,6 @@
 				<span>Salida</span>
 			</button>
 		</Hint>
-
-		<!-- Botón para registrar Ajuste Físico -->
-		<Hint text="Ajuste de Inventario / Conteo Físico" side="bottom" align="start">
-			<button
-				type="button"
-				class="flex cursor-pointer items-center gap-1.5 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-sky-400 hover:bg-brand-bg-hover hover:text-sky-300"
-				onclick={onOpenAdjustment}
-			>
-				<IconAdjustments size={16} />
-				<span>Ajuste</span>
-			</button>
-		</Hint>
-
-		<!-- Exportar reporte -->
-		<button
-			type="button"
-			class="group flex cursor-pointer items-center gap-1.5 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary hover:bg-brand-bg-hover hover:text-brand-text-primary"
-			onclick={onExport}
-		>
-			<IconDatabaseExport size={16} />
-			<span>Exportar</span>
-		</button>
-	{/snippet}
-
-	{#snippet filters()}
 		<TableFilter bind:items={columnas} storageKey="stock_status_v1" />
 		<TableFilter
 			label={order === 'asc' ? 'Creciente' : 'Decreciente'}
@@ -101,6 +84,9 @@
 				order = next;
 			}}
 		/>
+	{/snippet}
+
+	{#snippet filters()}
 		<div class="flex flex-wrap items-center gap-2">
 			<!-- Selector de filtro de estado -->
 			<div class="w-44">

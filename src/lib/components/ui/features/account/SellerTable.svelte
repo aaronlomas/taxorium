@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { confirm as tauriConfirm, message as tauriMessage } from '@tauri-apps/plugin-dialog';
 	import { IconEye, IconEyeOff, IconTrash, IconEdit } from '@tabler/icons-svelte';
 	import Option from '$lib/components/core/primitives/forms/Select.svelte';
 	import Search from '$lib/components/core/primitives/data/Search.svelte';
@@ -27,12 +28,19 @@
 	});
 
 	async function deleteSeller(id: number) {
-		if (!confirm('¿Estás seguro de eliminar este vendedor?')) return;
+		const confirmed = await tauriConfirm('¿Estás seguro de eliminar este vendedor?', {
+			title: 'Taxorium',
+			kind: 'warning'
+		});
+		if (!confirmed) return;
 		try {
 			await sellerClient.deleteSeller(id);
 			await sellersStore.load();
 		} catch (e: any) {
-			alert(e?.message ?? 'Error al eliminar el vendedor');
+			await tauriMessage(e?.message ?? 'Error al eliminar el vendedor', {
+				title: 'Taxorium',
+				kind: 'error'
+			});
 		}
 	}
 
@@ -77,7 +85,7 @@
 			console.error('Error al obtener contraseña del vendedor:', e);
 			const msg =
 				typeof e === 'string' ? e : (e?.message ?? 'No se pudo obtener la contraseña del vendedor');
-			alert(msg);
+			await tauriMessage(msg, { title: 'Taxorium', kind: 'error' });
 			taxoLog.error(msg, 'vendedores');
 		} finally {
 			loadingKeys[id] = false;
@@ -98,9 +106,11 @@
 </script>
 
 <div class="grid h-full grid-rows-[auto_1fr] gap-2 text-sm">
-	<div class="rounded-md bg-brand-bg-primary border border-brand-border p-2 text-sm">
+	<div class="rounded-md border border-brand-border bg-brand-bg-primary p-2 text-sm">
 		<div class="flex items-center gap-2">
-			<h1 class="text-xs font-semibold tracking-wider text-brand-text-secondary uppercase">Filtrar</h1>
+			<h1 class="text-xs font-semibold tracking-wider text-brand-text-secondary uppercase">
+				Filtrar
+			</h1>
 			<div class="grid w-full grid-cols-[auto_1fr] items-center gap-2 p-1">
 				<Option options={VENDEDORES} />
 				<Search bind:value={searchQuery} placeholder="Buscar por usuario o dominio..." />
@@ -109,7 +119,9 @@
 	</div>
 
 	{#if $sellersStore.length === 0}
-		<div class="p-8 text-center text-brand-text-secondary">No hay vendedores registrados todavía.</div>
+		<div class="p-8 text-center text-brand-text-secondary">
+			No hay vendedores registrados todavía.
+		</div>
 	{:else}
 		<Table>
 			{#snippet head()}

@@ -13,6 +13,7 @@ export { default as TableFilter } from './data/TableFilter.svelte';
 export { type CheckItem } from './data/TableFilter.svelte';
 export { default as TableToolbar } from './data/TableToolbar.svelte';
 
+export { default as Badge } from './feedback/Badge.svelte';
 export { default as Modal } from './feedback/Modal.svelte';
 export { default as Notifier } from './feedback/Notifier.svelte';
 export { default as VoucherPreviewModal } from './feedback/VoucherPreviewModal.svelte';
@@ -20,5 +21,7 @@ export { default as VoucherPreviewModal } from './feedback/VoucherPreviewModal.s
 export { default as Dropdown } from './navigation/dropdown/Dropdown.svelte';
 export { default as DropdownDivider } from './navigation/dropdown/DropdownDivider.svelte';
 export { default as DropdownItem } from './navigation/dropdown/DropdownItem.svelte';
+export { default as MenuBar } from './navigation/menu-bar/MenuBar.svelte';
+export type { MenuBarEntry, MenuBarItem } from './navigation/menu-bar/MenuBar.svelte';
 
 export { default as Scroll } from './Scroll.svelte';

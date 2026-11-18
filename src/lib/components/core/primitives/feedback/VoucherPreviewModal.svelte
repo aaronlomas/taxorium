@@ -6,8 +6,8 @@
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import Toast from '$lib/components/core/primitives/feedback/Toast.svelte';
 	import IconoTx from '$lib/components/core/primitives/icon/IconoTx.svelte';
-	import InvoiceTemplate from '$lib/components/ui/features/print/InvoiceTemplate.svelte';
-	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoiceTypes';
+	import InvoiceTemplate from '$lib/components/ui/features/print/components/InvoiceTemplate.svelte';
+	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoice/invoiceTypes';
 	import type { PrintWindowPayload } from '$lib/components/ui/features/vouchers/services/pdfGenerator';
 	import { voucherClient, type Voucher } from '$lib/features/vouchers';
 	import { voucherToPrintable } from '$lib/components/ui/features/vouchers/services/voucherToPrintable';
@@ -377,7 +377,7 @@
 		}}
 	>
 		<div
-			class="voucher-preview-frame bg-brand-bg-secondary flex w-full flex-col overflow-hidden rounded border border-brand-border shadow {frameSizeClass}"
+			class="voucher-preview-frame flex w-full flex-col overflow-hidden rounded border border-brand-border bg-brand-bg-secondary shadow {frameSizeClass}"
 			style="transform: translate3d({position.x}px, {position.y}px, 0);"
 		>
 			<!-- ── TitleBar simulada (no es una ventana real) ───────────────── -->
@@ -401,9 +401,7 @@
 				</div>
 
 				<!-- Controles de ventana simulados -->
-				<div
-					class="flex h-8 items-center overflow-hidden"
-				>
+				<div class="flex h-8 items-center overflow-hidden">
 					<button
 						type="button"
 						class="flex h-full items-center justify-center px-2 text-brand-text-secondary hover:bg-brand-bg-secondary hover:text-brand-text-hover"
@@ -420,7 +418,7 @@
 					</button>
 					<button
 						type="button"
-						class="group h-full items-center flex justify-center px-2 text-brand-text-secondary hover:bg-red-500 hover:text-brand-text-hover"
+						class="group flex h-full items-center justify-center px-2 text-brand-text-secondary hover:bg-red-500 hover:text-brand-text-hover"
 						aria-label="Cerrar"
 						tabindex="-1"
 						onclick={handleClose}
