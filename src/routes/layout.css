@@ -1,5 +1,11 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/forms';
+
+/* El plugin Comensal (tx-pl-restaurant) vive fuera del root de Taxorium.
+   Tailwind v4 detecta fuentes automáticamente solo dentro del proyecto,
+   así que hay que registrar su carpeta para que genere también las
+   utilidades usadas exclusivamente por sus componentes. */
+@source '../../../tx-pl-restaurant/src';
 /* El elemento raíz del documento es html. En CSS, :root representa a html.
    Como la app aplica la clase .dark al elemento raíz, los selectores
    :root.dark y :root:not(.dark) son correctos y coinciden con html.dark / html:not(.dark). */
@@ -20,6 +26,7 @@
 	--txt-s: theme(colors.neutral.400);
 	--txt-sky: theme(colors.blue.400);
 	--txt-h: #ffffff;
+	--txt-white: #ffffff;
   /* TEXT EVENTS */
   --txt-error: theme(colors.red.300);
   --txt-warning: theme(colors.yellow.300);
@@ -43,6 +50,7 @@
 	--txt-p: #1a1a1a;
 	--txt-s: #666666;
 	--txt-h: #303030;
+	--txt-white: #ffffff;
 	--txt-sky: theme(colors.blue.400);
     /* TEXT EVENTS */
   --txt-error: theme(colors.red.600);
@@ -76,6 +84,7 @@ html.window-transparent body {
 	--color-brand-text-secondary: var(--txt-s);
 	--color-brand-text-hover: var(--txt-h);
 	--color-brand-text-sky: var(--txt-sky);
+	--color-brand-text-white: var(--txt-white);
   /* TEXT EVENTS */
   --color-brand-text-error: var(--txt-error);
   --color-brand-text-warning: var(--txt-warning);

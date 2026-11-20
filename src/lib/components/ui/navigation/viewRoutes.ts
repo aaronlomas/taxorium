@@ -51,6 +51,28 @@ export const viewRoutes: Record<string, VistaResuelta> = {
 		}, {})
 };
 
+import { get } from 'svelte/store';
+import { pluginViews } from '$lib/core/plugins';
+import PluginDetailView from '../features/plugins/PluginDetailView.svelte';
+
 export function resolveView(tabId: string): VistaResuelta | null {
-	return viewRoutes[tabId] ?? null;
+	if (viewRoutes[tabId]) return viewRoutes[tabId];
+
+	if (tabId.startsWith('plugin-detail:')) {
+		const pluginId = tabId.replace('plugin-detail:', '');
+		return {
+			componente: PluginDetailView,
+			props: { pluginId }
+		};
+	}
+
+	const pv = get(pluginViews).find((v) => v.nombre === tabId);
+	if (pv) {
+		return {
+			componente: pv.vista,
+			props: pv.props ?? {}
+		};
+	}
+
+	return null;
 }

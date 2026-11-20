@@ -23,6 +23,7 @@ export interface TenantRow {
 	clave_sol: string | null;
 	certificado_path: string | null;
 	clave_cert: string | null;
+	logo_url: string | null;
 }
 
 export interface LicenseRow {

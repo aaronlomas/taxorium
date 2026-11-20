@@ -12,6 +12,11 @@
 	import { voucherClient, type Voucher } from '$lib/features/vouchers';
 	import { voucherToPrintable } from '$lib/components/ui/features/vouchers/services/voucherToPrintable';
 	import {
+		getTemplateKindForVoucher,
+		readStoredLogoLayout
+	} from '$lib/components/ui/features/print/invoice/logoLayout';
+	import { readStoredTextHeaderLayout } from '$lib/components/ui/features/print/invoice/textHeaderLayout';
+	import {
 		generarPdfTicket,
 		generarPdfA4,
 		guardarPdf,
@@ -69,12 +74,16 @@
 	let isPrinting = $state(false);
 	let printError = $state<string | null>(null);
 
-	let activePrintable = $derived<PrintableInvoiceData | null>(printable ?? loadedPrintable);
+	// Formato de papel activo dentro del visor (permite alternar entre A4 y Ticket)
+	let currentFormat = $state<'a4' | 'ticket80mm'>('a4');
+
+	let activePrintable = $derived<PrintableInvoiceData | null>(loadedPrintable ?? printable);
 
 	let data = $derived<PrintableInvoiceData | null>(
 		activePrintable
 			? {
 					...activePrintable,
+					formato: currentFormat === 'ticket80mm' ? 'TICKET' : 'A4',
 					hash_cpe: customHashCpe ?? activePrintable.hash_cpe,
 					qr_code_data: customHashCpe ? undefined : activePrintable.qr_code_data
 				}
@@ -86,14 +95,42 @@
 	let frameSizeClass = $derived(
 		expanded
 			? 'h-[calc(100vh-2rem)] max-w-[calc(100vw-2rem)]'
-			: data?.formato === 'TICKET'
+			: currentFormat === 'ticket80mm'
 				? 'max-h-[90vh] max-w-md'
 				: 'max-h-[90vh] max-w-5xl'
 	);
 
+	async function cambiarFormato(nuevoFormato: 'a4' | 'ticket80mm') {
+		if (currentFormat === nuevoFormato) return;
+		currentFormat = nuevoFormato;
+
+		if (voucher) {
+			try {
+				loadedPrintable = await voucherToPrintable(voucher, nuevoFormato);
+			} catch (err) {
+				confirmError = err instanceof Error ? err.message : String(err);
+			}
+		} else if (activePrintable) {
+			const activeTpl = getTemplateKindForVoucher(
+				activePrintable.serie_correlativo ?? '',
+				nuevoFormato
+			);
+			loadedPrintable = {
+				...activePrintable,
+				formato: nuevoFormato === 'ticket80mm' ? 'TICKET' : 'A4',
+				empresa: {
+					...activePrintable.empresa,
+					logo_layout: readStoredLogoLayout(activeTpl),
+					text_header_layout: readStoredTextHeaderLayout(activeTpl)
+				}
+			};
+		}
+	}
+
 	// Reiniciar estado al abrir y resolver comprobante si es necesario
 	$effect(() => {
 		if (isOpen) {
+			currentFormat = paperFormat;
 			confirmState = 'idle';
 			confirmError = null;
 			printError = null;
@@ -104,7 +141,7 @@
 			position = { x: 0, y: 0 };
 
 			if (voucher && !printable) {
-				voucherToPrintable(voucher, paperFormat)
+				voucherToPrintable(voucher, currentFormat)
 					.then((res) => {
 						loadedPrintable = res;
 					})
@@ -138,7 +175,7 @@
 		const style = document.createElement('style');
 		style.id = 'voucher-page-rule';
 
-		if (paperFormat === 'ticket80mm') {
+		if (currentFormat === 'ticket80mm') {
 			const ticketEl = document.querySelector('.print-container') as HTMLElement | null;
 			let heightMm = 200;
 			if (ticketEl && ticketEl.scrollHeight > 0) {
@@ -295,7 +332,7 @@
 		printError = null;
 		try {
 			const result =
-				paperFormat === 'ticket80mm' ? await generarPdfTicket(el) : await generarPdfA4(el);
+				currentFormat === 'ticket80mm' ? await generarPdfTicket(el) : await generarPdfA4(el);
 
 			const nombre = data?.serie_correlativo ?? 'comprobante';
 			const saved = await guardarPdf(result, nombre);
@@ -333,10 +370,10 @@
 			const raw = localStorage.getItem('taxorium_print_config');
 			const printConfig = raw ? JSON.parse(raw) : null;
 			const impresora =
-				paperFormat === 'ticket80mm' ? printConfig?.impresora_ticket : printConfig?.impresora_a4;
+				currentFormat === 'ticket80mm' ? printConfig?.impresora_ticket : printConfig?.impresora_a4;
 
 			if (impresora) {
-				await imprimirDirecto(el, impresora, paperFormat);
+				await imprimirDirecto(el, impresora, currentFormat);
 				successToastOpen = true;
 			} else {
 				// Sin impresora configurada: abrir diálogo nativo del sistema
@@ -462,6 +499,31 @@
 				class="voucher-preview-chrome flex shrink-0 items-center justify-between border-t border-brand-border bg-brand-bg-primary p-2"
 			>
 				<div class="flex items-center gap-2">
+					<div
+						class="flex items-center rounded border border-brand-border bg-brand-bg-secondary p-0.5 text-xs"
+					>
+						<button
+							type="button"
+							class="cursor-pointer rounded px-2.5 py-1 text-xs font-medium transition-colors {currentFormat ===
+							'a4'
+								? 'bg-brand-bg-hover font-semibold text-brand-text-primary shadow-xs'
+								: 'text-brand-text-secondary hover:text-brand-text-primary'}"
+							onclick={() => cambiarFormato('a4')}
+						>
+							A4
+						</button>
+						<button
+							type="button"
+							class="cursor-pointer rounded px-2.5 py-1 text-xs font-medium transition-colors {currentFormat ===
+							'ticket80mm'
+								? 'bg-brand-bg-hover font-semibold text-brand-text-primary shadow-xs'
+								: 'text-brand-text-secondary hover:text-brand-text-primary'}"
+							onclick={() => cambiarFormato('ticket80mm')}
+						>
+							Ticket (80mm)
+						</button>
+					</div>
+
 					<Button
 						variant="outline"
 						size="sm"

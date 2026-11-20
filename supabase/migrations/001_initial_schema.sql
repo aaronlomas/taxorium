@@ -23,6 +23,7 @@ CREATE TABLE public.tenants (
   distrito      TEXT,
   telefono      VARCHAR(20),
   email         TEXT,
+  logo_url      TEXT,
   -- Series por defecto
   serie_boleta  VARCHAR(4) NOT NULL DEFAULT 'B001',
   serie_factura VARCHAR(4) NOT NULL DEFAULT 'F001',
@@ -35,6 +36,9 @@ CREATE TABLE public.tenants (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Permite aplicar el cambio también sobre una base ya creada.
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS logo_url TEXT;
 
 -- ============================================================
 -- TABLA: licenses (control de activación por dispositivo)

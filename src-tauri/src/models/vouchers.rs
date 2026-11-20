@@ -202,8 +202,9 @@ pub fn core_get_voucher_detalles(
 ) -> Result<Vec<VoucherDetalle>, String> {
     let mut stmt = db
         .prepare(
-            "SELECT COALESCE(p.nombre, 'Producto'), cd.cantidad, cd.precio_unitario,
-                    cd.total, cd.afectacion_venta
+            "SELECT COALESCE(NULLIF(cd.descripcion, ''), p.nombre, 'Producto'),
+                    cd.cantidad, cd.precio_unitario, cd.total,
+                    COALESCE(p.codigo_unidad, 'NIU'), cd.afectacion_venta
              FROM comprobantes_detalles cd
              LEFT JOIN productos p ON p.id = cd.producto_id
              WHERE cd.comprobante_id = ?1
@@ -218,8 +219,8 @@ pub fn core_get_voucher_detalles(
                 cantidad: row.get(1)?,
                 precio_unitario: row.get(2)?,
                 total: row.get(3)?,
-                unidad: "NIU".to_string(),
-                afectacion: row.get(4)?,
+                unidad: row.get(4)?,
+                afectacion: row.get(5)?,
             })
         })
         .map_err(|e| e.to_string())?
@@ -230,33 +231,47 @@ pub fn core_get_voucher_detalles(
         return Ok(detalles);
     }
 
-    let mut stmt = db
-        .prepare(
+    // Fallback retrocompatible para bases con comandas de restaurante legacy
+    let existe_comandas: bool = db
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'comandas'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|n| n > 0)
+        .unwrap_or(false);
+
+    if existe_comandas {
+        if let Ok(mut stmt) = db.prepare(
             "SELECT COALESCE(p.nombre, 'Producto'), d.cantidad, d.precio_unitario, d.importe
              FROM comandas_detalles d
              JOIN comandas c ON c.id = d.comanda_id
              LEFT JOIN productos p ON p.id = d.producto_id
              WHERE c.comprobante_id = ?1 AND d.estado != 'anulado'
              ORDER BY d.id",
-        )
-        .map_err(|e| e.to_string())?;
+        ) {
+            let detalles: Vec<VoucherDetalle> = stmt
+                .query_map(params![voucher_id], |row| {
+                    Ok(VoucherDetalle {
+                        descripcion: row.get(0)?,
+                        cantidad: row.get(1)?,
+                        precio_unitario: row.get(2)?,
+                        total: row.get(3)?,
+                        unidad: "NIU".to_string(),
+                        afectacion: "10".to_string(),
+                    })
+                })
+                .map_err(|e| e.to_string())?
+                .filter_map(|r| r.ok())
+                .collect();
 
-    let detalles = stmt
-        .query_map(params![voucher_id], |row| {
-            Ok(VoucherDetalle {
-                descripcion: row.get(0)?,
-                cantidad: row.get(1)?,
-                precio_unitario: row.get(2)?,
-                total: row.get(3)?,
-                unidad: "NIU".to_string(),
-                afectacion: "10".to_string(),
-            })
-        })
-        .map_err(|e| e.to_string())?
-        .filter_map(|r| r.ok())
-        .collect();
+            if !detalles.is_empty() {
+                return Ok(detalles);
+            }
+        }
+    }
 
-    Ok(detalles)
+    Ok(Vec::new())
 }
 
 /// Resultado de validar un payload de comprobante y armar su documento UBL.
@@ -505,6 +520,46 @@ pub fn core_preview_voucher_hash(payload: CreateVoucherPayload) -> Result<String
     Ok(hash_xml_sha256(&c14n_xml))
 }
 
+fn insertar_detalles_comprobante(
+    tx: &rusqlite::Transaction,
+    comprobante_id: i64,
+    items: &[ItemVenta],
+) -> Result<(), String> {
+    for item in items {
+        let producto_id: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM productos WHERE nombre = ?1 LIMIT 1",
+                params![item.descripcion],
+                |row| row.get(0),
+            )
+            .ok();
+
+        let igv_linea = if item.afectacion == "10" {
+            let base = item.total.0 / 1.18;
+            (item.total.0 - base).max(0.0)
+        } else {
+            0.0
+        };
+
+        tx.execute(
+            "INSERT INTO comprobantes_detalles (comprobante_id, producto_id, descripcion, cantidad, precio_unitario, afectacion_venta, igv, total) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                comprobante_id,
+                producto_id,
+                item.descripcion,
+                item.cantidad.0,
+                item.precio_unitario.0,
+                item.afectacion,
+                igv_linea,
+                item.total.0,
+            ],
+        )
+        .map_err(|e| format!("No se pudo registrar la línea del comprobante: {e}"))?;
+    }
+    Ok(())
+}
+
 fn core_create_nota_venta(
     db: &mut Connection,
     payload: CreateVoucherPayload,
@@ -572,6 +627,9 @@ fn core_create_nota_venta(
 
     let id = tx.last_insert_rowid();
 
+    // Guardar detalles del comprobante de forma consistente en el core
+    insertar_detalles_comprobante(&tx, id, &payload.items)?;
+
     // Guardar cuotas si la venta es al crédito
     if forma_pago == "Credito" {
         if !payload.cuotas.is_empty() {
@@ -619,9 +677,7 @@ fn core_create_nota_venta(
     .map_err(|e| e.to_string())?;
 
     // Si hay una caja abierta, registrar el cobro en el arqueo del turno
-    let monto_cobrado = if forma_pago == "Credito" {
-        pago_inicial
-    } else if pago_inicial > 0.0 {
+    let monto_cobrado = if forma_pago == "Credito" || pago_inicial > 0.0 {
         pago_inicial
     } else {
         totales.total_pagar
@@ -758,6 +814,9 @@ pub fn core_create_voucher(
 
     let id = tx.last_insert_rowid();
 
+    // Guardar detalles del comprobante de forma consistente en el core
+    insertar_detalles_comprobante(&tx, id, &payload.items)?;
+
     // Guardar cuotas si la venta es al crédito
     if forma_pago == "Credito" {
         if !payload.cuotas.is_empty() {
@@ -806,9 +865,7 @@ pub fn core_create_voucher(
     .map_err(|e| e.to_string())?;
 
     // Si hay una caja abierta, registrar el cobro en el arqueo del turno
-    let monto_cobrado = if forma_pago == "Credito" {
-        pago_inicial
-    } else if pago_inicial > 0.0 {
+    let monto_cobrado = if forma_pago == "Credito" || pago_inicial > 0.0 {
         pago_inicial
     } else {
         totales.total_pagar

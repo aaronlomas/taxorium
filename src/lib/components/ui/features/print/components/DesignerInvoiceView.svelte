@@ -9,12 +9,14 @@
 		PrintTemplateKind,
 		TextHeaderLayout
 	} from '../invoice/invoiceTypes';
+	import { untrack } from 'svelte';
 	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
 	import { templateEditor } from '$lib/features/print';
+	import { companyLogo } from '$lib/features/companyLogo';
 
 	const { editTemplateEnabled } = templateEditor;
 	// Datos de prueba para FACTURA
-	let dummyFactura = $state<PrintableInvoiceData>({
+	const initialFactura: PrintableInvoiceData = {
 		formato: 'A4',
 		tipo_comprobante: 'Factura Electrónica',
 		serie_correlativo: 'F001-00000123',
@@ -59,10 +61,11 @@
 		forma_pago: 'Efectivo - Contado',
 		estado_pago: 'Pagado',
 		hash_cpe: 'x8+ABcDeFgHiJkLmNoPqRsTuVwXyZ='
-	});
+	};
+	let dummyFactura = $state<PrintableInvoiceData>(structuredClone(initialFactura));
 
 	// Datos de prueba para TICKET
-	let dummyTicket = $state<PrintableInvoiceData>({
+	const initialTicket: PrintableInvoiceData = {
 		formato: 'TICKET',
 		tipo_comprobante: 'Boleta de Venta Electrónica',
 		serie_correlativo: 'B001-00000456',
@@ -100,10 +103,11 @@
 		forma_pago: 'Efectivo - Contado',
 		estado_pago: 'Pagado',
 		hash_cpe: 'y9+BCdEfGhIjKkLmMNoPqRsTuVwXyZ='
-	});
+	};
+	let dummyTicket = $state<PrintableInvoiceData>(structuredClone(initialTicket));
 
 	// Datos de prueba para BOLETA
-	let dummyBoleta = $state<PrintableInvoiceData>({
+	const initialBoleta: PrintableInvoiceData = {
 		tipo_comprobante: 'Boleta de Venta Electrónica',
 		serie_correlativo: 'B001-00000456',
 		fecha_emision: '2023-10-25 15:00:00',
@@ -140,14 +144,36 @@
 		forma_pago: 'Efectivo - Contado',
 		estado_pago: 'Pagado',
 		hash_cpe: 'y9+BCdEfGhIjKkLmMNoPqRsTuVwXyZ='
-	});
+	};
+	let dummyBoleta = $state<PrintableInvoiceData>(structuredClone(initialBoleta));
 
 	let tipoPrueba = $state<PrintTemplateKind>('ticket');
-	let dummyData = $state<PrintableInvoiceData>(dummyTicket);
+	let dummyData = $state<PrintableInvoiceData>(structuredClone(initialTicket));
 
 	$effect(() => {
 		dummyData =
 			tipoPrueba === 'factura' ? dummyFactura : tipoPrueba === 'boleta' ? dummyBoleta : dummyTicket;
+	});
+
+	// El diseñador usa el logo real de la empresa para que los cambios de forma,
+	// posición y tamaño de SttsLogo se vean aplicados sobre la imagen correcta.
+	$effect(() => {
+		const logoUrl = $companyLogo ?? undefined;
+
+		untrack(() => {
+			dummyFactura = {
+				...dummyFactura,
+				empresa: { ...dummyFactura.empresa, logo_url: logoUrl }
+			};
+			dummyBoleta = {
+				...dummyBoleta,
+				empresa: { ...dummyBoleta.empresa, logo_url: logoUrl }
+			};
+			dummyTicket = {
+				...dummyTicket,
+				empresa: { ...dummyTicket.empresa, logo_url: logoUrl }
+			};
+		});
 	});
 
 	let logoPosition = $state<LogoPosition>('top');

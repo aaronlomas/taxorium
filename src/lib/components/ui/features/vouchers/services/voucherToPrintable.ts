@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { get } from 'svelte/store';
 import { tenantStore } from '$lib/features/tenant';
+import { resolveCompanyLogoUrl } from '$lib/features/companyLogo';
 import { voucherClient, type Voucher } from '$lib/features/vouchers';
 import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoice/invoiceTypes';
 import { extractDigestValue } from '$lib/components/ui/features/print/invoice/invoiceQr';
@@ -257,6 +258,7 @@ export async function voucherToPrintable(
 			ubigeo: tenant?.ubigeo ?? '',
 			telefono: tenant?.telefono ?? undefined,
 			email: tenant?.email ?? undefined,
+			logo_url: resolveCompanyLogoUrl(tenant ?? undefined),
 			logo_layout: readStoredLogoLayout(templateKind),
 			text_header_layout: readStoredTextHeaderLayout(templateKind)
 		},

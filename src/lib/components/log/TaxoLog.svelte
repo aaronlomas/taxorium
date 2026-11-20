@@ -23,6 +23,7 @@
 		unreadNotificationsCount,
 		type AppNotification
 	} from '$lib/features/notifications';
+	import { taxorStatusBar, type StatusBarItemOptions } from '$lib/core/statusbar';
 
 	// Instanciamos el log animado con velocidad opcional (por defecto 25ms por carácter)
 	const animatedLog = createTypewriterLog(20);
@@ -56,6 +57,18 @@
 		svelte_ui: 'ui',
 		tauri_ipc: 'ipc'
 	};
+
+	const statusToneClasses: Record<string, string> = {
+		default: 'text-brand-text-secondary hover:text-brand-text-primary hover:bg-brand-bg-secondary',
+		info: 'text-sky-400 hover:text-sky-300 hover:bg-sky-500/10',
+		success: 'text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10',
+		warning: 'text-amber-400 hover:text-amber-300 hover:bg-amber-500/10',
+		error: 'text-rose-400 hover:text-rose-300 hover:bg-rose-500/10'
+	};
+
+	function resolveStatusTone(tone?: string): string {
+		return statusToneClasses[tone ?? 'default'] ?? statusToneClasses.default;
+	}
 
 	function fmt(d: Date) {
 		return d.toLocaleTimeString('es-PE', { hour12: false });
@@ -120,24 +133,75 @@
 	});
 </script>
 
+{#snippet renderStatusItem(item: StatusBarItemOptions)}
+	{@const Icon = item.icon}
+	{@const interactive = Boolean(item.command || item.onClick)}
+	{@const toneClass = resolveStatusTone(item.tone)}
+
+	{#if interactive}
+		<button
+			type="button"
+			onclick={() => taxorStatusBar.trigger(item.id)}
+			title={item.tooltip}
+			aria-label={item.tooltip || item.text}
+			class="flex h-5 items-center gap-1 rounded px-1.5 transition-colors cursor-pointer {toneClass}"
+		>
+			{#if Icon}
+				<Icon size={13} stroke={1.6} class="shrink-0" />
+			{/if}
+			{#if item.text}
+				<span class="truncate leading-none">{item.text}</span>
+			{/if}
+		</button>
+	{:else}
+		<div
+			title={item.tooltip}
+			class="flex h-5 items-center gap-1 px-1.5 {resolveStatusTone(item.tone)}"
+		>
+			{#if Icon}
+				<Icon size={13} stroke={1.6} class="shrink-0" />
+			{/if}
+			{#if item.text}
+				<span class="truncate leading-none">{item.text}</span>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
 <footer
-	class="col-span-2 flex h-6 shrink-0 items-center gap-2 border-t border-brand-border bg-brand-bg-primary px-3 font-mono text-xs leading-none text-brand-text-primary"
+	class="col-span-2 flex h-6 shrink-0 items-center justify-between border-t border-brand-border bg-brand-bg-primary px-2 font-mono text-[11px] leading-none text-brand-text-primary select-none"
 >
-	<span>Log:</span>
-	<div class="w-full truncate">
-		{#if $animatedLog.entry}
-			<span class="truncate {$animatedLog.entry ? levelClass[$animatedLog.entry.level] : ''}">
-				[{fmt($animatedLog.entry.timestamp)}] [{levelLabel[$animatedLog.entry.level]}] [{layerLabel[
-					$animatedLog.entry.layer
-				]}] [{$animatedLog.entry.source}] {$animatedLog.text}
-			</span>
-		{:else}
-			<span class="text-brand-text-secondary">Sin eventos</span>
+	<!-- Lado Izquierdo: Items de status bar + Separador + Log animado -->
+	<div class="flex items-center gap-1.5 min-w-0 flex-1 mr-2">
+		{#each $taxorStatusBar.left as item (item.id)}
+			{@render renderStatusItem(item)}
+		{/each}
+
+		{#if $taxorStatusBar.left.length > 0}
+			<span class="text-neutral-700">|</span>
 		{/if}
+
+		<div class="flex items-center gap-1.5 min-w-0 flex-1 truncate">
+			<span class="text-brand-text-secondary shrink-0 font-medium">Log:</span>
+			{#if $animatedLog.entry}
+				<span class="truncate {$animatedLog.entry ? levelClass[$animatedLog.entry.level] : ''}">
+					[{fmt($animatedLog.entry.timestamp)}] [{levelLabel[$animatedLog.entry.level]}] [{layerLabel[
+						$animatedLog.entry.layer
+					]}] [{$animatedLog.entry.source}] {$animatedLog.text}
+				</span>
+			{:else}
+				<span class="text-brand-text-secondary truncate">Sin eventos</span>
+			{/if}
+		</div>
 	</div>
-	<!-- BOTONES/CONTROLES/ACCIONES -->
-	<div class="flex h-full items-center gap-x-2">
-		<div class="flex items-center">
+
+	<!-- Lado Derecho: Items de status bar (Plugins, Versión, etc.) + Controles de Log / Tema / Notificaciones -->
+	<div class="flex h-full items-center gap-x-1.5 shrink-0">
+		{#each $taxorStatusBar.right as item (item.id)}
+			{@render renderStatusItem(item)}
+		{/each}
+
+		<div class="flex items-center border-l border-brand-border pl-1.5">
 			<Hint text={isOpen ? 'Minimizar log' : 'Ver log completo'} side="top" align="center">
 				<button
 					type="button"
@@ -146,14 +210,15 @@
 					class="flex cursor-pointer items-center text-brand-text-secondary hover:text-brand-text-primary"
 				>
 					{#if isOpen}
-						<IconWindowMinimize size={18} />
+						<IconWindowMinimize size={16} />
 					{:else}
-						<IconWindowMaximize size={18} />
+						<IconWindowMaximize size={16} />
 					{/if}
 				</button>
 			</Hint>
 		</div>
-		<div class="flex gap-x-2 border-l border-brand-border pl-2">
+
+		<div class="flex items-center gap-x-1.5 border-l border-brand-border pl-1.5">
 			<!-- Alternar Tema -->
 			<Hint text={isDark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'} side="top" align="end">
 				<button
@@ -162,9 +227,9 @@
 					class="cursor-pointer text-brand-text-secondary hover:text-brand-text-primary"
 				>
 					{#if isDark}
-						<IconSun size={18} />
+						<IconSun size={16} />
 					{:else}
-						<IconMoon size={18} />
+						<IconMoon size={16} />
 					{/if}
 				</button>
 			</Hint>
@@ -185,7 +250,7 @@
 							: 'text-brand-text-secondary hover:text-brand-text-primary'}"
 					>
 						{#if unreadCount > 0}
-							<IconBellRinging size={18} class="animate-pulse text-blue-400" />
+							<IconBellRinging size={16} class="animate-pulse text-blue-400" />
 							<!-- Badge contador estilo VS Code -->
 							<span
 								class="absolute -top-1.5 -right-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-blue-500 px-1 text-[9px] font-bold text-white shadow-xs"
@@ -193,7 +258,7 @@
 								{unreadCount > 9 ? '9+' : unreadCount}
 							</span>
 						{:else}
-							<IconBell size={18} />
+							<IconBell size={16} />
 						{/if}
 					</button>
 				</Hint>

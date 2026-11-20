@@ -10,6 +10,32 @@
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
 	import PosLogin from '$lib/components/ui/features/auth/setups/PosLogin.svelte';
 	import { activeOption, solicitudNavegacion } from '$lib/features/navigation';
+	import GlobalToaster from '$lib/components/ui/GlobalToaster.svelte';
+	import { taxorCommands } from '$lib/core/commands';
+	import { pluginCatalog, pluginsInstalados } from '$lib/core/plugins';
+	import { taxorStatusBar } from '$lib/core/statusbar';
+	import { IconServer, IconDeviceDesktop, IconPuzzle } from '@tabler/icons-svelte';
+	import packageJson from '../../../package.json';
+
+	// Versión real del app: se toma de Tauri y, fuera de él, de package.json.
+	let appVersion = $state<string>(packageJson.version);
+
+	$effect(() => {
+		let cancelled = false;
+
+		import('@tauri-apps/api/app')
+			.then(({ getVersion }) => getVersion())
+			.then((version) => {
+				if (!cancelled && version) appVersion = version;
+			})
+			.catch(() => {
+				// Fuera de Tauri se conserva la versión declarada en package.json.
+			});
+
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	$effect(() => {
 		if ($currentUser) {
@@ -22,8 +48,72 @@
 		}
 	});
 
+	// Registrar comandos del core disponibles para todos los plugins
+	$effect(() => {
+		const unregisterRubros = taxorCommands.register('core.openRubros', () => {
+			manejarSeleccionSidebar({ nombre: 'Rubros', icono: undefined });
+		});
+
+		// Sincronizar manifiestos de plugins locales al arrancar
+		pluginCatalog.sincronizarDesdeManifiestos().catch(console.warn);
+
+		return () => {
+			unregisterRubros();
+		};
+	});
+
+	// Registrar indicadores reactivos de la barra de estado (Prioridad 4)
+	$effect(() => {
+		const isServer = $configStore.role === 'server';
+		const nodeRole = isServer ? 'Servidor' : 'Caja';
+		const nodeIcon = isServer ? IconServer : IconDeviceDesktop;
+
+		const unregisterNode = taxorStatusBar.register({
+			id: 'core.nodeRole',
+			text: nodeRole,
+			icon: nodeIcon,
+			alignment: 'left',
+			priority: 100,
+			tooltip: `Nodo local: ${nodeRole}`
+		});
+
+		const pluginsCount = $pluginsInstalados.length;
+		const unregisterPlugins = taxorStatusBar.register({
+			id: 'core.plugins',
+			text: `Plugins: ${pluginsCount}`,
+			icon: IconPuzzle,
+			alignment: 'right',
+			priority: 90,
+			command: 'core.openRubros',
+			tooltip: 'Administrar extensiones y rubros (clic para abrir)'
+		});
+
+		const unregisterVersion = taxorStatusBar.register({
+			id: 'core.version',
+			text: `Taxorium v${appVersion}`,
+			alignment: 'right',
+			priority: 10,
+			tooltip: 'Taxorium Core SDK'
+		});
+
+		return () => {
+			unregisterNode();
+			unregisterPlugins();
+			unregisterVersion();
+		};
+	});
+
 	// Sin pestañas iniciales: el usuario elige qué módulo abrir desde el sidebar.
-	let pestanas = $state<{ id: string; titulo: string; icono: any; activo: boolean }[]>([]);
+	let pestanas = $state<
+		{
+			id: string;
+			titulo: string;
+			icono: any;
+			activo: boolean;
+			vista?: any;
+			props?: Record<string, unknown>;
+		}[]
+	>([]);
 
 	// Al cerrar sesión no deben quedar pestañas abiertas: de lo contrario el
 	// contenido anterior (p. ej. Mis Puntos de Venta) seguiría visible y usable.
@@ -76,7 +166,9 @@
 				id: elemento.nombre,
 				titulo: elemento.nombre,
 				icono: elemento.icono,
-				activo: true
+				activo: true,
+				vista: elemento.vista,
+				props: elemento.props
 			};
 
 			pestanas = [...pestanas.map((p) => ({ ...p, activo: false })), nuevaPestana];
@@ -95,7 +187,13 @@
 	let pestanaActiva = $derived(pestanas.find((p) => p.activo));
 
 	// El componente resuelto (y sus props) para la pestaña activa (null = no registrada)
-	let vistaActiva = $derived(pestanaActiva ? resolveView(pestanaActiva.id) : null);
+	let vistaActiva = $derived(
+		pestanaActiva
+			? pestanaActiva.vista
+				? { componente: pestanaActiva.vista, props: pestanaActiva.props ?? {} }
+				: resolveView(pestanaActiva.id)
+			: null
+	);
 
 	// Show PosLogin ONLY on client (caja) nodes when no seller is logged in.
 	// Server nodes go directly to the full app (admin already authenticated via Supabase).
@@ -158,3 +256,6 @@
 		</div>
 	</div>
 {/if}
+
+<!-- Bus global de notificaciones: visible en toda la app, fuera del grid -->
+<GlobalToaster />

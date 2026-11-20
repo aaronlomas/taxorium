@@ -8,6 +8,7 @@ export { default as Switch } from './actions/Switch.svelte';
 
 export { default as Hint } from './data/Hint.svelte';
 export { default as Search } from './data/Search.svelte';
+export { default as Tab, type TabItem } from './data/Tab.svelte';
 export { default as Table, row, cell, headCell } from './data/Table.svelte';
 export { default as TableFilter } from './data/TableFilter.svelte';
 export { type CheckItem } from './data/TableFilter.svelte';

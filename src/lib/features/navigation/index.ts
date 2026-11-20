@@ -9,6 +9,13 @@ export const activeOption = writable<ElementoNavegacion | null>(null);
  */
 export const solicitudNavegacion = writable<ElementoNavegacion | null>(null);
 
+/** Controla la visibilidad de la opción de rubros en los controles principales. */
+export const showRubrosSection = writable(true);
+
+export function toggleShowRubrosSection(): void {
+	showRubrosSection.update((value) => !value);
+}
+
 /** Solicita abrir una opción del menú por su nombre visible. */
 export function navegarA(nombre: string): void {
 	solicitudNavegacion.set({ nombre });

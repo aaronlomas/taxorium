@@ -32,6 +32,7 @@ export interface VoucherData {
 		direccion: string;
 		telefono: string | null;
 		email: string | null;
+		logo_url?: string | null;
 	};
 	cliente: {
 		tipoDocumento: string;
@@ -231,7 +232,8 @@ export function buildVoucherData(
 			nombreComercial: tenant?.nombre_comercial ?? null,
 			direccion: tenant?.direccion ?? '',
 			telefono: tenant?.telefono ?? null,
-			email: tenant?.email ?? null
+			email: tenant?.email ?? null,
+			logo_url: tenant?.logo_url ?? null
 		},
 		cliente: cliente
 			? {

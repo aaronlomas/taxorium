@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { invoke } from '@tauri-apps/api/core';
 	import { currentUser } from '$lib/features/auth';
-	import { currentTenant } from '$lib/features/tenant';
+	import { currentTenant, tenantStore } from '$lib/features/tenant';
+	import { LOGO_STANDARD_SIZE, companyLogo, companyLogoActions } from '$lib/features/companyLogo';
+	import { taxoLog } from '$lib/features/taxoLog';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
+	import { extractErrorMessage } from '$lib/utilities/errors';
 	import {
 		licenseStore,
 		licenseExpiresAt,
@@ -10,12 +13,23 @@
 		licenseValid,
 		leaseExpiry
 	} from '$lib/features/license';
-	import { IconKey, IconMail, IconBuilding, IconEdit } from '@tabler/icons-svelte';
+	import { IconKey, IconMail, IconBuilding, IconEdit, IconUpload } from '@tabler/icons-svelte';
 	import ModalCompany from '$lib/components/ui/features/account/company/ModalCompany.svelte';
+	import Button from '$lib/components/core/primitives/actions/Button.svelte';
+	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+	import Notifier from '$lib/components/core/primitives/feedback/Notifier.svelte';
+
+	type LogoNotice = {
+		title: string;
+		message: string;
+		tone: 'success' | 'danger';
+	};
 
 	let modalCompanyOpen = $state(false);
-	let avatarShape = $state<'rounded' | 'square'>('rounded');
 	let dominioAsignado = $state('…');
+	let uploadingLogo = $state(false);
+	let notice = $state<LogoNotice | null>(null);
+	let noticeOpen = $state(false);
 
 	function formatDate(date: Date | null): string {
 		if (!date) return '—';
@@ -26,6 +40,42 @@
 		return direccion.startsWith('http://') || direccion.startsWith('https://')
 			? direccion
 			: `http://${direccion}`;
+	}
+
+	function showNotice(next: LogoNotice) {
+		notice = next;
+		noticeOpen = true;
+	}
+
+	async function handleUploadLogo() {
+		if (uploadingLogo || !$currentTenant) return;
+
+		uploadingLogo = true;
+		try {
+			const logoUrl = await companyLogoActions.select();
+			if (!logoUrl) return;
+
+			await tenantStore.updateTenant($currentTenant.id, { logo_url: logoUrl });
+			taxoLog.info('Logo de la empresa actualizado', 'cuenta');
+			showNotice({
+				title: 'Logo actualizado',
+				message: `Se guardó una imagen PNG de ${LOGO_STANDARD_SIZE} × ${LOGO_STANDARD_SIZE} px. La forma se ajusta en Plantillas.`,
+				tone: 'success'
+			});
+		} catch (err) {
+			const detail = extractErrorMessage(err, 'No se pudo actualizar el logo.');
+			const message = /logo_url|schema cache|does not exist/i.test(detail)
+				? 'Falta aplicar la migración que agrega logo_url a la tabla tenants.'
+				: detail;
+			taxoLog.error(`No se pudo actualizar el logo: ${message}`, 'cuenta');
+			showNotice({
+				title: 'No se pudo subir el logo',
+				message,
+				tone: 'danger'
+			});
+		} finally {
+			uploadingLogo = false;
+		}
 	}
 
 	$effect(() => {
@@ -134,39 +184,57 @@
 				<span class="text-sm">{dominioAsignado}</span>
 			</div>
 		</div>
-		<button
-			class="flex cursor-pointer items-center justify-center gap-2 hover:text-green-400"
+		<Button
+			variant="outline"
+			size="sm"
+			class="flex items-center justify-center gap-2"
 			onclick={() => (modalCompanyOpen = true)}
 		>
 			<IconEdit size={18} />
-			<span>Editar Información</span>
-		</button>
+			Editar Información
+		</Button>
 	</div>
 
 	<!-- PERFIL -->
 	<div
-		class="grid h-full items-center justify-center overflow-scroll rounded-md border border-brand-border"
+		class="grid h-full items-center justify-center overflow-scroll rounded-md border border-brand-border p-2"
 	>
 		<div
-			class={`flex size-52 items-center justify-center overflow-hidden border-2 border-brand-border text-center text-5xl font-semibold text-brand-text-primary ${
-				avatarShape === 'rounded' ? 'rounded-full' : 'rounded-md'
-			}`}
+			class="flex size-52 items-center justify-center overflow-hidden rounded-full border-2 border-brand-border bg-brand-bg-secondary text-center text-5xl font-semibold text-brand-text-primary"
 		>
-			<span>{$currentTenant?.razon_social?.trim()?.charAt(0)?.toUpperCase() ?? 'T'}</span>
+			{#if $companyLogo}
+				<img src={$companyLogo} alt="Logo de la empresa" class="size-full object-cover" />
+			{:else}
+				<span>{$currentTenant?.razon_social?.trim()?.charAt(0)?.toUpperCase() ?? 'T'}</span>
+			{/if}
 		</div>
 		<div class="flex justify-center gap-2 text-center">
-			<button>
-				Subir Logo
-			</button>
-			<button
-				class="cursor-pointer hover:text-brand-text-primary"
-				onclick={() => (avatarShape = avatarShape === 'rounded' ? 'square' : 'rounded')}
+			<Hint
+				text={`Se guarda como PNG de ${LOGO_STANDARD_SIZE} × ${LOGO_STANDARD_SIZE} px. La forma se ajusta en Plantillas.`}
+				side="top"
 			>
-				{avatarShape === 'rounded' ? 'Cambiar forma' : 'Revertir'}
-			</button>
+				<Button
+					variant="outline"
+					size="sm"
+					disabled={!$currentTenant || uploadingLogo}
+					onclick={handleUploadLogo}
+				>
+					<IconUpload size={14} />
+					{uploadingLogo ? 'Subiendo...' : 'Subir Logo'}
+				</Button>
+			</Hint>
 		</div>
 	</div>
 </div>
 
 <!-- Modal: Configuración de Empresa -->
 <ModalCompany bind:isOpen={modalCompanyOpen} onClose={() => (modalCompanyOpen = false)} />
+
+<Notifier
+	bind:isOpen={noticeOpen}
+	title={notice?.title ?? 'Logo'}
+	tone={notice?.tone ?? 'info'}
+	onClose={() => (notice = null)}
+>
+	{notice?.message ?? ''}
+</Notifier>

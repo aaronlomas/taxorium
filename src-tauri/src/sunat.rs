@@ -342,11 +342,7 @@ fn extraer_texto_etiqueta(xml: &str, local_name: &str) -> Option<String> {
     let content_end = if let Some(i) = tail.find(&close_ns_marker) {
         // Retroceder desde la posición de `:LocalName>` hasta encontrar `</`
         tail[..i].rfind('<').unwrap_or(i)
-    } else if let Some(i) = tail.find(&close_simple) {
-        i
-    } else {
-        return None;
-    };
+    } else { tail.find(&close_simple)? };
 
     Some(xml[start..start + content_end].to_string())
 }
@@ -733,6 +729,7 @@ impl AmbienteSunat {
 }
 
 /// Renderiza la plantilla `baja.xml` con los datos del comprobante y estado de firma.
+#[allow(clippy::too_many_arguments)]
 fn render_xml_baja(
     id_baja: &str,
     fecha_referencia: &str, // fecha de emisión del comprobante (YYYY-MM-DD)
@@ -763,6 +760,7 @@ fn render_xml_baja(
 }
 
 /// Firma el XML de baja con el certificado .p12 siguiendo el estándar Enveloped Signature de SUNAT.
+#[allow(clippy::too_many_arguments)]
 fn firmar_xml_baja(
     id_baja: &str,
     fecha_referencia: &str,

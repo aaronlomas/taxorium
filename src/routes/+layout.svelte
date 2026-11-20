@@ -5,6 +5,7 @@
 	import { page } from '$app/stores';
 	import { auth } from '$lib/features/auth';
 	import { tenantStore } from '$lib/features/tenant';
+	import { companyLogoActions } from '$lib/features/companyLogo';
 	import { licenseStore } from '$lib/features/license';
 	import { isMaximized, initWindowState, destroyWindowState } from '$lib/features/window';
 	import { icbperStore } from '$lib/features/settings';
@@ -13,10 +14,12 @@
 	import TitleBar from '$lib/components/ui/app-shell/TitleBar.svelte';
 	import ResizeBorder from '$lib/components/ui/app-shell/ResizeBorder.svelte';
 	import Log from '$lib/components/log/TaxoLog.svelte';
+	import { pluginCatalog } from '$lib/core/plugins';
 
 	let { children } = $props();
 	let themeMode = $state<'dark' | 'light'>('dark');
 	let disposeLogHandlers: (() => void) | undefined;
+	let disposePluginSync: (() => void) | undefined;
 
 	// La ruta /print se abre en una WebviewWindow independiente de Tauri.
 	// NO debe heredar el shell de la app (TitleBar, fondo oscuro, ResizeBorder)
@@ -48,12 +51,22 @@
 		// Estado de la ventana principal (maximizado → esquinas rectas)
 		await initWindowState();
 
+		// Sincronizar el catálogo de extensiones con los manifest.json locales.
+		// Se vuelve a leer al enfocar la ventana para recoger cambios del manifest
+		// sin necesidad de reiniciar la aplicación.
+		const sincronizarPlugins = () => void pluginCatalog.sincronizarDesdeManifiestos();
+		await pluginCatalog.sincronizarDesdeManifiestos();
+		window.addEventListener('focus', sincronizarPlugins);
+		disposePluginSync = () => window.removeEventListener('focus', sincronizarPlugins);
+
 		// Inicializar listener de logs del backend
 		taxoLog.initListener();
 		// Inicializar configuración del nodo (Servidor/Cliente)
 		await configStore.init();
 		// Tarifa ICBPER configurable (Ajustes), usada en el cálculo de ventas
 		await icbperStore.load();
+		// Copia local del logo para que las plantillas lo tengan incluso sin red
+		await companyLogoActions.restore();
 
 		let unsub = configStore.subscribe((config) => {
 			if (config.role === null && $page.url.pathname !== '/setup-node') {
@@ -81,6 +94,7 @@
 
 	onDestroy(() => {
 		disposeLogHandlers?.();
+		disposePluginSync?.();
 	});
 	onDestroy(destroyWindowState);
 </script>

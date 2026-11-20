@@ -23,6 +23,7 @@ import type { PrintableInvoiceData } from '../../print/invoice/invoiceTypes';
 import { getTemplateKindForVoucher, readStoredLogoLayout } from '../../print/invoice/logoLayout';
 import { readStoredTextHeaderLayout } from '../../print/invoice/textHeaderLayout';
 import type { CreateVoucherPayload } from '$lib/features/vouchers';
+import { resolveCompanyLogoUrl } from '$lib/features/companyLogo';
 import { formatAmountInWords } from '../../print/invoice/amountToText';
 
 // ─── Tipos exportados que consume +page.svelte ───────────────────────────────
@@ -81,6 +82,7 @@ export function mapToPrintableData(
 			ubigeo: '',
 			telefono: data.empresa.telefono || undefined,
 			email: data.empresa.email || undefined,
+			logo_url: resolveCompanyLogoUrl(data.empresa),
 			logo_layout: readStoredLogoLayout(getTemplateKindForVoucher(data.numeroCompleto, format)),
 			text_header_layout: readStoredTextHeaderLayout(
 				getTemplateKindForVoucher(data.numeroCompleto, format)

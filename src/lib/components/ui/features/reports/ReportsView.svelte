@@ -31,6 +31,7 @@
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 
 	import { InputDate } from '$lib/components/core/primitives';
+	import Tab, { type TabItem } from '$lib/components/core/primitives/data/Tab.svelte';
 
 	type CategoriaId = 'operativos' | 'auditoria_sunat' | 'contables';
 
@@ -162,27 +163,38 @@
 	function aplicarFiltroFecha() {
 		cargarTab(tabActiva);
 	}
-  
 
 	// Atajos rápidos de fechas
 	function setPreset(tipo: 'mes_actual' | 'mes_anterior' | 'anio_actual') {
-presetActivo = tipo;
+		presetActivo = tipo;
 
-    const ahora = new Date();
-    if (tipo === 'mes_actual') {
-      fechaInicio = toIsoDate(new Date(ahora.getFullYear(), ahora.getMonth(), 1));
-      fechaFin = toIsoDate(ahora);
-    } else if (tipo === 'mes_anterior') {
-      fechaInicio = toIsoDate(new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1));
-      fechaFin = toIsoDate(new Date(ahora.getFullYear(), ahora.getMonth(), 0));
-    } else if (tipo === 'anio_actual') {
-      fechaInicio = toIsoDate(new Date(ahora.getFullYear(), 0, 1));
-      fechaFin = toIsoDate(ahora);
-    }
-    aplicarFiltroFecha();
+		const ahora = new Date();
+		if (tipo === 'mes_actual') {
+			fechaInicio = toIsoDate(new Date(ahora.getFullYear(), ahora.getMonth(), 1));
+			fechaFin = toIsoDate(ahora);
+		} else if (tipo === 'mes_anterior') {
+			fechaInicio = toIsoDate(new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1));
+			fechaFin = toIsoDate(new Date(ahora.getFullYear(), ahora.getMonth(), 0));
+		} else if (tipo === 'anio_actual') {
+			fechaInicio = toIsoDate(new Date(ahora.getFullYear(), 0, 1));
+			fechaFin = toIsoDate(ahora);
+		}
+		aplicarFiltroFecha();
 	}
 
-  let presetActivo = $state<'mes_actual' | 'mes_anterior' | 'anio_actual' | null>('mes_actual');
+	type PresetId = 'mes_actual' | 'mes_anterior' | 'anio_actual';
+
+	let presetActivo = $state<PresetId>('mes_actual');
+
+	const PRESET_ITEMS: readonly TabItem[] = [
+		{ label: 'Mes actual', value: 'mes_actual' },
+		{ label: 'Mes anterior', value: 'mes_anterior' },
+		{ label: 'Año actual', value: 'anio_actual' }
+	];
+
+	const reportTabItems = $derived<readonly TabItem[]>(
+		tabsDeCategoria.map((tab) => ({ label: tab.label, value: tab.id }))
+	);
 </script>
 
 <div class="flex h-full flex-col bg-brand-bg-secondary text-brand-text-primary">
@@ -190,61 +202,25 @@ presetActivo = tipo;
 	<header class="flex flex-col gap-1 bg-brand-bg-secondary">
 		<!-- Fila 1: Sub-pestañas de la categoría activa y rango de fechas -->
 		{#if shouldShowTabs}
-			<div class="flex flex-wrap justify-center items-center gap-2 bg-brand-bg-primary p-2">
-				<div
-					class="flex flex-wrap gap-1 rounded-lg border border-brand-border/60 bg-brand-bg-primary/60 p-1 text-xs"
-				>
-					{#each tabsDeCategoria as tab (tab.id)}
-						<button
-							type="button"
-							onclick={() => cambiarTab(tab.id)}
-							class="flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 font-medium {tabActiva ===
-							tab.id
-								? 'bg-brand-bg-secondary font-semibold text-brand-text-primary'
-								: 'text-brand-text-secondary hover:text-brand-text-primary'}"
-						>
-							<tab.icono size={14} class={tabActiva === tab.id ? 'text-sky-400' : ''} />
-							<span>{tab.label}</span>
-						</button>
-					{/each}
-				</div>
+			<div class="flex flex-wrap items-center justify-center gap-2 bg-brand-bg-primary p-2">
+				<Tab
+					items={reportTabItems}
+					value={tabActiva}
+					onChange={(value) => cambiarTab(value as TabId)}
+					size="md"
+				/>
 			</div>
 		{/if}
 
 		<!-- FILTROS -->
 
-		<div class="flex w-full items-center justify-between gap-2 text-xs bg-brand-bg-primary p-2">
-			<div
-				class="hidden items-center gap-1 rounded-lg border border-brand-border p-1 sm:flex"
-			>
-				<button
-          type="button"
-          onclick={() => setPreset('mes_actual')}
-          class="cursor-pointer rounded px-2 py-1 transition-colors {presetActivo === 'mes_actual'
-            ? 'bg-brand-bg-secondary font-semibold text-brand-text-primary'
-            : 'text-brand-text-secondary hover:bg-brand-bg-secondary hover:text-brand-text-primary'}"
-        >
-          Mes actual
-        </button>
-        <button
-          type="button"
-          onclick={() => setPreset('mes_anterior')}
-          class="cursor-pointer rounded px-2 py-1 transition-colors {presetActivo === 'mes_anterior'
-            ? 'bg-brand-bg-secondary font-semibold text-brand-text-primary'
-            : 'text-brand-text-secondary hover:bg-brand-bg-secondary hover:text-brand-text-primary'}"
-        >
-          Mes anterior
-        </button>
-        <button
-          type="button"
-          onclick={() => setPreset('anio_actual')}
-          class="cursor-pointer rounded px-2 py-1 transition-colors {presetActivo === 'anio_actual'
-            ? 'bg-brand-bg-secondary font-semibold text-brand-text-primary'
-            : 'text-brand-text-secondary hover:bg-brand-bg-secondary hover:text-brand-text-primary'}"
-        >
-          Año actual
-        </button>
-			</div>
+		<div class="flex w-full items-center justify-between gap-2 bg-brand-bg-primary p-2 text-xs">
+			<Tab
+				items={PRESET_ITEMS}
+				bind:value={presetActivo}
+				onChange={(value) => setPreset(value as PresetId)}
+				size="md"
+			/>
 
 			<div class="flex items-center gap-1.5">
 				<div class="w-32">

@@ -129,6 +129,7 @@ pub fn normalizar_metodo_caja(metodo: &str) -> &'static str {
 }
 
 /// Construye una estructura CajaSesion calculando dinámicamente sus importes si está abierta.
+#[allow(clippy::too_many_arguments)]
 fn hidratar_sesion(
     db: &Connection,
     id: i64,

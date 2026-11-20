@@ -226,10 +226,10 @@
 							{#snippet cStock()}
 								<span
 									class="font-mono text-sm font-semibold {item.stock_actual <= 0
-										? 'text-rose-400'
+										? 'text-brand-text-error'
 										: item.alerta_stock
-											? 'text-amber-400'
-											: 'text-emerald-400'}"
+											? 'text-brand-text-warning'
+											: 'text-brand-text-success'}"
 								>
 									{item.stock_actual.toFixed(2)}
 								</span>

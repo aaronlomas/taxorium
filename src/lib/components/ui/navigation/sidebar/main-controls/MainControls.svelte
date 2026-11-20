@@ -20,7 +20,7 @@
 	import DropdownDivider from '$lib/components/core/primitives/navigation/dropdown/DropdownDivider.svelte';
 	import PanelLogin from '$lib/components/ui/features/auth/setups/PanelLogin.svelte';
 	import type { ElementoNavegacion } from '../navigation';
-	import { activeOption } from '$lib/features/navigation';
+	import { activeOption, showRubrosSection } from '$lib/features/navigation';
 
 	let {
 		seccionActiva,
@@ -104,6 +104,12 @@
 		hasAutoOpenedActivation = true;
 		abrirMiCuenta();
 	});
+
+	$effect(() => {
+		if (!$showRubrosSection && seccionActiva === 'rubros') {
+			onCambiarSeccion?.('registros');
+		}
+	});
 </script>
 
 <div
@@ -133,26 +139,28 @@
 				class="pointer-events-none {seccionActiva === 'registros' ? 'text-brand-text-primary' : ''}"
 			/>
 		</button>
-		<!-- SECCIÓN DE RUBROS -->
-		<button
-			type="button"
-			disabled={cuentaPendiente || licenciaBloqueada}
-			class="flex justify-center p-2 text-brand-text-secondary transition-colors {cuentaPendiente ||
-			licenciaBloqueada
-				? 'cursor-not-allowed opacity-30'
-				: 'cursor-pointer hover:text-brand-text-hover'} {seccionActiva === 'rubros'
-				? 'border-l-2 border-l-blue-500'
-				: ''}"
-			aria-label="Toggle Panel Rubros"
-			onclick={() => {
-				if (!cuentaPendiente && !licenciaBloqueada) cambiarSeccion('rubros');
-			}}
-		>
-			<IconTag
-				size={28}
-				class="pointer-events-none {seccionActiva === 'rubros' ? 'text-brand-text-primary' : ''}"
-			/>
-		</button>
+		<!-- SECCIÓN DE categorías -->
+		{#if $showRubrosSection}
+			<button
+				type="button"
+				disabled={cuentaPendiente || licenciaBloqueada}
+				class="flex justify-center p-2 text-brand-text-secondary transition-colors {cuentaPendiente ||
+				licenciaBloqueada
+					? 'cursor-not-allowed opacity-30'
+					: 'cursor-pointer hover:text-brand-text-hover'} {seccionActiva === 'rubros'
+					? 'border-l-2 border-l-blue-500'
+					: ''}"
+				aria-label="Toggle Panel Rubros"
+				onclick={() => {
+					if (!cuentaPendiente && !licenciaBloqueada) cambiarSeccion('rubros');
+				}}
+			>
+				<IconTag
+					size={28}
+					class="pointer-events-none {seccionActiva === 'rubros' ? 'text-brand-text-primary' : ''}"
+				/>
+			</button>
+		{/if}
 	</div>
 
 	<!-- ACCESO Y CONFIGURACIONES -->

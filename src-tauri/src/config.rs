@@ -7,19 +7,12 @@ use tauri::{AppHandle, Manager};
 use crate::emit;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Default)]
 pub struct NodeConfig {
     pub role: Option<String>,      // "server" or "client"
     pub server_ip: Option<String>, // e.g., "192.168.1.100:3000"
 }
 
-impl Default for NodeConfig {
-    fn default() -> Self {
-        Self {
-            role: None,
-            server_ip: None,
-        }
-    }
-}
 
 fn get_config_path(app: &AppHandle) -> PathBuf {
     let app_dir = app

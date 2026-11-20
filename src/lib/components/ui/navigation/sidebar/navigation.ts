@@ -10,9 +10,7 @@ import {
 	IconReceipt,
 	IconFileInvoice,
 	IconBuildingEstate,
-	IconCashRegister,
-	IconChefHat,
-	IconFirstAidKit
+	IconCashRegister
 } from '@tabler/icons-svelte';
 
 import DashboardView from '../../features/dashboard/DashboardView.svelte';
@@ -29,8 +27,8 @@ import InvoiceView from '../../features/vouchers/components/InvoiceView.svelte';
 import { CreditNoteView, DebitNoteView, SaleNoteView } from '../../features/vouchers/notes';
 import PanelPurchaseView from '../../features/purchase/panel/PurchaseView.svelte';
 import PurchaseRecordsView from '../../features/purchase/records/PurchaseRecordsView.svelte';
-import RestaurantView from '../../complements/restaurant/RestaurantView.svelte';
 import CashView from '../../features/cash/CashView.svelte';
+import DraftsView from '../../features/drafts/DraftsView.svelte';
 
 /**
  * Una opción navegable del sidebar.
@@ -68,6 +66,12 @@ export const navegacionOperaciones: ElementoNavegacion[] = [
 		icono: IconReportMoney,
 		accesoRequerido: 'sales',
 		vista: PanelSalesView
+	},
+	{
+		nombre: 'Cotizaciones',
+		icono: IconFileInvoice,
+		accesoRequerido: 'sales',
+		vista: DraftsView
 	},
 	{
 		nombre: 'Caja',
@@ -124,18 +128,8 @@ export const navegacionRegistros: ElementoNavegacion[] = [
 	{ nombre: 'Plantillas', icono: IconFileInvoice, vista: DesignerPreviewView }
 ];
 
-// Opciones para el panel de Rubros (módulos sectoriales)
-export const navegacionRubros: ElementoNavegacion[] = [
-	{
-		nombre: 'Restaurante',
-		icono: IconChefHat,
-		vista: RestaurantView
-	},
-	{
-		nombre: 'Clínica',
-		icono: IconFirstAidKit
-	}
-];
+// Opciones para el panel de Rubros (módulos sectoriales base)
+export const navegacionRubros: ElementoNavegacion[] = [];
 
 // Agrupación que consume el sidebar. Cada panel activo renderiza sus secciones.
 export const seccionesRegistros: SeccionNavegacion[] = [

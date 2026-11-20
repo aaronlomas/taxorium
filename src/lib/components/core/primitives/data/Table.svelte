@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import type { Snippet } from 'svelte';
+  import Scroll from '$lib/components/core/primitives/Scroll.svelte';
 
 	// Exportamos los snippets reutilizables para las celdas y filas
 	export { row, cell, headCell };
@@ -46,13 +47,15 @@
 {/snippet}
 
 <!-- Contenedor -->
-<div class="overflow-auto rounded-md border border-brand-border {sm ? 'max-h-65' : ''}">
-	<table class="w-full bg-brand-bg-primary text-center">
-		<thead class="border-b border-brand-border text-brand-text-secondary">
-			{@render head?.()}
-		</thead>
-		<tbody class="divide-y divide-brand-border text-brand-text-primary">
-			{@render body?.()}
-		</tbody>
-	</table>
-</div>
+<Scroll orientation="both" class="min-h-0 min-w-0">
+  <div class="rounded-md border border-brand-border {sm ? 'max-h-65' : ''}">
+    <table class="w-full bg-brand-bg-primary text-center">
+      <thead class="border-b border-brand-border text-brand-text-secondary">
+        {@render head?.()}
+      </thead>
+      <tbody class="divide-y divide-brand-border text-brand-text-primary">
+        {@render body?.()}
+      </tbody>
+    </table>
+  </div>
+</Scroll>

@@ -4,22 +4,17 @@
 	import { licenseValid } from '$lib/features/license';
 	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
 	import MainControls from './main-controls/MainControls.svelte';
-	import PanelNavegacion from './panels/PanelNavegacion.svelte';
+	import PanelNavegacion from './panels/ItemsNavegacion.svelte';
+	import PanelRubros from './panels/PanelRubros.svelte';
 	import {
 		seccionesRegistros,
-		seccionesRubros,
 		type ElementoNavegacion,
 		type SeccionNavegacion
 	} from './navigation';
 	import { IconDotsVertical } from '@tabler/icons-svelte';
+	import { activePlugins } from '$lib/core/plugins';
 
 	type Seccion = 'registros' | 'rubros';
-
-	// Cada panel del sidebar reutiliza el mismo componente con sus propias secciones.
-	const PANELES: Record<Seccion, SeccionNavegacion[]> = {
-		registros: seccionesRegistros,
-		rubros: seccionesRubros
-	};
 
 	let { onSeleccionarOpcion }: { onSeleccionarOpcion?: (opcion: ElementoNavegacion) => void } =
 		$props();
@@ -27,6 +22,27 @@
 	let anchoBarraLateral = $state(240);
 	let estaRedimensionando = $state(false);
 	let seccionActiva: Seccion | null = $state($isAuthenticated ? 'registros' : null);
+
+	// Los rubros se obtienen dinámicamente desde el registro de plugins de Taxor (estilo VS Code)
+	let seccionesRubrosDinamicas = $derived<SeccionNavegacion[]>([
+		{
+			titulo: 'Rubros',
+			elementos: $activePlugins.flatMap((p) =>
+				p.vistas.map((v) => ({
+					nombre: v.nombre,
+					icono: v.icono ?? p.icono,
+					vista: v.vista,
+					props: v.props,
+					accesoRequerido: v.accesoRequerido
+				}))
+			)
+		}
+	]);
+
+	let paneles = $derived<Record<Seccion, SeccionNavegacion[]>>({
+		registros: seccionesRegistros,
+		rubros: seccionesRubrosDinamicas
+	});
 
 	function cambiarSeccion(seccion: Seccion) {
 		seccionActiva = seccionActiva === seccion ? null : seccion;
@@ -46,12 +62,12 @@
 
 		if (nuevoAncho < 100) {
 			seccionActiva = null;
-			anchoBarraLateral = 240;
+			anchoBarraLateral = 300;
 			detenerRedimension();
 			return;
 		}
 
-		anchoBarraLateral = Math.min(Math.max(nuevoAncho, 220), 450);
+		anchoBarraLateral = Math.min(Math.max(nuevoAncho, 260), 360);
 	}
 
 	function detenerRedimension() {
@@ -90,9 +106,21 @@
 	<MainControls {seccionActiva} onCambiarSeccion={cambiarSeccion} {onSeleccionarOpcion} />
 
 	<!-- PANEL DESPLEGABLE DINÁMICO -->
-	{#if seccionActiva}
-		<Scroll class="row-span-3 h-full" maxHeight="calc(100vh - 64px - 0px)" orientation="vertical">
-			<PanelNavegacion secciones={PANELES[seccionActiva]} {onSeleccionarOpcion} />
+	{#if seccionActiva === 'rubros'}
+		<Scroll
+			class="row-span-3 h-full min-h-0 min-w-0 overflow-hidden"
+			maxHeight="calc(100vh - 64px - 0px)"
+			orientation="vertical"
+		>
+			<PanelRubros {onSeleccionarOpcion} />
+		</Scroll>
+	{:else if seccionActiva}
+		<Scroll
+			class="row-span-3 h-full min-h-0 min-w-0 overflow-hidden"
+			maxHeight="calc(100vh - 64px - 0px)"
+			orientation="vertical"
+		>
+			<PanelNavegacion secciones={paneles[seccionActiva]} {onSeleccionarOpcion} />
 		</Scroll>
 	{/if}
 

@@ -6,11 +6,8 @@
 	import InboundModal from './inbound/InboundModal.svelte';
 	import OutboundModal from './outbound/OutboundModal.svelte';
 	import AdjustmentModal from './adjustments/AdjustmentModal.svelte';
-	import {
-		stockStore,
-		movementsStore,
-		type StockStatus
-	} from '$lib/features/inventory';
+	import Tab, { type TabItem } from '$lib/components/core/primitives/data/Tab.svelte';
+	import { stockStore, movementsStore, type StockStatus } from '$lib/features/inventory';
 
 	// Pestaña activa dentro del módulo de inventario
 	let tabActiva = $state<'stock' | 'kardex'>('stock');
@@ -53,6 +50,11 @@
 		kardexProductoId = null;
 		kardexProductoNombre = null;
 	}
+
+	const INVENTORY_TAB_ITEMS: readonly TabItem[] = [
+		{ label: 'Estado de Stock', value: 'stock' },
+		{ label: 'Kardex de Movimientos', value: 'kardex' }
+	];
 </script>
 
 <div class="flex h-full flex-col bg-brand-bg-primary text-brand-text-primary">
@@ -60,77 +62,77 @@
 	<header class="border-b border-brand-border bg-brand-bg-primary p-3">
 		<div class="grid grid-cols-2 gap-3 md:grid-cols-4">
 			<!-- Total Productos -->
-			<div class="flex items-center gap-3 rounded-xl border border-brand-border bg-brand-bg-secondary p-3">
+			<div
+				class="flex items-center gap-3 rounded-xl border border-brand-border bg-brand-bg-secondary p-3"
+			>
 				<div class="rounded-lg bg-sky-500/10 p-2 text-sky-400">
 					<IconPackage size={22} />
 				</div>
 				<div>
-					<p class="text-xs text-brand-text-secondary whitespace-nowrap">Productos en Catálogo</p>
+					<p class="text-xs whitespace-nowrap text-brand-text-secondary">Productos en Catálogo</p>
 					<p class="font-mono text-lg font-bold text-brand-text-primary">{totalProductos}</p>
 				</div>
 			</div>
 
 			<!-- Alertas de Stock Bajo -->
-			<div class="flex items-center gap-3 rounded-xl border border-brand-border bg-brand-bg-secondary p-3">
-				<div class="rounded-lg bg-amber-500/10 p-2 text-amber-400">
+			<div
+				class="flex items-center gap-3 rounded-xl border border-brand-border bg-brand-bg-secondary p-3"
+			>
+				<div class="rounded-lg bg-amber-500/10 p-2 text-brand-text-warning">
 					<IconAlertTriangle size={22} />
 				</div>
 				<div>
-					<p class="text-xs text-brand-text-secondary whitespace-nowrap">Stock Bajo / Alerta</p>
-					<p class="font-mono text-lg font-bold {totalAlertas > 0 ? 'text-amber-400' : 'text-brand-text-primary'}">
+					<p class="text-xs whitespace-nowrap text-brand-text-secondary">Stock Bajo / Alerta</p>
+					<p
+						class="font-mono text-lg font-bold {totalAlertas > 0
+							? 'text-brand-text-warning'
+							: 'text-brand-text-primary'}"
+					>
 						{totalAlertas}
 					</p>
 				</div>
 			</div>
 
 			<!-- Valor Total Valorizado -->
-			<div class="flex items-center gap-3 rounded-xl border border-brand-border bg-brand-bg-secondary p-3">
+			<div
+				class="flex items-center gap-3 rounded-xl border border-brand-border bg-brand-bg-secondary p-3"
+			>
 				<div class="rounded-lg bg-emerald-500/10 p-2 text-emerald-400">
 					<IconCoin size={22} />
 				</div>
 				<div>
-					<p class="text-xs text-brand-text-secondary whitespace-nowrap">Valorizado Total</p>
+					<p class="text-xs whitespace-nowrap text-brand-text-secondary">Valorizado Total</p>
 					<p class="font-mono text-lg font-bold text-emerald-400">
-						S/ {valorTotalAlmacen.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+						S/ {valorTotalAlmacen.toLocaleString('es-PE', {
+							minimumFractionDigits: 2,
+							maximumFractionDigits: 2
+						})}
 					</p>
 				</div>
 			</div>
 
 			<!-- Total Movimientos -->
-			<div class="flex items-center gap-3 rounded-xl border border-brand-border bg-brand-bg-secondary p-3">
+			<div
+				class="flex items-center gap-3 rounded-xl border border-brand-border bg-brand-bg-secondary p-3"
+			>
 				<div class="rounded-lg bg-indigo-500/10 p-2 text-indigo-400">
 					<IconHistory size={22} />
 				</div>
 				<div>
-					<p class="text-xs text-brand-text-secondary whitespace-nowrap">Movimientos en Kardex</p>
+					<p class="text-xs whitespace-nowrap text-brand-text-secondary">Movimientos en Kardex</p>
 					<p class="font-mono text-lg font-bold text-brand-text-primary">{totalMovimientos}</p>
 				</div>
 			</div>
 		</div>
 
 		<!-- Selector de subpestañas -->
-		<div class="mt-3 flex rounded-lg border border-brand-border bg-brand-bg-primary p-1 text-xs w-fit">
-			<button
-				type="button"
-				onclick={() => (tabActiva = 'stock')}
-				class="flex cursor-pointer items-center gap-2 rounded-md px-4 py-1.5 font-medium transition-colors {tabActiva === 'stock'
-					? 'bg-brand-bg-secondary text-brand-text-sky shadow-sm'
-					: 'text-brand-text-secondary hover:text-brand-text-hover'}"
-			>
-				<IconPackage size={16} />
-				<span>Estado de Stock</span>
-			</button>
-			<button
-				type="button"
-				onclick={() => (tabActiva = 'kardex')}
-				class="flex cursor-pointer items-center gap-2 rounded-md px-4 py-1.5 font-medium transition-colors {tabActiva === 'kardex'
-					? 'bg-brand-bg-secondary text-brand-text-sky shadow-sm'
-					: 'text-brand-text-secondary hover:text-brand-text-hover'}"
-			>
-				<IconHistory size={16} />
-				<span>Kardex de Movimientos</span>
-			</button>
-		</div>
+		<Tab
+			items={INVENTORY_TAB_ITEMS}
+			value={tabActiva}
+			onChange={(value) => (tabActiva = value as 'stock' | 'kardex')}
+			size="md"
+			class="mt-3 w-fit"
+		/>
 	</header>
 
 	<!-- Contenido dinámico según la subpestaña -->

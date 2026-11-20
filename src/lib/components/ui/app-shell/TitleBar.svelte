@@ -5,6 +5,7 @@
 	import { isMaximized, refreshWindowState } from '$lib/features/window';
 	import { isAuthenticated } from '$lib/features/auth';
 	import { templateEditor } from '$lib/features/print';
+	import { showRubrosSection, toggleShowRubrosSection } from '$lib/features/navigation';
 	import MenuBar, {
 		type MenuBarEntry,
 		type MenuBarItem
@@ -54,7 +55,8 @@
 
 		vistaItems.push({
 			label: 'Mostrar Categorías',
-			onclick: () => {}
+			checked: $showRubrosSection,
+			onclick: toggleShowRubrosSection
 		});
 
 		return [

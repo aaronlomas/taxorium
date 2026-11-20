@@ -1,6 +1,7 @@
 import { writable, derived } from 'svelte/store';
 import { supabase } from '$lib/integrations/supabase/client';
 import type { Database } from '$lib/database.types';
+import { companyLogoActions } from '$lib/features/companyLogo';
 
 type Tenant = Database['public']['Tables']['tenants']['Row'];
 
@@ -80,6 +81,7 @@ function createTenantStore() {
 			}
 
 			update((s) => ({ ...s, tenant: data, loading: false }));
+			companyLogoActions.hydrateFromTenant(data?.logo_url);
 			return data;
 		},
 
@@ -106,6 +108,7 @@ function createTenantStore() {
 				throw error;
 			}
 			update((s) => ({ ...s, tenant: created, loading: false }));
+			companyLogoActions.hydrateFromTenant(created?.logo_url);
 			return created;
 		},
 
@@ -133,6 +136,7 @@ function createTenantStore() {
 				throw error;
 			}
 			update((s) => ({ ...s, tenant: updated, loading: false }));
+			companyLogoActions.hydrateFromTenant(updated?.logo_url);
 			return updated;
 		},
 

@@ -7,6 +7,7 @@
 	import { open } from '@tauri-apps/plugin-dialog';
 	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
 	import { isValidField } from '$lib/components/core/validation';
+	import { extractErrorMessage } from '$lib/utilities/errors';
 	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
 
 	let { isOpen = $bindable(), onClose }: { isOpen: boolean; onClose: () => void } = $props();
@@ -159,16 +160,7 @@
 
 			successMsg = 'Configuración guardada correctamente.';
 		} catch (err: unknown) {
-			// Los errores de Supabase (PostgrestError) no son instancias de Error nativo
-			// pero siempre tienen una propiedad .message
-			const extractMsg = (e: unknown): string => {
-				if (e instanceof Error) return e.message;
-				if (e && typeof e === 'object' && 'message' in e)
-					return String((e as { message: unknown }).message);
-				if (typeof e === 'string') return e;
-				return JSON.stringify(e);
-			};
-			const msg = extractMsg(err);
+			const msg = extractErrorMessage(err);
 			if (msg.includes('duplicate') || msg.includes('unique')) {
 				errorMsg = 'Ya existe una empresa registrada con ese RUC.';
 			} else {

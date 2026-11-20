@@ -349,428 +349,6 @@ pub(crate) fn obtener_migraciones() -> Migrations<'static> {
     ])
 }
 
-#[cfg(test)]
-mod tests {
-    use super::asegurar_esquema_inventario;
-    use super::obtener_migraciones;
-
-    #[test]
-    fn migraciones_validas() {
-        let migraciones = obtener_migraciones();
-        assert!(migraciones.validate().is_ok());
-    }
-
-    #[test]
-    fn migraciones_aplican_en_memoria() {
-        let migraciones = obtener_migraciones();
-        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
-        migraciones.to_latest(&mut conn).unwrap();
-    }
-
-    /// Devuelve las tablas cuyo DDL todavía referencia `_comprobantes_old`.
-    fn tablas_con_fk_rota(conn: &rusqlite::Connection) -> Vec<String> {
-        let mut stmt = conn
-            .prepare(
-                "SELECT name FROM sqlite_master
-                 WHERE type = 'table' AND sql LIKE '%_comprobantes_old%'
-                 ORDER BY name",
-            )
-            .unwrap();
-        stmt.query_map([], |row| row.get::<_, String>(0))
-            .unwrap()
-            .map(|fila| fila.unwrap())
-            .collect()
-    }
-
-    #[test]
-    fn repara_fks_que_apuntan_a_comprobantes_old() {
-        let migraciones = obtener_migraciones();
-        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
-
-        // La migración 2 renombra `comprobantes` y SQLite reescribe las FK de las
-        // tablas hijas hacia el nombre temporal. La migración 4 solo repara algunas,
-        // así que el estado final es el mismo que tiene una base real en producción.
-        migraciones.to_latest(&mut conn).unwrap();
-        assert_eq!(
-            tablas_con_fk_rota(&conn),
-            vec![
-                "cajas_movimientos".to_string(),
-                "comandas".to_string(),
-                "guias_remision".to_string(),
-                "movimientos_inventario".to_string(),
-            ],
-            "el escenario debe reproducir FKs apuntando a `_comprobantes_old`"
-        );
-
-        // Filas previas que deben sobrevivir a la reconstrucción de las tablas.
-        // La reparación real corre con las FK desactivadas (las filas pueden
-        // referenciar padres que aún no existen), así que el test hace lo mismo.
-        conn.pragma_update(None, "foreign_keys", false).unwrap();
-        conn.execute(
-            "INSERT INTO comandas (mesa_id, numero_comanda, codigo_sede)
-             VALUES (1, 'CMD-001', '0000')",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO movimientos_inventario (producto_id, tipo, cantidad_base, descripcion)
-             VALUES (1, 'entrada', 5, 'stock inicial')",
-            [],
-        )
-        .unwrap();
-
-        super::reparar_fks_comprobantes(&conn).unwrap();
-
-        assert!(
-            tablas_con_fk_rota(&conn).is_empty(),
-            "ninguna tabla debe conservar la FK hacia `_comprobantes_old`"
-        );
-
-        let comandas: i64 = conn
-            .query_row("SELECT COUNT(*) FROM comandas", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(comandas, 1, "las filas de comandas deben conservarse");
-
-        let movimientos: i64 = conn
-            .query_row("SELECT COUNT(*) FROM movimientos_inventario", [], |row| {
-                row.get(0)
-            })
-            .unwrap();
-        assert_eq!(movimientos, 1, "las filas de inventario deben conservarse");
-
-        // La reparación es idempotente: una segunda pasada no debe fallar.
-        super::reparar_fks_comprobantes(&conn).unwrap();
-    }
-
-    #[test]
-    fn migracion_6_agrega_series_de_notas_sin_pisar_las_existentes() {
-        let migraciones = obtener_migraciones();
-        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
-        migraciones.to_version(&mut conn, 5).unwrap();
-
-        // Una base antigua puede tener series configuradas con correlativos propios.
-        conn.execute(
-            "INSERT INTO series (codigo, tipo_documento, numero_actual)
-             VALUES ('F001', '01', 42)",
-            [],
-        )
-        .unwrap();
-
-        migraciones.to_latest(&mut conn).unwrap();
-
-        let correlativo: i64 = conn
-            .query_row(
-                "SELECT numero_actual FROM series WHERE codigo = 'F001'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(correlativo, 42, "no debe reiniciar series existentes");
-
-        let notas: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM series WHERE tipo_documento IN ('07', '08')",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(notas, 4, "deben existir 2 series de NC y 2 de ND");
-    }
-
-    #[test]
-    fn migracion_normaliza_fechas_dd_mm_yyyy_a_iso() {
-        let migraciones = obtener_migraciones();
-        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
-        // Versión previa a la migración que normaliza fechas.
-        migraciones.to_version(&mut conn, 4).unwrap();
-
-        conn.execute(
-            "INSERT INTO tipos_pago (codigo, descripcion) VALUES ('Contado', 'Pago al contado')",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, gravado, igv, total)
-             VALUES ('03/11/2026 14:30', 'CLIENTE', 'F001-00000001', 100.0, 18.0, 118.0)",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, gravado, igv, total)
-             VALUES ('2026-10-15', 'CLIENTE', 'F001-00000002', 50.0, 9.0, 59.0)",
-            [],
-        )
-        .unwrap();
-
-        migraciones.to_latest(&mut conn).unwrap();
-
-        let con_hora: String = conn
-            .query_row(
-                "SELECT fecha_de_emision FROM comprobantes WHERE numero_comprobante = 'F001-00000001'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        let sin_hora: String = conn
-            .query_row(
-                "SELECT fecha_de_emision FROM comprobantes WHERE numero_comprobante = 'F001-00000002'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-
-        assert_eq!(con_hora, "2026-11-03 14:30");
-        assert_eq!(sin_hora, "2026-10-15");
-    }
-
-    /// Regresión: bases creadas con una versión anterior del esquema ya no
-    /// vuelven a ejecutar la migración inicial, así que las columnas nuevas de
-    /// `movimientos_inventario` deben añadirse antes de crear sus índices/vista.
-    #[test]
-    fn repara_esquema_de_inventario_antiguo() {
-        let conn = rusqlite::Connection::open_in_memory().unwrap();
-        conn.execute_batch(
-            "CREATE TABLE productos (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL);
-             CREATE TABLE guias_remision (id INTEGER PRIMARY KEY);
-             CREATE TABLE movimientos_inventario (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                producto_id INTEGER NOT NULL,
-                codigo_sede TEXT NOT NULL DEFAULT '0000',
-                tipo TEXT NOT NULL CHECK (tipo IN ('entrada', 'salida', 'ajuste')),
-                cantidad_base REAL NOT NULL,
-                costo_unitario_base REAL NOT NULL DEFAULT 0,
-                referencia_tipo TEXT,
-                referencia_id INTEGER,
-                descripcion TEXT,
-                fecha TEXT NOT NULL DEFAULT (datetime('now'))
-             );
-             INSERT INTO movimientos_inventario (producto_id, tipo, cantidad_base)
-             VALUES (1, 'entrada', 5);",
-        )
-        .unwrap();
-
-        asegurar_esquema_inventario(&conn).unwrap();
-
-        let columnas = [
-            "codigo_almacen",
-            "codigo_tipo_operacion",
-            "tipo_comprobante",
-            "serie_comprobante",
-            "numero_comprobante",
-            "comprobante_id",
-            "compra_id",
-            "guia_remision_id",
-        ];
-
-        for columna in columnas {
-            let existe: i64 = conn
-                .query_row(
-                    "SELECT COUNT(*) FROM pragma_table_info('movimientos_inventario') WHERE name = ?1",
-                    [columna],
-                    |row| row.get(0),
-                )
-                .unwrap();
-            assert_eq!(existe, 1, "falta la columna {columna}");
-        }
-
-        let existe_existencia: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM pragma_table_info('productos') WHERE name = 'codigo_tipo_existencia'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(
-            existe_existencia, 1,
-            "falta productos.codigo_tipo_existencia"
-        );
-
-        // Las filas existentes reciben los valores por defecto.
-        let (almacen, operacion): (String, String) = conn
-            .query_row(
-                "SELECT codigo_almacen, codigo_tipo_operacion FROM movimientos_inventario",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .unwrap();
-        assert_eq!(almacen, "ALM-01");
-        assert_eq!(operacion, "99");
-
-        // La vista se recrea con la nueva estructura sin perder los datos.
-        let total: f64 = conn
-            .query_row("SELECT cantidad_base FROM stock_actual", [], |row| {
-                row.get(0)
-            })
-            .unwrap();
-        assert_eq!(total, 5.0);
-    }
-
-    #[test]
-    fn tabla_anulaciones_funciona() {
-        let migraciones = obtener_migraciones();
-        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
-        migraciones.to_latest(&mut conn).unwrap();
-
-        // Poblar catálogo requerido por FK de comprobantes
-        conn.execute(
-            "INSERT INTO tipos_pago (codigo, descripcion) VALUES ('Contado', 'Pago al contado')",
-            [],
-        )
-        .unwrap();
-
-        // Insertar comprobante de prueba
-        conn.execute(
-            "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, gravado, igv, total)
-             VALUES ('2026-10-22', 'CLIENTE DE PRUEBA', 'F001-00000001', 100.0, 18.0, 118.0)",
-            [],
-        )
-        .unwrap();
-        let voucher_id = conn.last_insert_rowid();
-
-        // Insertar anulación con CDR
-        conn.execute(
-            "INSERT INTO anulaciones (
-                comprobante_id, tipo, motivo, id_baja, ticket,
-                codigo_cdr, descripcion_cdr, xml_cdr, xml_baja_firmado
-            ) VALUES (?1, 'baja', 'Error en el RUC', 'RA-20261022-1', '1234567890', '0', 'La baja ha sido aceptada', '<xml_cdr/>', '<xml_baja/>')",
-            rusqlite::params![voucher_id],
-        )
-        .unwrap();
-
-        // Verificar consulta
-        let (tipo, motivo, ticket, codigo_cdr): (String, String, Option<String>, Option<String>) = conn
-            .query_row(
-                "SELECT tipo, motivo, ticket, codigo_cdr FROM anulaciones WHERE comprobante_id = ?1",
-                rusqlite::params![voucher_id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-            )
-            .unwrap();
-
-        assert_eq!(tipo, "baja");
-        assert_eq!(motivo, "Error en el RUC");
-        assert_eq!(ticket.as_deref(), Some("1234567890"));
-        assert_eq!(codigo_cdr.as_deref(), Some("0"));
-    }
-
-    #[test]
-    fn migracion_repara_fk_de_detalles() {
-        let migraciones = obtener_migraciones();
-        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
-        migraciones.to_latest(&mut conn).unwrap();
-
-        let tabla_padre: String = conn
-            .query_row(
-                "SELECT \"table\" FROM pragma_foreign_key_list('comprobantes_detalles')
-                 WHERE \"from\" = 'comprobante_id'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-
-        assert_eq!(tabla_padre, "comprobantes");
-    }
-
-    #[test]
-    fn cobranza_actualiza_estado_y_saldo() {
-        let migraciones = obtener_migraciones();
-        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
-        migraciones.to_latest(&mut conn).unwrap();
-        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
-
-        conn.execute(
-            "INSERT INTO tipos_pago (codigo, descripcion) VALUES ('Credito', 'Pago al crédito')",
-            [],
-        )
-        .unwrap();
-
-        conn.execute(
-            "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, estado_pago, total, forma_pago)
-             VALUES ('2026-10-28', 'CLIENTE DE PRUEBA', 'F001-00000001', 'pendiente', 100.0, 'Credito')",
-            [],
-        )
-        .unwrap();
-        let comprobante_id = conn.last_insert_rowid();
-
-        conn.execute(
-            "INSERT INTO cuotas (comprobante_id, numero, monto, fecha_vencimiento)
-             VALUES (?1, 1, 100.0, '2026-11-28')",
-            rusqlite::params![comprobante_id],
-        )
-        .unwrap();
-        let cuota_id = conn.last_insert_rowid();
-
-        // Abono parcial: el total no cambia, el saldo y el estado sí.
-        conn.execute(
-            "INSERT INTO pagos (comprobante_id, cuota_id, monto, metodo_pago)
-             VALUES (?1, ?2, 30.0, 'Efectivo')",
-            rusqlite::params![comprobante_id, cuota_id],
-        )
-        .unwrap();
-
-        let (estado, saldo): (String, f64) = conn
-            .query_row(
-                "SELECT estado_pago, monto_neto_pendiente FROM comprobantes WHERE id = ?1",
-                rusqlite::params![comprobante_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .unwrap();
-        assert_eq!(estado, "parcial");
-        assert!((saldo - 70.0).abs() < f64::EPSILON);
-
-        // Segundo abono imputado a la cuota: se completa la venta y la cuota.
-        conn.execute(
-            "INSERT INTO pagos (comprobante_id, cuota_id, monto, metodo_pago)
-             VALUES (?1, ?2, 70.0, 'Yape')",
-            rusqlite::params![comprobante_id, cuota_id],
-        )
-        .unwrap();
-
-        let (estado, saldo): (String, f64) = conn
-            .query_row(
-                "SELECT estado_pago, monto_neto_pendiente FROM comprobantes WHERE id = ?1",
-                rusqlite::params![comprobante_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .unwrap();
-        let estado_cuota: String = conn
-            .query_row(
-                "SELECT estado FROM cuotas WHERE id = ?1",
-                rusqlite::params![cuota_id],
-                |row| row.get(0),
-            )
-            .unwrap();
-
-        assert_eq!(estado, "pagado");
-        assert!(saldo.abs() < f64::EPSILON);
-        assert_eq!(estado_cuota, "pagado");
-
-        // Al eliminar el último abono, ambos estados se recalculan.
-        conn.execute(
-            "DELETE FROM pagos WHERE comprobante_id = ?1 AND monto = 70.0",
-            rusqlite::params![comprobante_id],
-        )
-        .unwrap();
-
-        let estado: String = conn
-            .query_row(
-                "SELECT estado_pago FROM comprobantes WHERE id = ?1",
-                rusqlite::params![comprobante_id],
-                |row| row.get(0),
-            )
-            .unwrap();
-        let estado_cuota: String = conn
-            .query_row(
-                "SELECT estado FROM cuotas WHERE id = ?1",
-                rusqlite::params![cuota_id],
-                |row| row.get(0),
-            )
-            .unwrap();
-
-        assert_eq!(estado, "parcial");
-        assert_eq!(estado_cuota, "pendiente");
-    }
-}
-
 pub fn init_db(app: &AppHandle, password: &str) -> Result<Connection, String> {
     let app_dir = app.path().app_data_dir().map_err(|e| {
         let msg = format!("No se pudo obtener el directorio de datos de la app: {e}");
@@ -785,7 +363,7 @@ pub fn init_db(app: &AppHandle, password: &str) -> Result<Connection, String> {
     let db_path = app_dir.join("taxorium.db");
     let mut conn = Connection::open(&db_path).map_err(|e| e.to_string())?;
 
-    conn.pragma_update(None, "key", &password)
+    conn.pragma_update(None, "key", password)
         .map_err(|e| e.to_string())?;
 
     conn.execute_batch(
@@ -811,7 +389,6 @@ pub fn init_db(app: &AppHandle, password: &str) -> Result<Connection, String> {
     seed_tipos_comprobante(&mut conn, app)?;
     seed_series(&mut conn, app)?;
     seed_ubigeos(&mut conn, app)?;
-    seed_restaurant(&mut conn, app)?;
 
     Ok(conn)
 }
@@ -1190,8 +767,8 @@ fn run_migrations(conn: &mut Connection, app: &AppHandle) -> Result<(), String> 
     // esquema. Debe ejecutarse después de crear las tablas nuevas y antes de los
     // índices/vistas que dependen de esas columnas.
     asegurar_esquema_inventario(conn)?;
-    asegurar_esquema_restaurant(conn)?;
     asegurar_esquema_caja(conn)?;
+    asegurar_esquema_taxor_core(conn)?;
 
     // La migración 2 renombró `comprobantes` a `_comprobantes_old` y SQLite
     // reescribió las cláusulas REFERENCES de varias tablas hijas. La migración 4
@@ -1224,8 +801,8 @@ fn run_migrations(conn: &mut Connection, app: &AppHandle) -> Result<(), String> 
 /// Es idempotente: si ninguna tabla referencia `_comprobantes_old`, no hace nada.
 fn reparar_fks_comprobantes(conn: &Connection) -> Result<(), String> {
     const TABLAS_AFECTADAS: [&str; 4] = [
+        "borradores",
         "cajas_movimientos",
-        "comandas",
         "guias_remision",
         "movimientos_inventario",
     ];
@@ -1487,153 +1064,6 @@ fn asegurar_esquema_inventario(conn: &Connection) -> Result<(), String> {
     Ok(())
 }
 
-/// Ajusta bases de datos del módulo restaurant creadas con versiones anteriores del esquema.
-///
-/// Añade columnas faltantes de forma idempotente.
-fn asegurar_esquema_restaurant(conn: &Connection) -> Result<(), String> {
-    // mesas: añadir estado 'sucia' ya se maneja via CHECK en CREATE TABLE IF NOT EXISTS
-    // pero para tablas existentes que no tienen la columna, usamos ALTER TABLE
-    // (el CHECK no se puede alterar sin recrear la tabla, pero la columna sí se puede añadir)
-
-    // comandas: columnas nuevas
-    let columnas_comandas: &[(&str, &str)] = &[
-        ("numero_personas", "INTEGER NOT NULL DEFAULT 1"),
-        ("codigo_sede", "TEXT NOT NULL DEFAULT '0000'"),
-    ];
-    for (col, def) in columnas_comandas {
-        let existe: bool = conn
-            .query_row(
-                &format!(
-                    "SELECT COUNT(*) FROM pragma_table_info('comandas') WHERE name = '{}'",
-                    col
-                ),
-                [],
-                |row| row.get::<_, i64>(0),
-            )
-            .map(|n| n > 0)
-            .unwrap_or(false);
-        if !existe {
-            conn.execute(
-                &format!("ALTER TABLE comandas ADD COLUMN {} {}", col, def),
-                [],
-            )
-            .map_err(|e| e.to_string())?;
-        }
-    }
-
-    // comandas_detalles: columna importe
-    let existe_importe: bool = conn
-        .query_row(
-            "SELECT COUNT(*) FROM pragma_table_info('comandas_detalles') WHERE name = 'importe'",
-            [],
-            |row| row.get::<_, i64>(0),
-        )
-        .map(|n| n > 0)
-        .unwrap_or(false);
-    if !existe_importe {
-        conn.execute(
-            "ALTER TABLE comandas_detalles ADD COLUMN importe REAL NOT NULL DEFAULT 0",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
-    }
-
-    // ventas_borrador y detalles_borrador: esquema draft para ventas asincrónicas
-    let tablas_borrador = [
-        (
-            "ventas_borrador",
-            "CREATE TABLE IF NOT EXISTS ventas_borrador (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                mesa_id INTEGER NOT NULL REFERENCES mesas(id),
-                numero_venta TEXT NOT NULL,
-                codigo_sede TEXT NOT NULL DEFAULT '0000',
-                mozo TEXT,
-                estado TEXT NOT NULL DEFAULT 'abierta' CHECK (estado IN ('abierta', 'en_preparacion', 'servida', 'cobrada', 'anulada')),
-                fecha_apertura TEXT NOT NULL DEFAULT (datetime('now')),
-                fecha_cierre TEXT,
-                forma_pago TEXT NOT NULL DEFAULT 'contado' CHECK (forma_pago IN ('contado', 'credito')),
-                total REAL NOT NULL DEFAULT 0,
-                FOREIGN KEY(codigo_sede) REFERENCES sedes(codigo)
-            )",
-        ),
-        (
-            "detalles_borrador",
-            "CREATE TABLE IF NOT EXISTS detalles_borrador (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                venta_borrador_id INTEGER NOT NULL REFERENCES ventas_borrador(id),
-                producto_id INTEGER NOT NULL REFERENCES productos(id),
-                cantidad REAL NOT NULL CHECK (cantidad > 0),
-                precio_unitario REAL NOT NULL DEFAULT 0,
-                importe REAL NOT NULL DEFAULT 0,
-                notas_cocina TEXT,
-                estado_producto TEXT NOT NULL DEFAULT 'pedido' CHECK (estado_producto IN ('pedido', 'en_cocina', 'entregado', 'anulado')),
-                fecha_creacion TEXT NOT NULL DEFAULT (datetime('now'))
-            )",
-        ),
-    ];
-
-    for (nombre_tabla, ddl) in tablas_borrador {
-        let existe_tabla: bool = conn
-            .query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
-                [nombre_tabla],
-                |row| row.get::<_, i64>(0),
-            )
-            .map(|n| n > 0)
-            .unwrap_or(false);
-
-        if !existe_tabla {
-            conn.execute_batch(ddl).map_err(|e| e.to_string())?;
-        }
-    }
-
-    let columnas_borrador = [
-        (
-            "ventas_borrador",
-            "codigo_sede",
-            "TEXT NOT NULL DEFAULT '0000'",
-        ),
-        (
-            "ventas_borrador",
-            "forma_pago",
-            "TEXT NOT NULL DEFAULT 'contado'",
-        ),
-        ("detalles_borrador", "notas_cocina", "TEXT"),
-        (
-            "detalles_borrador",
-            "estado_producto",
-            "TEXT NOT NULL DEFAULT 'pedido'",
-        ),
-    ];
-
-    for (tabla, columna, definicion) in columnas_borrador {
-        let existe: bool = conn
-            .query_row(
-                &format!(
-                    "SELECT COUNT(*) FROM pragma_table_info('{}') WHERE name = '{}'",
-                    tabla, columna
-                ),
-                [],
-                |row| row.get::<_, i64>(0),
-            )
-            .map(|n| n > 0)
-            .unwrap_or(false);
-
-        if !existe {
-            conn.execute(
-                &format!(
-                    "ALTER TABLE {} ADD COLUMN {} {}",
-                    tabla, columna, definicion
-                ),
-                [],
-            )
-            .map_err(|e| e.to_string())?;
-        }
-    }
-
-    Ok(())
-}
-
 /// Asegura las tablas e índices del módulo de control de caja de forma idempotente.
 fn asegurar_esquema_caja(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
@@ -1721,6 +1151,94 @@ fn asegurar_esquema_caja(conn: &Connection) -> Result<(), String> {
             params![local_ip],
         );
     }
+
+    Ok(())
+}
+
+/// Asegura tablas, columnas e índices de alto rendimiento para el Core Taxor.
+fn asegurar_esquema_taxor_core(conn: &Connection) -> Result<(), String> {
+    // 1. Asegurar columna descripcion en comprobantes_detalles
+    let tiene_desc: bool = conn
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('comprobantes_detalles') WHERE name = 'descripcion'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|n| n > 0)
+        .unwrap_or(false);
+
+    if !tiene_desc {
+        let _ = conn.execute(
+            "ALTER TABLE comprobantes_detalles ADD COLUMN descripcion TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+    }
+
+    // 2. Asegurar tablas e índices del Core Taxor para Borradores / Proformas / Cotizaciones
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS borradores (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            codigo_sede TEXT NOT NULL DEFAULT '0000',
+            numero TEXT NOT NULL UNIQUE,
+            tipo TEXT NOT NULL DEFAULT 'cotizacion' CHECK (tipo IN ('cotizacion', 'proforma', 'pedido', 'preventa', 'borrador')),
+            cliente_id INTEGER REFERENCES clientes(id),
+            cliente_tipo_doc TEXT DEFAULT '1',
+            cliente_num_doc TEXT DEFAULT '',
+            cliente_nombre TEXT NOT NULL DEFAULT 'CLIENTES VARIOS',
+            cliente_direccion TEXT DEFAULT '',
+            moneda TEXT NOT NULL DEFAULT 'PEN' REFERENCES monedas(codigo),
+            tipo_cambio REAL DEFAULT 1.0,
+            forma_pago TEXT NOT NULL DEFAULT 'Contado',
+            fecha_emision TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            fecha_vencimiento TEXT,
+            gravado REAL NOT NULL DEFAULT 0,
+            exonerado REAL NOT NULL DEFAULT 0,
+            inafecto REAL NOT NULL DEFAULT 0,
+            igv REAL NOT NULL DEFAULT 0,
+            total REAL NOT NULL DEFAULT 0,
+            estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'aprobado', 'rechazado', 'convertido', 'anulado')),
+            comprobante_id INTEGER REFERENCES comprobantes(id),
+            observaciones TEXT,
+            origen_plugin TEXT NOT NULL DEFAULT 'taxor',
+            metadata_json TEXT,
+            vendedor_id INTEGER REFERENCES vendedores(id),
+            creado_en TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            actualizado_en TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            FOREIGN KEY(codigo_sede) REFERENCES sedes(codigo)
+        );
+
+        CREATE TABLE IF NOT EXISTS borrador_detalles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            borrador_id INTEGER NOT NULL REFERENCES borradores(id) ON DELETE CASCADE,
+            producto_id INTEGER REFERENCES productos(id),
+            descripcion TEXT NOT NULL,
+            codigo_unidad TEXT NOT NULL DEFAULT 'NIU' REFERENCES unidades(codigo),
+            cantidad REAL NOT NULL CHECK (cantidad > 0),
+            precio_unitario REAL NOT NULL DEFAULT 0,
+            afectacion_venta TEXT NOT NULL DEFAULT '10' REFERENCES afectaciones_venta(codigo),
+            igv REAL NOT NULL DEFAULT 0,
+            total REAL NOT NULL DEFAULT 0,
+            notas TEXT,
+            metadata_json TEXT
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_comprobantes_detalles_comprobante ON comprobantes_detalles(comprobante_id);
+        CREATE INDEX IF NOT EXISTS idx_comprobantes_detalles_producto ON comprobantes_detalles(producto_id);
+        CREATE INDEX IF NOT EXISTS idx_compras_detalles_compra ON compras_detalles(compra_id);
+        CREATE INDEX IF NOT EXISTS idx_compras_detalles_producto ON compras_detalles(producto_id);
+
+        CREATE INDEX IF NOT EXISTS idx_borradores_numero ON borradores(numero);
+        CREATE INDEX IF NOT EXISTS idx_borradores_tipo ON borradores(tipo);
+        CREATE INDEX IF NOT EXISTS idx_borradores_estado ON borradores(estado);
+        CREATE INDEX IF NOT EXISTS idx_borradores_fecha ON borradores(fecha_emision);
+        CREATE INDEX IF NOT EXISTS idx_borradores_cliente ON borradores(cliente_id);
+        CREATE INDEX IF NOT EXISTS idx_borradores_comprobante ON borradores(comprobante_id);
+        CREATE INDEX IF NOT EXISTS idx_borrador_detalles_borrador ON borrador_detalles(borrador_id);
+        CREATE INDEX IF NOT EXISTS idx_borrador_detalles_producto ON borrador_detalles(producto_id);
+
+        CREATE VIEW IF NOT EXISTS borrador AS SELECT * FROM borradores;",
+    )
+    .map_err(|e| format!("Error asegurando esquema core de borradores: {e}"))?;
 
     Ok(())
 }
@@ -2080,55 +1598,413 @@ fn seed_series(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-fn seed_restaurant(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
-    let count: i64 = conn
-        .query_row("SELECT COUNT(*) FROM ambientes_mesas", [], |row| row.get(0))
-        .unwrap_or(0);
+#[cfg(test)]
+mod tests {
+    use super::asegurar_esquema_inventario;
+    use super::obtener_migraciones;
 
-    if count > 0 {
-        return Ok(());
+    #[test]
+    fn migraciones_validas() {
+        let migraciones = obtener_migraciones();
+        assert!(migraciones.validate().is_ok());
     }
 
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
-    {
-        // 1. Salón Principal
-        tx.execute(
-            "INSERT INTO ambientes_mesas (codigo_sede, nombre, activo) VALUES ('0000', 'Salón Principal', 1)",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
-        let salon_id = tx.last_insert_rowid();
-
-        for i in 1..=8 {
-            tx.execute(
-                "INSERT INTO mesas (ambiente_id, numero, capacidad, estado, activo) VALUES (?1, ?2, 4, 'libre', 1)",
-                params![salon_id, i.to_string()],
-            )
-            .map_err(|e| e.to_string())?;
-        }
-
-        // 2. Terraza
-        tx.execute(
-            "INSERT INTO ambientes_mesas (codigo_sede, nombre, activo) VALUES ('0000', 'Terraza', 1)",
-            [],
-        )
-        .map_err(|e| e.to_string())?;
-        let terraza_id = tx.last_insert_rowid();
-
-        for i in 101..=104 {
-            tx.execute(
-                "INSERT INTO mesas (ambiente_id, numero, capacidad, estado, activo) VALUES (?1, ?2, 4, 'libre', 1)",
-                params![terraza_id, i.to_string()],
-            )
-            .map_err(|e| e.to_string())?;
-        }
+    #[test]
+    fn migraciones_aplican_en_memoria() {
+        let migraciones = obtener_migraciones();
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        migraciones.to_latest(&mut conn).unwrap();
     }
-    tx.commit().map_err(|e| e.to_string())?;
 
-    emit::info(
-        app,
-        "db",
-        "Se sembraron ambientes y mesas por defecto para pollería",
-    );
-    Ok(())
+    /// Devuelve las tablas cuyo DDL todavía referencia `_comprobantes_old`.
+    fn tablas_con_fk_rota(conn: &rusqlite::Connection) -> Vec<String> {
+        let mut stmt = conn
+            .prepare(
+                "SELECT name FROM sqlite_master
+                 WHERE type = 'table' AND sql LIKE '%_comprobantes_old%'
+                 ORDER BY name",
+            )
+            .unwrap();
+        stmt.query_map([], |row| row.get::<_, String>(0))
+            .unwrap()
+            .map(|fila| fila.unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn repara_fks_que_apuntan_a_comprobantes_old() {
+        let migraciones = obtener_migraciones();
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+
+        // La migración 2 renombra `comprobantes` y SQLite reescribe las FK de las
+        // tablas hijas hacia el nombre temporal. La migración 4 solo repara algunas,
+        // así que el estado final es el mismo que tiene una base real en producción.
+        migraciones.to_latest(&mut conn).unwrap();
+        assert_eq!(
+            tablas_con_fk_rota(&conn),
+            vec![
+                "borradores".to_string(),
+                "cajas_movimientos".to_string(),
+                "guias_remision".to_string(),
+                "movimientos_inventario".to_string(),
+            ],
+            "el escenario debe reproducir FKs apuntando a `_comprobantes_old`"
+        );
+
+        // Filas previas que deben sobrevivir a la reconstrucción de las tablas.
+        // La reparación real corre con las FK desactivadas (las filas pueden
+        // referenciar padres que aún no existen), así que el test hace lo mismo.
+        conn.pragma_update(None, "foreign_keys", false).unwrap();
+        conn.execute(
+            "INSERT INTO movimientos_inventario (producto_id, tipo, cantidad_base, descripcion)
+             VALUES (1, 'entrada', 5, 'stock inicial')",
+            [],
+        )
+        .unwrap();
+
+        super::reparar_fks_comprobantes(&conn).unwrap();
+
+        assert!(
+            tablas_con_fk_rota(&conn).is_empty(),
+            "ninguna tabla debe conservar la FK hacia `_comprobantes_old`"
+        );
+
+        let movimientos: i64 = conn
+            .query_row("SELECT COUNT(*) FROM movimientos_inventario", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(movimientos, 1, "las filas de inventario deben conservarse");
+
+        // La reparación es idempotente: una segunda pasada no debe fallar.
+        super::reparar_fks_comprobantes(&conn).unwrap();
+    }
+
+    #[test]
+    fn migracion_6_agrega_series_de_notas_sin_pisar_las_existentes() {
+        let migraciones = obtener_migraciones();
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        migraciones.to_version(&mut conn, 5).unwrap();
+
+        // Una base antigua puede tener series configuradas con correlativos propios.
+        conn.execute(
+            "INSERT INTO series (codigo, tipo_documento, numero_actual)
+             VALUES ('F001', '01', 42)",
+            [],
+        )
+        .unwrap();
+
+        migraciones.to_latest(&mut conn).unwrap();
+
+        let correlativo: i64 = conn
+            .query_row(
+                "SELECT numero_actual FROM series WHERE codigo = 'F001'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(correlativo, 42, "no debe reiniciar series existentes");
+
+        let notas: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM series WHERE tipo_documento IN ('07', '08')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(notas, 4, "deben existir 2 series de NC y 2 de ND");
+    }
+
+    #[test]
+    fn migracion_normaliza_fechas_dd_mm_yyyy_a_iso() {
+        let migraciones = obtener_migraciones();
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        // Versión previa a la migración que normaliza fechas.
+        migraciones.to_version(&mut conn, 4).unwrap();
+
+        conn.execute(
+            "INSERT INTO tipos_pago (codigo, descripcion) VALUES ('Contado', 'Pago al contado')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, gravado, igv, total)
+             VALUES ('03/11/2026 14:30', 'CLIENTE', 'F001-00000001', 100.0, 18.0, 118.0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, gravado, igv, total)
+             VALUES ('2026-10-15', 'CLIENTE', 'F001-00000002', 50.0, 9.0, 59.0)",
+            [],
+        )
+        .unwrap();
+
+        migraciones.to_latest(&mut conn).unwrap();
+
+        let con_hora: String = conn
+            .query_row(
+                "SELECT fecha_de_emision FROM comprobantes WHERE numero_comprobante = 'F001-00000001'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let sin_hora: String = conn
+            .query_row(
+                "SELECT fecha_de_emision FROM comprobantes WHERE numero_comprobante = 'F001-00000002'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        assert_eq!(con_hora, "2026-11-03 14:30");
+        assert_eq!(sin_hora, "2026-10-15");
+    }
+
+    /// Regresión: bases creadas con una versión anterior del esquema ya no
+    /// vuelven a ejecutar la migración inicial, así que las columnas nuevas de
+    /// `movimientos_inventario` deben añadirse antes de crear sus índices/vista.
+    #[test]
+    fn repara_esquema_de_inventario_antiguo() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE productos (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL);
+             CREATE TABLE guias_remision (id INTEGER PRIMARY KEY);
+             CREATE TABLE movimientos_inventario (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                producto_id INTEGER NOT NULL,
+                codigo_sede TEXT NOT NULL DEFAULT '0000',
+                tipo TEXT NOT NULL CHECK (tipo IN ('entrada', 'salida', 'ajuste')),
+                cantidad_base REAL NOT NULL,
+                costo_unitario_base REAL NOT NULL DEFAULT 0,
+                referencia_tipo TEXT,
+                referencia_id INTEGER,
+                descripcion TEXT,
+                fecha TEXT NOT NULL DEFAULT (datetime('now'))
+             );
+             INSERT INTO movimientos_inventario (producto_id, tipo, cantidad_base)
+             VALUES (1, 'entrada', 5);",
+        )
+        .unwrap();
+
+        asegurar_esquema_inventario(&conn).unwrap();
+
+        let columnas = [
+            "codigo_almacen",
+            "codigo_tipo_operacion",
+            "tipo_comprobante",
+            "serie_comprobante",
+            "numero_comprobante",
+            "comprobante_id",
+            "compra_id",
+            "guia_remision_id",
+        ];
+
+        for columna in columnas {
+            let existe: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM pragma_table_info('movimientos_inventario') WHERE name = ?1",
+                    [columna],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(existe, 1, "falta la columna {columna}");
+        }
+
+        let existe_existencia: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('productos') WHERE name = 'codigo_tipo_existencia'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            existe_existencia, 1,
+            "falta productos.codigo_tipo_existencia"
+        );
+
+        // Las filas existentes reciben los valores por defecto.
+        let (almacen, operacion): (String, String) = conn
+            .query_row(
+                "SELECT codigo_almacen, codigo_tipo_operacion FROM movimientos_inventario",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(almacen, "ALM-01");
+        assert_eq!(operacion, "99");
+
+        // La vista se recrea con la nueva estructura sin perder los datos.
+        let total: f64 = conn
+            .query_row("SELECT cantidad_base FROM stock_actual", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(total, 5.0);
+    }
+
+    #[test]
+    fn tabla_anulaciones_funciona() {
+        let migraciones = obtener_migraciones();
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        migraciones.to_latest(&mut conn).unwrap();
+
+        // Poblar catálogo requerido por FK de comprobantes
+        conn.execute(
+            "INSERT INTO tipos_pago (codigo, descripcion) VALUES ('Contado', 'Pago al contado')",
+            [],
+        )
+        .unwrap();
+
+        // Insertar comprobante de prueba
+        conn.execute(
+            "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, gravado, igv, total)
+             VALUES ('2026-10-22', 'CLIENTE DE PRUEBA', 'F001-00000001', 100.0, 18.0, 118.0)",
+            [],
+        )
+        .unwrap();
+        let voucher_id = conn.last_insert_rowid();
+
+        // Insertar anulación con CDR
+        conn.execute(
+            "INSERT INTO anulaciones (
+                comprobante_id, tipo, motivo, id_baja, ticket,
+                codigo_cdr, descripcion_cdr, xml_cdr, xml_baja_firmado
+            ) VALUES (?1, 'baja', 'Error en el RUC', 'RA-20261022-1', '1234567890', '0', 'La baja ha sido aceptada', '<xml_cdr/>', '<xml_baja/>')",
+            rusqlite::params![voucher_id],
+        )
+        .unwrap();
+
+        // Verificar consulta
+        let (tipo, motivo, ticket, codigo_cdr): (String, String, Option<String>, Option<String>) = conn
+            .query_row(
+                "SELECT tipo, motivo, ticket, codigo_cdr FROM anulaciones WHERE comprobante_id = ?1",
+                rusqlite::params![voucher_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+
+        assert_eq!(tipo, "baja");
+        assert_eq!(motivo, "Error en el RUC");
+        assert_eq!(ticket.as_deref(), Some("1234567890"));
+        assert_eq!(codigo_cdr.as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn migracion_repara_fk_de_detalles() {
+        let migraciones = obtener_migraciones();
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        migraciones.to_latest(&mut conn).unwrap();
+
+        let tabla_padre: String = conn
+            .query_row(
+                "SELECT \"table\" FROM pragma_foreign_key_list('comprobantes_detalles')
+                 WHERE \"from\" = 'comprobante_id'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        assert_eq!(tabla_padre, "comprobantes");
+    }
+
+    #[test]
+    fn cobranza_actualiza_estado_y_saldo() {
+        let migraciones = obtener_migraciones();
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        migraciones.to_latest(&mut conn).unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+
+        conn.execute(
+            "INSERT INTO tipos_pago (codigo, descripcion) VALUES ('Credito', 'Pago al crédito')",
+            [],
+        )
+        .unwrap();
+
+        conn.execute(
+            "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, estado_pago, total, forma_pago)
+             VALUES ('2026-10-28', 'CLIENTE DE PRUEBA', 'F001-00000001', 'pendiente', 100.0, 'Credito')",
+            [],
+        )
+        .unwrap();
+        let comprobante_id = conn.last_insert_rowid();
+
+        conn.execute(
+            "INSERT INTO cuotas (comprobante_id, numero, monto, fecha_vencimiento)
+             VALUES (?1, 1, 100.0, '2026-11-28')",
+            rusqlite::params![comprobante_id],
+        )
+        .unwrap();
+        let cuota_id = conn.last_insert_rowid();
+
+        // Abono parcial: el total no cambia, el saldo y el estado sí.
+        conn.execute(
+            "INSERT INTO pagos (comprobante_id, cuota_id, monto, metodo_pago)
+             VALUES (?1, ?2, 30.0, 'Efectivo')",
+            rusqlite::params![comprobante_id, cuota_id],
+        )
+        .unwrap();
+
+        let (estado, saldo): (String, f64) = conn
+            .query_row(
+                "SELECT estado_pago, monto_neto_pendiente FROM comprobantes WHERE id = ?1",
+                rusqlite::params![comprobante_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(estado, "parcial");
+        assert!((saldo - 70.0).abs() < f64::EPSILON);
+
+        // Segundo abono imputado a la cuota: se completa la venta y la cuota.
+        conn.execute(
+            "INSERT INTO pagos (comprobante_id, cuota_id, monto, metodo_pago)
+             VALUES (?1, ?2, 70.0, 'Yape')",
+            rusqlite::params![comprobante_id, cuota_id],
+        )
+        .unwrap();
+
+        let (estado, saldo): (String, f64) = conn
+            .query_row(
+                "SELECT estado_pago, monto_neto_pendiente FROM comprobantes WHERE id = ?1",
+                rusqlite::params![comprobante_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        let estado_cuota: String = conn
+            .query_row(
+                "SELECT estado FROM cuotas WHERE id = ?1",
+                rusqlite::params![cuota_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        assert_eq!(estado, "pagado");
+        assert!(saldo.abs() < f64::EPSILON);
+        assert_eq!(estado_cuota, "pagado");
+
+        // Al eliminar el último abono, ambos estados se recalculan.
+        conn.execute(
+            "DELETE FROM pagos WHERE comprobante_id = ?1 AND monto = 70.0",
+            rusqlite::params![comprobante_id],
+        )
+        .unwrap();
+
+        let estado: String = conn
+            .query_row(
+                "SELECT estado_pago FROM comprobantes WHERE id = ?1",
+                rusqlite::params![comprobante_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let estado_cuota: String = conn
+            .query_row(
+                "SELECT estado FROM cuotas WHERE id = ?1",
+                rusqlite::params![cuota_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        assert_eq!(estado, "parcial");
+        assert_eq!(estado_cuota, "pendiente");
+    }
 }

@@ -27,6 +27,11 @@ use crate::models::customers::{
     core_create_customer, core_delete_customer, core_get_customers, core_update_customer,
     CreateCustomerPayload, Customer,
 };
+use crate::models::drafts::{
+    core_convertir_borrador_a_comprobante, core_create_borrador, core_delete_borrador,
+    core_get_borrador_by_id, core_get_borradores, core_update_borrador, Borrador,
+    CreateBorradorPayload, UpdateBorradorPayload,
+};
 use crate::models::inventory::{
     core_create_inventory_movement, core_get_inventory_movements, core_get_stock_status,
     core_get_tipos_operacion_kardex, CreateMovementPayload, InventoryMovement, StockStatus,
@@ -43,14 +48,6 @@ use crate::models::products::{
 use crate::models::purchases::{
     core_create_purchase, core_delete_purchase, core_get_purchases, core_update_purchase,
     CreatePurchasePayload, Purchase,
-};
-use crate::models::restaurant::{
-    core_add_detalle, core_create_ambiente, core_create_comanda, core_create_mesa,
-    core_delete_mesa, core_finalizar_comanda, core_get_ambientes_con_mesas,
-    core_get_comanda_activa, core_update_detalle_estado, core_update_mesa, core_update_mesa_estado,
-    AddDetallePayload, Ambiente, Comanda, ComandaDetalle, CreateAmbientePayload,
-    CreateComandaPayload, CreateMesaPayload, FinalizarComandaPayload, Mesa,
-    UpdateDetalleEstadoPayload, UpdateMesaEstadoPayload, UpdateMesaPayload,
 };
 use crate::models::sellers::{
     core_create_seller, core_delete_seller, core_get_seller_password, core_get_sellers,
@@ -162,36 +159,20 @@ pub fn build_router(app: AppHandle) -> Router {
         .route("/api/caja/resumen/:sesion_id", get(get_resumen_caja_api))
         .route("/api/caja/sesiones", get(get_sesiones_caja_api))
         .route("/api/caja/sesiones/:id", delete(delete_sesion_caja_api))
-        // Restaurant / Pollería
+        // Core Taxor: Borradores / Cotizaciones / Proformas
         .route(
-            "/api/restaurant/ambientes",
-            get(get_ambientes_api).post(create_ambiente_api),
-        )
-        .route("/api/restaurant/mesas", post(create_mesa_api))
-        .route(
-            "/api/restaurant/mesas/:id",
-            put(update_mesa_api).delete(delete_mesa_api),
+            "/api/drafts",
+            get(get_borradores_api).post(create_borrador_api),
         )
         .route(
-            "/api/restaurant/mesas/:id/estado",
-            put(update_mesa_estado_api),
+            "/api/drafts/:id",
+            get(get_borrador_api)
+                .put(update_borrador_api)
+                .delete(delete_borrador_api),
         )
         .route(
-            "/api/restaurant/mesas/:id/comanda",
-            get(get_comanda_activa_api),
-        )
-        .route("/api/restaurant/comandas", post(create_comanda_api))
-        .route(
-            "/api/restaurant/comandas/:id/detalles",
-            post(add_detalle_api),
-        )
-        .route(
-            "/api/restaurant/comandas/:id/finalizar",
-            post(finalizar_comanda_api),
-        )
-        .route(
-            "/api/restaurant/detalles/:id/estado",
-            put(update_detalle_estado_api),
+            "/api/drafts/:id/convertir",
+            post(convertir_borrador_api),
         )
         .with_state(ApiState { app })
         .layer(cors)
@@ -266,7 +247,7 @@ where
 async fn get_customers(
     state: State<ApiState>,
 ) -> Result<Json<Vec<Customer>>, (StatusCode, String)> {
-    let customers = run_db_task(state, |db| core_get_customers(db)).await?;
+    let customers = run_db_task(state, core_get_customers).await?;
     Ok(Json(customers))
 }
 
@@ -298,7 +279,7 @@ async fn delete_customer(
 // --- Sellers handlers ---
 
 async fn get_sellers(state: State<ApiState>) -> Result<Json<Vec<Seller>>, (StatusCode, String)> {
-    let sellers = run_db_task(state, |db| core_get_sellers(db)).await?;
+    let sellers = run_db_task(state, core_get_sellers).await?;
     Ok(Json(sellers))
 }
 
@@ -362,7 +343,7 @@ async fn get_seller_password(
 async fn get_products_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<Product>>, (StatusCode, String)> {
-    let products = run_db_task(state, |db| core_get_products(db)).await?;
+    let products = run_db_task(state, core_get_products).await?;
     Ok(Json(products))
 }
 
@@ -396,7 +377,7 @@ async fn delete_product_api(
 async fn get_purchases_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<Purchase>>, (StatusCode, String)> {
-    let purchases = run_db_task(state, |db| core_get_purchases(db)).await?;
+    let purchases = run_db_task(state, core_get_purchases).await?;
     Ok(Json(purchases))
 }
 
@@ -430,21 +411,21 @@ async fn delete_purchase_api(
 async fn get_monedas_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<CatalogoMoneda>>, (StatusCode, String)> {
-    let items = run_db_task(state, |db| core_get_monedas(db)).await?;
+    let items = run_db_task(state, core_get_monedas).await?;
     Ok(Json(items))
 }
 
 async fn get_unidades_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<CatalogoUnidad>>, (StatusCode, String)> {
-    let items = run_db_task(state, |db| core_get_unidades(db)).await?;
+    let items = run_db_task(state, core_get_unidades).await?;
     Ok(Json(items))
 }
 
 async fn get_sedes_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<CatalogoSede>>, (StatusCode, String)> {
-    let items = run_db_task(state, |db| core_get_sedes(db)).await?;
+    let items = run_db_task(state, core_get_sedes).await?;
     Ok(Json(items))
 }
 
@@ -460,47 +441,47 @@ async fn update_sede_api(
 async fn get_afectaciones_venta_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<CatalogoAfectacion>>, (StatusCode, String)> {
-    let items = run_db_task(state, |db| core_get_afectaciones_venta(db)).await?;
+    let items = run_db_task(state, core_get_afectaciones_venta).await?;
     Ok(Json(items))
 }
 
 async fn get_afectaciones_compra_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<CatalogoAfectacion>>, (StatusCode, String)> {
-    let items = run_db_task(state, |db| core_get_afectaciones_compra(db)).await?;
+    let items = run_db_task(state, core_get_afectaciones_compra).await?;
     Ok(Json(items))
 }
 
 async fn get_tipos_operacion_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<CatalogoTipoOperacion>>, (StatusCode, String)> {
-    let items = run_db_task(state, |db| core_get_tipos_operacion(db)).await?;
+    let items = run_db_task(state, core_get_tipos_operacion).await?;
     Ok(Json(items))
 }
 
 async fn get_tipos_pago_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<CatalogoTipoPago>>, (StatusCode, String)> {
-    let items = run_db_task(state, |db| core_get_tipos_pago(db)).await?;
+    let items = run_db_task(state, core_get_tipos_pago).await?;
     Ok(Json(items))
 }
 
 async fn get_tipos_comprobante_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<CatalogoTipoComprobante>>, (StatusCode, String)> {
-    let items = run_db_task(state, |db| core_get_tipos_comprobante(db)).await?;
+    let items = run_db_task(state, core_get_tipos_comprobante).await?;
     Ok(Json(items))
 }
 
 async fn get_ubigeos_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<Ubigeo>>, (StatusCode, String)> {
-    let items = run_db_task(state, |db| core_get_ubigeos(db)).await?;
+    let items = run_db_task(state, core_get_ubigeos).await?;
     Ok(Json(items))
 }
 
 async fn get_series_api(state: State<ApiState>) -> Result<Json<Vec<Serie>>, (StatusCode, String)> {
-    let items = run_db_task(state, |db| core_get_series(db)).await?;
+    let items = run_db_task(state, core_get_series).await?;
     Ok(Json(items))
 }
 
@@ -620,7 +601,7 @@ async fn delete_pago_api(
 async fn get_stock_status_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<StockStatus>>, (StatusCode, String)> {
-    let status = run_db_task(state, |db| core_get_stock_status(db)).await?;
+    let status = run_db_task(state, core_get_stock_status).await?;
     Ok(Json(status))
 }
 
@@ -642,104 +623,8 @@ async fn create_inventory_movement_api(
 async fn get_tipos_operacion_kardex_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<TipoOperacionKardex>>, (StatusCode, String)> {
-    let tipos = run_db_task(state, |db| core_get_tipos_operacion_kardex(db)).await?;
+    let tipos = run_db_task(state, core_get_tipos_operacion_kardex).await?;
     Ok(Json(tipos))
-}
-
-// ============================================================================
-// Restaurant / Pollería handlers
-// ============================================================================
-
-async fn get_ambientes_api(
-    state: State<ApiState>,
-) -> Result<Json<Vec<Ambiente>>, (StatusCode, String)> {
-    let ambientes = run_db_task(state, |db| core_get_ambientes_con_mesas(db)).await?;
-    Ok(Json(ambientes))
-}
-
-async fn get_comanda_activa_api(
-    state: State<ApiState>,
-    Path(id): Path<i64>,
-) -> Result<Json<Option<Comanda>>, (StatusCode, String)> {
-    let comanda = run_db_task(state, move |db| core_get_comanda_activa(db, id)).await?;
-    Ok(Json(comanda))
-}
-
-async fn create_comanda_api(
-    state: State<ApiState>,
-    Json(payload): Json<CreateComandaPayload>,
-) -> Result<Json<Comanda>, (StatusCode, String)> {
-    let comanda = run_db_task(state, move |db| core_create_comanda(db, payload)).await?;
-    Ok(Json(comanda))
-}
-
-async fn add_detalle_api(
-    state: State<ApiState>,
-    Path(id): Path<i64>,
-    Json(payload): Json<AddDetallePayload>,
-) -> Result<Json<ComandaDetalle>, (StatusCode, String)> {
-    let detalle = run_db_task(state, move |db| core_add_detalle(db, id, payload)).await?;
-    Ok(Json(detalle))
-}
-
-async fn update_detalle_estado_api(
-    state: State<ApiState>,
-    Path(id): Path<i64>,
-    Json(payload): Json<UpdateDetalleEstadoPayload>,
-) -> Result<Json<ComandaDetalle>, (StatusCode, String)> {
-    let detalle = run_db_task(state, move |db| core_update_detalle_estado(db, id, payload)).await?;
-    Ok(Json(detalle))
-}
-
-async fn update_mesa_estado_api(
-    state: State<ApiState>,
-    Path(id): Path<i64>,
-    Json(payload): Json<UpdateMesaEstadoPayload>,
-) -> Result<Json<Mesa>, (StatusCode, String)> {
-    let mesa = run_db_task(state, move |db| core_update_mesa_estado(db, id, payload)).await?;
-    Ok(Json(mesa))
-}
-
-async fn finalizar_comanda_api(
-    state: State<ApiState>,
-    Path(id): Path<i64>,
-    Json(payload): Json<FinalizarComandaPayload>,
-) -> Result<StatusCode, (StatusCode, String)> {
-    run_db_task_mut(state, move |db| core_finalizar_comanda(db, id, payload)).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn create_ambiente_api(
-    state: State<ApiState>,
-    Json(payload): Json<CreateAmbientePayload>,
-) -> Result<Json<Ambiente>, (StatusCode, String)> {
-    let ambiente = run_db_task(state, move |db| core_create_ambiente(db, payload)).await?;
-    Ok(Json(ambiente))
-}
-
-async fn create_mesa_api(
-    state: State<ApiState>,
-    Json(payload): Json<CreateMesaPayload>,
-) -> Result<Json<Mesa>, (StatusCode, String)> {
-    let mesa = run_db_task(state, move |db| core_create_mesa(db, payload)).await?;
-    Ok(Json(mesa))
-}
-
-async fn update_mesa_api(
-    state: State<ApiState>,
-    Path(id): Path<i64>,
-    Json(payload): Json<UpdateMesaPayload>,
-) -> Result<Json<Mesa>, (StatusCode, String)> {
-    let mesa = run_db_task(state, move |db| core_update_mesa(db, id, payload)).await?;
-    Ok(Json(mesa))
-}
-
-async fn delete_mesa_api(
-    state: State<ApiState>,
-    Path(id): Path<i64>,
-) -> Result<StatusCode, (StatusCode, String)> {
-    run_db_task(state, move |db| core_delete_mesa(db, id)).await?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 // --- Cash / Caja handlers ---
@@ -747,7 +632,7 @@ async fn delete_mesa_api(
 async fn get_sesion_caja_activa_api(
     state: State<ApiState>,
 ) -> Result<Json<Option<CajaSesion>>, (StatusCode, String)> {
-    let sesion = run_db_task(state, |db| core_get_sesion_activa(db)).await?;
+    let sesion = run_db_task(state, core_get_sesion_activa).await?;
     Ok(Json(sesion))
 }
 
@@ -831,7 +716,7 @@ async fn delete_sesion_caja_api(
 async fn get_cajas_api(
     state: State<ApiState>,
 ) -> Result<Json<Vec<CajaTerminal>>, (StatusCode, String)> {
-    let cajas = run_db_task(state, |db| core_get_cajas(db)).await?;
+    let cajas = run_db_task(state, core_get_cajas).await?;
     Ok(Json(cajas))
 }
 
@@ -858,4 +743,67 @@ async fn delete_caja_api(
 ) -> Result<StatusCode, (StatusCode, String)> {
     run_db_task(state, move |db| core_eliminar_caja(db, id)).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// --- Borradores / Cotizaciones / Proformas API ---
+
+#[derive(Debug, Deserialize)]
+pub struct BorradoresQuery {
+    pub tipo: Option<String>,
+    pub estado: Option<String>,
+}
+
+async fn get_borradores_api(
+    state: State<ApiState>,
+    Query(query): Query<BorradoresQuery>,
+) -> Result<Json<Vec<Borrador>>, (StatusCode, String)> {
+    let borradores = run_db_task(state, move |db| core_get_borradores(db, query.tipo, query.estado)).await?;
+    Ok(Json(borradores))
+}
+
+async fn get_borrador_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+) -> Result<Json<Borrador>, (StatusCode, String)> {
+    let borrador = run_db_task(state, move |db| core_get_borrador_by_id(db, id)).await?;
+    Ok(Json(borrador))
+}
+
+async fn create_borrador_api(
+    state: State<ApiState>,
+    Json(payload): Json<CreateBorradorPayload>,
+) -> Result<Json<Borrador>, (StatusCode, String)> {
+    let borrador = run_db_task_mut(state, move |db| core_create_borrador(db, payload)).await?;
+    Ok(Json(borrador))
+}
+
+async fn update_borrador_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+    Json(payload): Json<UpdateBorradorPayload>,
+) -> Result<Json<Borrador>, (StatusCode, String)> {
+    let borrador = run_db_task_mut(state, move |db| core_update_borrador(db, id, payload)).await?;
+    Ok(Json(borrador))
+}
+
+async fn delete_borrador_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    run_db_task_mut(state, move |db| core_delete_borrador(db, id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ConvertirBorradorPayload {
+    pub comprobante_id: i64,
+}
+
+async fn convertir_borrador_api(
+    state: State<ApiState>,
+    Path(id): Path<i64>,
+    Json(payload): Json<ConvertirBorradorPayload>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    run_db_task_mut(state, move |db| core_convertir_borrador_a_comprobante(db, id, payload.comprobante_id)).await?;
+    Ok(StatusCode::OK)
 }

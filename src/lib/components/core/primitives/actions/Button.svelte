@@ -110,13 +110,13 @@
 	// Definición de estilos
 	const variants = {
 		primary:
-			'bg-blue-600 [&>span]:border-blue-400 hover:[&>span]:bg-blue-500 hover:[&>span]:border-solid rounded text-white font-bold transition whitespace-nowrap',
+			'flex gap-1 bg-blue-600 hover:bg-blue-700 px-2 rounded text-white font-bold transition whitespace-nowrap',
 		secondary:
-			'bg-emerald-600 [&>span]:border-emerald-400 hover:[&>span]:bg-emerald-500 hover:[&>span]:border-solid rounded text-white font-bold transition whitespace-nowrap',
+			'flex gap-1 bg-emerald-600 hover:bg-emerald-700 px-2 rounded text-white font-bold transition whitespace-nowrap',
 		danger:
-			'bg-red-600 [&>span]:border-red-400 hover:[&>span]:bg-red-500 hover:[&>span]:border-solid rounded text-white font-bold transition whitespace-nowrap',
+			'flex gap-1 bg-red-600 hover:bg-red-700 px-2 rounded text-white font-bold transition whitespace-nowrap',
 		outline:
-			'bg-brand-bg-secondary [&>span]:border-brand-border hover:[&>span]:bg-brand-bg-primary hover:[&>span]:border-solid rounded text-brand-text-secondary font-bold transition whitespace-nowrap'
+			'flex gap-1 bg-brand-bg-secondary hover:bg-brand-bg-hover px-2 rounded text-brand-text-secondary font-bold transition whitespace-nowrap'
 	};
 
 	const sizes = {
@@ -176,10 +176,6 @@
 	{...rest}
 >
 	{#if children}
-		<span
-			class="z-2 flex size-full items-center justify-center rounded border border-dashed px-2 py-1"
-		>
-			{@render children()}
-		</span>
+		{@render children()}
 	{/if}
 </button>

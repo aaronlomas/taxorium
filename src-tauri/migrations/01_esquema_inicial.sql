@@ -212,7 +212,8 @@ CREATE TABLE IF NOT EXISTS comprobantes (
 CREATE TABLE IF NOT EXISTS comprobantes_detalles (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     comprobante_id INTEGER NOT NULL,
-    producto_id INTEGER NOT NULL,
+    producto_id INTEGER,
+    descripcion TEXT NOT NULL DEFAULT '',
     cantidad REAL NOT NULL CHECK (cantidad > 0), -- Cantidad que ve el cliente
     precio_unitario REAL NOT NULL,               -- Precio de venta pactado
     afectacion_venta TEXT NOT NULL,              -- FK a afectaciones_venta
@@ -254,6 +255,10 @@ CREATE INDEX IF NOT EXISTS idx_comprobantes_numero ON comprobantes(numero_compro
 CREATE INDEX IF NOT EXISTS idx_comprobantes_estado_validez ON comprobantes(estado_validez);
 CREATE INDEX IF NOT EXISTS idx_comprobantes_fecha_emision ON comprobantes(fecha_de_emision);
 CREATE INDEX IF NOT EXISTS idx_comprobantes_estado_sunat ON comprobantes(estado_sunat);
+CREATE INDEX IF NOT EXISTS idx_comprobantes_detalles_comprobante ON comprobantes_detalles(comprobante_id);
+CREATE INDEX IF NOT EXISTS idx_comprobantes_detalles_producto ON comprobantes_detalles(producto_id);
+CREATE INDEX IF NOT EXISTS idx_compras_detalles_compra ON compras_detalles(compra_id);
+CREATE INDEX IF NOT EXISTS idx_compras_detalles_producto ON compras_detalles(producto_id);
 
 -- ============================================================================
 -- COBRANZA (CUENTAS POR COBRAR)
@@ -624,109 +629,67 @@ FROM movimientos_inventario
 GROUP BY producto_id, codigo_sede, codigo_almacen;
 
 -- ============================================================================
--- RECETAS / ESCANDALLO / INSUMOS PARA TRANSFORMACIÓN (POLLERÍA / PRODUCCIÓN)
--- Permite que platos elaborados descuenten automáticamente sus insumos
--- según la Tabla 12 SUNAT (código 10: Salida a producción / Consumo interno).
+-- CORE TAXOR: GESTIÓN DE BORRADORES / PROFORMAS / COTIZACIONES / PREVENTAS
+-- Documentos comerciales previos a la facturación formal electrónica.
+-- Altamente optimizado para velocidad local, indexación y extensibilidad.
 -- ============================================================================
-CREATE TABLE IF NOT EXISTS producto_insumos (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    producto_id INTEGER NOT NULL REFERENCES productos(id),
-    insumo_id INTEGER NOT NULL REFERENCES productos(id),
-    cantidad REAL NOT NULL CHECK (cantidad > 0),
-    codigo_unidad TEXT NOT NULL REFERENCES unidades(codigo),
-    merma_porcentaje REAL NOT NULL DEFAULT 0,
-    activo BOOLEAN NOT NULL DEFAULT 1,
-    UNIQUE (producto_id, insumo_id)
-);
-
-CREATE INDEX IF NOT EXISTS idx_producto_insumos_prod ON producto_insumos(producto_id);
-CREATE INDEX IF NOT EXISTS idx_producto_insumos_insumo ON producto_insumos(insumo_id);
-
--- ============================================================================
--- ATENCIÓN EN SALÓN / RESTAURANTE / POLLERÍA (MESAS Y COMANDAS)
--- Base normalizada para comandas vinculadas a ventas e inventario
--- ============================================================================
-CREATE TABLE IF NOT EXISTS ambientes_mesas (
+CREATE TABLE IF NOT EXISTS borradores (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     codigo_sede TEXT NOT NULL DEFAULT '0000',
-    nombre TEXT NOT NULL,
-    activo BOOLEAN NOT NULL DEFAULT 1,
-    FOREIGN KEY(codigo_sede) REFERENCES sedes(codigo)
-);
-
-CREATE TABLE IF NOT EXISTS mesas (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    ambiente_id INTEGER NOT NULL REFERENCES ambientes_mesas(id),
-    numero TEXT NOT NULL,
-    capacidad INTEGER NOT NULL DEFAULT 4,
-    estado TEXT NOT NULL DEFAULT 'libre' CHECK (estado IN ('libre', 'ocupada', 'reservada', 'cuenta_solicitada', 'sucia')),
-    activo BOOLEAN NOT NULL DEFAULT 1,
-    UNIQUE(ambiente_id, numero)
-);
-
-CREATE TABLE IF NOT EXISTS comandas (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    mesa_id INTEGER NOT NULL REFERENCES mesas(id),
-    numero_comanda TEXT NOT NULL,
-    numero_personas INTEGER NOT NULL DEFAULT 1,
-    codigo_sede TEXT NOT NULL DEFAULT '0000',
-    mozo TEXT,
-    estado TEXT NOT NULL DEFAULT 'abierta' CHECK (estado IN ('abierta', 'en_preparacion', 'servida', 'facturada', 'anulada')),
-    fecha_apertura TEXT NOT NULL DEFAULT (datetime('now')),
-    fecha_cierre TEXT,
-    comprobante_id INTEGER REFERENCES comprobantes(id),
-    FOREIGN KEY(codigo_sede) REFERENCES sedes(codigo)
-);
-
-CREATE TABLE IF NOT EXISTS comandas_detalles (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    comanda_id INTEGER NOT NULL REFERENCES comandas(id),
-    producto_id INTEGER NOT NULL REFERENCES productos(id),
-    cantidad REAL NOT NULL CHECK (cantidad > 0),
-    precio_unitario REAL NOT NULL DEFAULT 0,
-    importe REAL NOT NULL DEFAULT 0,
-    notas TEXT,
-    estado TEXT NOT NULL DEFAULT 'pedido' CHECK (estado IN ('pedido', 'cocinando', 'servido', 'anulado'))
-);
-
--- ==========================================================================
--- TABLAS BORRADOR PARA EL FLUJO ASÍNCRONO DE RESTAURANTE / POLLERÍA
--- Mantienen las ventas principales y el inventario intactos hasta el cierre.
--- ==========================================================================
-CREATE TABLE IF NOT EXISTS ventas_borrador (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    mesa_id INTEGER NOT NULL REFERENCES mesas(id),
-    numero_venta TEXT NOT NULL,
-    codigo_sede TEXT NOT NULL DEFAULT '0000',
-    mozo TEXT,
-    estado TEXT NOT NULL DEFAULT 'abierta' CHECK (estado IN ('abierta', 'en_preparacion', 'servida', 'cobrada', 'anulada')),
-    fecha_apertura TEXT NOT NULL DEFAULT (datetime('now')),
-    fecha_cierre TEXT,
-    forma_pago TEXT NOT NULL DEFAULT 'contado' CHECK (forma_pago IN ('contado', 'credito')),
+    numero TEXT NOT NULL UNIQUE,                       -- Ej: 'COT-0001', 'PROF-0001', 'BORR-0001'
+    tipo TEXT NOT NULL DEFAULT 'cotizacion' CHECK (tipo IN ('cotizacion', 'proforma', 'pedido', 'preventa', 'borrador')),
+    cliente_id INTEGER REFERENCES clientes(id),
+    cliente_tipo_doc TEXT DEFAULT '1',                 -- '1' DNI, '6' RUC, etc.
+    cliente_num_doc TEXT DEFAULT '',
+    cliente_nombre TEXT NOT NULL DEFAULT 'CLIENTES VARIOS',
+    cliente_direccion TEXT DEFAULT '',
+    moneda TEXT NOT NULL DEFAULT 'PEN' REFERENCES monedas(codigo),
+    tipo_cambio REAL DEFAULT 1.0,
+    forma_pago TEXT NOT NULL DEFAULT 'Contado',
+    fecha_emision TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    fecha_vencimiento TEXT,
+    gravado REAL NOT NULL DEFAULT 0,
+    exonerado REAL NOT NULL DEFAULT 0,
+    inafecto REAL NOT NULL DEFAULT 0,
+    igv REAL NOT NULL DEFAULT 0,
     total REAL NOT NULL DEFAULT 0,
+    estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'aprobado', 'rechazado', 'convertido', 'anulado')),
+    comprobante_id INTEGER REFERENCES comprobantes(id), -- Vinculación al emitir comprobante definitivo
+    observaciones TEXT,
+    origen_plugin TEXT NOT NULL DEFAULT 'taxor',        -- 'taxor', 'restaurante', 'ferreteria', etc.
+    metadata_json TEXT,                                 -- Atributos flexibles sin romper el esquema core
+    vendedor_id INTEGER REFERENCES vendedores(id),
+    creado_en TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    actualizado_en TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     FOREIGN KEY(codigo_sede) REFERENCES sedes(codigo)
 );
 
-CREATE TABLE IF NOT EXISTS detalles_borrador (
+CREATE TABLE IF NOT EXISTS borrador_detalles (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    venta_borrador_id INTEGER NOT NULL REFERENCES ventas_borrador(id),
-    producto_id INTEGER NOT NULL REFERENCES productos(id),
+    borrador_id INTEGER NOT NULL REFERENCES borradores(id) ON DELETE CASCADE,
+    producto_id INTEGER REFERENCES productos(id),
+    descripcion TEXT NOT NULL,
+    codigo_unidad TEXT NOT NULL DEFAULT 'NIU' REFERENCES unidades(codigo),
     cantidad REAL NOT NULL CHECK (cantidad > 0),
     precio_unitario REAL NOT NULL DEFAULT 0,
-    importe REAL NOT NULL DEFAULT 0,
-    notas_cocina TEXT,
-    estado_producto TEXT NOT NULL DEFAULT 'pedido' CHECK (estado_producto IN ('pedido', 'en_cocina', 'entregado', 'anulado')),
-    fecha_creacion TEXT NOT NULL DEFAULT (datetime('now'))
+    afectacion_venta TEXT NOT NULL DEFAULT '10' REFERENCES afectaciones_venta(codigo),
+    igv REAL NOT NULL DEFAULT 0,
+    total REAL NOT NULL DEFAULT 0,
+    notas TEXT,
+    metadata_json TEXT
 );
 
-CREATE INDEX IF NOT EXISTS idx_mesas_ambiente ON mesas(ambiente_id);
-CREATE INDEX IF NOT EXISTS idx_comandas_mesa ON comandas(mesa_id);
-CREATE INDEX IF NOT EXISTS idx_comandas_estado ON comandas(estado);
-CREATE INDEX IF NOT EXISTS idx_comandas_detalles_comanda ON comandas_detalles(comanda_id);
-CREATE INDEX IF NOT EXISTS idx_ventas_borrador_mesa ON ventas_borrador(mesa_id);
-CREATE INDEX IF NOT EXISTS idx_ventas_borrador_estado ON ventas_borrador(estado);
-CREATE INDEX IF NOT EXISTS idx_detalles_borrador_venta ON detalles_borrador(venta_borrador_id);
-CREATE INDEX IF NOT EXISTS idx_detalles_borrador_estado ON detalles_borrador(estado_producto);
+CREATE INDEX IF NOT EXISTS idx_borradores_numero ON borradores(numero);
+CREATE INDEX IF NOT EXISTS idx_borradores_tipo ON borradores(tipo);
+CREATE INDEX IF NOT EXISTS idx_borradores_estado ON borradores(estado);
+CREATE INDEX IF NOT EXISTS idx_borradores_fecha ON borradores(fecha_emision);
+CREATE INDEX IF NOT EXISTS idx_borradores_cliente ON borradores(cliente_id);
+CREATE INDEX IF NOT EXISTS idx_borradores_comprobante ON borradores(comprobante_id);
+CREATE INDEX IF NOT EXISTS idx_borrador_detalles_borrador ON borrador_detalles(borrador_id);
+CREATE INDEX IF NOT EXISTS idx_borrador_detalles_producto ON borrador_detalles(producto_id);
+
+-- Vista 'borrador' para compatibilidad nominal
+CREATE VIEW IF NOT EXISTS borrador AS SELECT * FROM borradores;
 
 -- Configuración local del dispositivo.
 -- Pares clave-valor para datos específicos de esta instalación que NO deben

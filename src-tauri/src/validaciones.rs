@@ -136,15 +136,14 @@ pub fn validar_receptor(datos: &DatosValidacion) -> Result<(), String> {
         }
         "03" => {
             // Boleta → si el total supera S/.700, el receptor no puede ser anónimo
-            if datos.total_pagar > 700.0 {
-                if datos.receptor_tipo_doc == "0" || datos.receptor_num_doc.is_empty() {
+            if datos.total_pagar > 700.0
+                && (datos.receptor_tipo_doc == "0" || datos.receptor_num_doc.is_empty()) {
                     return Err(format!(
                         "Las Boletas con un importe mayor a S/.700 (importe actual: S/.{:.2}) \
                          deben incluir el número de documento del comprador.",
                         datos.total_pagar
                     ));
                 }
-            }
         }
         tipo => {
             return Err(format!(
