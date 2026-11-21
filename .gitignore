@@ -2,6 +2,8 @@ node_modules
 target/
 apoyo/
 docs/
+.agents/
+.codemap/
 reporte-componentes.md*
 # vscode
 /.vscode

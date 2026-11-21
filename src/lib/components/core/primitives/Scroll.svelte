@@ -14,6 +14,7 @@
 		maxHeight?: string;
 		maxWidth?: string;
 		sm?: boolean;
+		onscroll?: (e: Event) => void;
 	}
 
 	let {
@@ -23,7 +24,8 @@
 		orientation = 'vertical',
 		maxHeight,
 		maxWidth,
-		sm = false
+		sm = false,
+		onscroll
 	}: Props = $props();
 
 	// ── Referencias DOM ───────────────────────────────────────────────────────
@@ -84,12 +86,13 @@
 		scrollTop = scrollEl.scrollTop;
 	}
 
-	function onScroll() {
+	function onScroll(e: Event) {
 		if (!scrollEl) return;
 		scrollLeft = scrollEl.scrollLeft;
 		scrollTop = scrollEl.scrollTop;
 		scrollW = scrollEl.scrollWidth;
 		scrollH = scrollEl.scrollHeight;
+		onscroll?.(e);
 	}
 
 	function onWheel(e: WheelEvent) {

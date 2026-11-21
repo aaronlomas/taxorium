@@ -11,6 +11,7 @@
 	} from '../invoice/invoiceTypes';
 	import { untrack } from 'svelte';
 	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
+	import Tab, { type TabItem } from '$lib/components/core/primitives/data/Tab.svelte';
 	import { templateEditor } from '$lib/features/print';
 	import { companyLogo } from '$lib/features/companyLogo';
 
@@ -182,6 +183,12 @@
 	let logoWidth = $state<number | undefined>(undefined);
 	let logoHeight = $state<number | undefined>(undefined);
 	let textHeaderLayout = $state<TextHeaderLayout>();
+
+	const PRINT_TAB_ITEMS: readonly TabItem[] = [
+		{ label: 'Ver Factura', value: 'factura' },
+		{ label: 'Ver Boleta', value: 'boleta' },
+		{ label: 'Ver Ticket', value: 'ticket' }
+	];
 </script>
 
 <div class="flex h-full flex-col bg-brand-bg-secondary text-brand-text-primary">
@@ -190,39 +197,13 @@
 		<div>
 			<h1 class="text-xl font-bold text-blue-400">Plantillas</h1>
 		</div>
-		<div class="flex items-center gap-2">
-			<div
-				class="flex gap-1 rounded-lg border border-dashed border-brand-border bg-brand-bg-secondary p-1"
-			>
-				<button
-					onclick={() => (tipoPrueba = 'factura')}
-					class="cursor-pointer rounded-md px-4 py-0.5 text-sm transition-colors {tipoPrueba ===
-					'factura'
-						? 'bg-blue-600 text-white'
-						: 'text-neutral-400 hover:text-white'}"
-				>
-					Ver Factura
-				</button>
-				<button
-					onclick={() => (tipoPrueba = 'boleta')}
-					class="cursor-pointer rounded-md px-4 py-0.5 text-sm transition-colors {tipoPrueba ===
-					'boleta'
-						? 'bg-blue-600 text-white'
-						: 'text-neutral-400 hover:text-white'}"
-				>
-					Ver Boleta
-				</button>
-				<button
-					onclick={() => (tipoPrueba = 'ticket')}
-					class="cursor-pointer rounded-md px-4 py-0.5 text-sm transition-colors {tipoPrueba ===
-					'ticket'
-						? 'bg-blue-600 text-white'
-						: 'text-neutral-400 hover:text-white'}"
-				>
-					Ver Ticket
-				</button>
-			</div>
-		</div>
+		<Tab
+			items={PRINT_TAB_ITEMS}
+			value={tipoPrueba}
+			onChange={(value) => (tipoPrueba = value as PrintTemplateKind)}
+			size="md"
+			class="w-full max-w-100"
+		/>
 	</div>
 
 	<!-- Contenedor scrolleable que muestra el template en el centro -->
