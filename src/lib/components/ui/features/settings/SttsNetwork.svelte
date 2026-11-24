@@ -196,10 +196,10 @@
 	}
 </script>
 
-<div class="flex flex-col gap-2 bg-brand-bg-secondary p-2 text-sm text-brand-text-primary">
+<div class="flex flex-col gap-2 text-sm text-brand-text-primary">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
-			<h1 class="font-bold text-brand-text-secondary">- RED Y PUNTOS DE VENTA</h1>
+			<h1 class="font-bold text-brand-text-secondary">RED Y PUNTOS DE VENTA</h1>
 			<p class="text-xs text-brand-text-secondary">
 				Cajas, dominios e IP asignadas a cada puesto de la red local.
 			</p>

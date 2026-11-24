@@ -98,6 +98,12 @@ export interface RelatedDocumentData {
 	motivo?: string;
 }
 
+/** Metadato adicional clave-valor para plugins o rubros específicos (ej: Mesa, Mozo, Placa). */
+export interface InvoiceMetadataItem {
+	label: string;
+	value: string;
+}
+
 export interface PrintableInvoiceData {
 	// Metadatos del comprobante
 	formato?: 'A4' | 'TICKET'; // Permite al template saber si debe renderizar estilo ancho o angosto
@@ -120,6 +126,9 @@ export interface PrintableInvoiceData {
 	forma_pago?: string;
 	/** Estado de pago: 'Pagado' | 'Pendiente' */
 	estado_pago?: string;
+
+	/** Metadatos adicionales para verticales/plugins (ej: MESA, MOZO, PLACA, etc.) */
+	metadatos?: InvoiceMetadataItem[];
 
 	/** Documento relacionado para notas de crédito o débito. */
 	documento_relacionado?: RelatedDocumentData;

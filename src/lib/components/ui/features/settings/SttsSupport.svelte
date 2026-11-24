@@ -44,10 +44,10 @@
 	}
 </script>
 
-<div class="flex flex-col gap-2 bg-brand-bg-secondary p-2 text-sm text-brand-text-primary">
+<div class="flex flex-col gap-2 text-sm text-brand-text-primary">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
-			<h1 class="font-bold text-brand-text-secondary">- SOPORTE Y DIAGNÓSTICO</h1>
+			<h1 class="font-bold text-brand-text-secondary">SOPORTE Y DIAGNÓSTICO</h1>
 			<p class="text-xs text-brand-text-secondary">
 				Empaqueta los últimos logs en un ZIP anonimizado para enviarlo a soporte.
 			</p>

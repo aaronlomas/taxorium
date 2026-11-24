@@ -7,6 +7,7 @@
 	import FormCompany from '$lib/components/ui/features/account/company/FormCompany.svelte';
 	import { open } from '@tauri-apps/plugin-dialog';
 	import IconoTx from '$lib/components/core/primitives/icon/IconoTx.svelte';
+	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
 
 	// ─── Tipos ─────────────────────────────────────────────────────────────────
 	// 'login'    → formulario de inicio de sesión
@@ -236,203 +237,216 @@
 	}
 </script>
 
-<div class="flex flex-col gap-4 p-4">
-	<div class="flex">
-		<div class="m-auto">
-			<IconoTx size={32} />
-		</div>
-	</div>
+<Scroll orientation="vertical" class="min-h-0">
+	<div class="max-h-170">
 
-	<div class="flex flex-col items-center">
-		<h2 class="text-base font-bold tracking-[-0.02em] text-brand-text-primary">
-			{STEP_LABELS[mode]}
-		</h2>
-		<p class="text-xs text-brand-text-secondary">
-			{STEP_SUBTITLES[mode]}
-		</p>
-		{#if mode === 'register' || mode === 'company'}
-			<!-- Indicador de pasos -->
-			<div class="flex items-center gap-2 py-4 text-[0.6875rem]">
-				<span
-					class="flex size-4 items-center justify-center rounded-full text-[0.6rem] font-bold
-					{mode === 'company' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-blue-500/20 text-blue-400'}"
-				>
-					{mode === 'company' ? '✓' : '1'}
-				</span>
-
-				<span class={mode === 'company' ? 'text-brand-text-secondary' : 'text-blue-400'}
-					>Cuenta</span
-				>
-
-				<span
-					class="flex size-4 items-center justify-center rounded-full text-[0.6rem] font-bold
-					{mode === 'company'
-						? 'bg-blue-500/20 text-blue-400'
-						: 'bg-brand-bg-secondary text-brand-text-secondary'}">2</span
-				>
-				<span class={mode === 'company' ? 'text-blue-400' : 'text-brand-text-secondary'}
-					>Empresa</span
-				>
-			</div>
-		{/if}
-	</div>
-
-	{#if mode === 'company'}
-		<!-- Paso 2: datos de la empresa -->
-		<!-- Renderizamos FormCompany, omitiendo su título interno si es necesario, 
-		     pero reutilizando todos los campos y su botón de submit -->
-
-		<FormCompany
-			bind:ruc={companyData.ruc}
-			bind:razonSocial={companyData.razonSocial}
-			bind:nombreComercial={companyData.nombreComercial}
-			bind:departamento={companyData.departamento}
-			bind:direccion={companyData.direccion}
-			bind:telefono={companyData.telefono}
-			bind:email={companyData.email}
-			bind:ubigeo={companyData.ubigeo}
-			bind:usuarioSol={companyData.usuarioSol}
-			bind:claveSol={companyData.claveSol}
-			bind:certificadoPath={companyData.certificadoPath}
-			bind:certificadoPassword={companyData.certificadoPassword}
-			onSelectCertificado={handleSelectCertificado}
-			onSave={handleCreateAccount}
-			saving={loading}
-			submitLabel="Crear Cuenta"
-			savingLabel="Creando cuenta..."
-		>
-			{#snippet messages()}
-				{#if errorMsg}
-					<div
-						role="alert"
-						class="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/8 px-3 py-1.5 text-xs leading-relaxed text-red-300"
-					>
-						{errorMsg}
-					</div>
-				{/if}
-				{#if successMsg}
-					<div
-						role="status"
-						class="flex items-start gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/8 px-3 py-1.5 text-xs leading-relaxed text-emerald-300"
-					>
-						{successMsg}
-					</div>
-				{/if}
-			{/snippet}
-		</FormCompany>
-	{:else}
-		<form onsubmit={handleSubmit} class="flex flex-col gap-3.5">
-			<!-- Paso 1: datos del usuario -->
-			<Input
-				id="pl-email"
-				type="email"
-				bind:value={email}
-				label="Correo electrónico"
-				placeholder="usuario@empresa.com"
-				required
-				autocomplete="email"
-			/>
-
-			<Input
-				id="pl-password"
-				type="password"
-				bind:value={password}
-				label="Contraseña"
-				placeholder="••••••••"
-				required
-				autocomplete={mode === 'login' ? 'current-password' : 'new-password'}
-			/>
-
-			{#if mode === 'register'}
-				<Input
-					id="pl-confirm"
-					type="password"
-					bind:value={confirmPassword}
-					label="Confirmar contraseña"
-					placeholder="••••••••"
-					required
-					autocomplete="new-password"
-				/>
-			{/if}
-
-			{#if errorMsg}
-				<div
-					role="alert"
-					class="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/8 px-3 py-1.5 text-xs leading-relaxed text-red-300"
-				>
-					<svg width="14" height="14" fill="none" class="mt-px shrink-0" viewBox="0 0 16 16"
-						><circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" /><path
-							stroke="currentColor"
-							stroke-linecap="round"
-							stroke-width="1.5"
-							d="M8 5v4m0 2v.5"
-						/></svg
-					>
-					{errorMsg}
-				</div>
-			{/if}
-
-			{#if successMsg}
-				<div
-					role="status"
-					class="flex items-start gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/8 px-3 py-1.5 text-xs leading-relaxed text-emerald-300"
-				>
-					<svg width="14" height="14" fill="none" class="mt-px shrink-0" viewBox="0 0 16 16"
-						><circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" /><path
-							stroke="currentColor"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="1.5"
-							d="m5 8 2 2 4-4"
-						/></svg
-					>
-					{successMsg}
-				</div>
-			{/if}
-
-			<Button id="pl-submit" type="submit" variant="primary" disabled={loading} class="mt-2 w-full">
-				{#if loading}
-					<span
-						class="size-3 shrink-0 animate-[spin_0.65s_linear_infinite] rounded-full border-2 border-white/25 border-t-white"
-					></span>
-					{mode === 'login' ? 'Ingresando...' : 'Creando cuenta...'}
-				{:else if mode === 'login'}
-					Iniciar Sesión
-				{:else if mode === 'register'}
-					Siguiente
-				{/if}
-			</Button>
-		</form>
-	{/if}
-
-	<div class="text-center text-xs text-brand-text-secondary">
-		{#if mode === 'login'}
-			<p class="m-0">
-				¿Primera vez? <button
-					id="pl-switch-register"
-					type="button"
-					class="cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-medium text-blue-500 transition-colors hover:text-blue-400 hover:underline"
-					onclick={() => goToMode('register')}>Crear cuenta</button
-				>
-			</p>
-		{:else if mode === 'register'}
-			<p class="m-0">
-				¿Ya tienes cuenta? <button
-					id="pl-switch-login"
-					type="button"
-					class="cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-medium text-blue-500 transition-colors hover:text-blue-400 hover:underline"
-					onclick={() => goToMode('login')}>Iniciar sesión</button
-				>
-			</p>
-		{:else if mode === 'company'}
-			<p class="m-0">
-				<button
-					id="pl-back-register"
-					type="button"
-					class="cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-medium text-brand-text-secondary transition-colors hover:text-brand-text-primary hover:underline"
-					onclick={() => goToMode('register')}>← Volver al paso anterior</button
-				>
-			</p>
-		{/if}
-	</div>
-</div>
+    <div class="flex flex-col gap-4 p-4">
+      <div class="flex">
+        <div class="m-auto">
+          <IconoTx size={32} />
+        </div>
+      </div>
+  
+      <div class="flex flex-col items-center">
+        <h2 class="text-base font-bold tracking-[-0.02em] text-brand-text-primary">
+          {STEP_LABELS[mode]}
+        </h2>
+        <p class="text-xs text-brand-text-secondary">
+          {STEP_SUBTITLES[mode]}
+        </p>
+        {#if mode === 'register' || mode === 'company'}
+          <!-- Indicador de pasos -->
+          <div class="flex items-center gap-2 py-4 text-[0.6875rem]">
+            <span
+              class="flex size-4 items-center justify-center rounded-full text-[0.6rem] font-bold
+              {mode === 'company'
+                ? 'bg-emerald-500/20 text-emerald-400'
+                : 'bg-blue-500/20 text-blue-400'}"
+            >
+              {mode === 'company' ? '✓' : '1'}
+            </span>
+  
+            <span class={mode === 'company' ? 'text-brand-text-secondary' : 'text-blue-400'}
+              >Cuenta</span
+            >
+  
+            <span
+              class="flex size-4 items-center justify-center rounded-full text-[0.6rem] font-bold
+              {mode === 'company'
+                ? 'bg-blue-500/20 text-blue-400'
+                : 'bg-brand-bg-secondary text-brand-text-secondary'}">2</span
+            >
+            <span class={mode === 'company' ? 'text-blue-400' : 'text-brand-text-secondary'}
+              >Empresa</span
+            >
+          </div>
+        {/if}
+      </div>
+  
+      {#if mode === 'company'}
+        <!-- Paso 2: datos de la empresa -->
+        <!-- Renderizamos FormCompany, omitiendo su título interno si es necesario, 
+             pero reutilizando todos los campos y su botón de submit -->
+  
+        <FormCompany
+          bind:ruc={companyData.ruc}
+          bind:razonSocial={companyData.razonSocial}
+          bind:nombreComercial={companyData.nombreComercial}
+          bind:departamento={companyData.departamento}
+          bind:direccion={companyData.direccion}
+          bind:telefono={companyData.telefono}
+          bind:email={companyData.email}
+          bind:ubigeo={companyData.ubigeo}
+          bind:usuarioSol={companyData.usuarioSol}
+          bind:claveSol={companyData.claveSol}
+          bind:certificadoPath={companyData.certificadoPath}
+          bind:certificadoPassword={companyData.certificadoPassword}
+          onSelectCertificado={handleSelectCertificado}
+          onSave={handleCreateAccount}
+          saving={loading}
+          submitLabel="Crear Cuenta"
+          savingLabel="Creando cuenta..."
+        >
+          {#snippet messages()}
+            {#if errorMsg}
+              <div
+                role="alert"
+                class="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/8 px-3 py-1.5 text-xs leading-relaxed text-red-300"
+              >
+                {errorMsg}
+              </div>
+            {/if}
+            {#if successMsg}
+              <div
+                role="status"
+                class="flex items-start gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/8 px-3 py-1.5 text-xs leading-relaxed text-emerald-300"
+              >
+                {successMsg}
+              </div>
+            {/if}
+          {/snippet}
+        </FormCompany>
+      {:else}
+        <form onsubmit={handleSubmit} class="flex flex-col gap-3.5">
+          <!-- Paso 1: datos del usuario -->
+          <Input
+            id="pl-email"
+            type="email"
+            bind:value={email}
+            label="Correo electrónico"
+            placeholder="usuario@empresa.com"
+            required
+            autocomplete="email"
+          />
+  
+          <Input
+            id="pl-password"
+            type="password"
+            bind:value={password}
+            label="Contraseña"
+            placeholder="••••••••"
+            required
+            autocomplete={mode === 'login' ? 'current-password' : 'new-password'}
+          />
+  
+          {#if mode === 'register'}
+            <Input
+              id="pl-confirm"
+              type="password"
+              bind:value={confirmPassword}
+              label="Confirmar contraseña"
+              placeholder="••••••••"
+              required
+              autocomplete="new-password"
+            />
+          {/if}
+  
+          {#if errorMsg}
+            <div
+              role="alert"
+              class="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/8 px-3 py-1.5 text-xs leading-relaxed text-red-300"
+            >
+              <svg width="14" height="14" fill="none" class="mt-px shrink-0" viewBox="0 0 16 16"
+                ><circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" /><path
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-width="1.5"
+                  d="M8 5v4m0 2v.5"
+                /></svg
+              >
+              {errorMsg}
+            </div>
+          {/if}
+  
+          {#if successMsg}
+            <div
+              role="status"
+              class="flex items-start gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/8 px-3 py-1.5 text-xs leading-relaxed text-emerald-300"
+            >
+              <svg width="14" height="14" fill="none" class="mt-px shrink-0" viewBox="0 0 16 16"
+                ><circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" /><path
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.5"
+                  d="m5 8 2 2 4-4"
+                /></svg
+              >
+              {successMsg}
+            </div>
+          {/if}
+  
+          <Button
+            id="pl-submit"
+            type="submit"
+            variant="primary"
+            disabled={loading}
+            class="mt-2 w-full"
+          >
+            {#if loading}
+              <span
+                class="size-3 shrink-0 animate-[spin_0.65s_linear_infinite] rounded-full border-2 border-white/25 border-t-white"
+              ></span>
+              {mode === 'login' ? 'Ingresando...' : 'Creando cuenta...'}
+            {:else if mode === 'login'}
+              Iniciar Sesión
+            {:else if mode === 'register'}
+              Siguiente
+            {/if}
+          </Button>
+        </form>
+      {/if}
+  
+      <div class="text-center text-xs text-brand-text-secondary">
+        {#if mode === 'login'}
+          <p class="m-0">
+            ¿Primera vez? <button
+              id="pl-switch-register"
+              type="button"
+              class="cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-medium text-blue-500 transition-colors hover:text-blue-400 hover:underline"
+              onclick={() => goToMode('register')}>Crear cuenta</button
+            >
+          </p>
+        {:else if mode === 'register'}
+          <p class="m-0">
+            ¿Ya tienes cuenta? <button
+              id="pl-switch-login"
+              type="button"
+              class="cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-medium text-blue-500 transition-colors hover:text-blue-400 hover:underline"
+              onclick={() => goToMode('login')}>Iniciar sesión</button
+            >
+          </p>
+        {:else if mode === 'company'}
+          <p class="m-0">
+            <button
+              id="pl-back-register"
+              type="button"
+              class="cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-medium text-brand-text-secondary transition-colors hover:text-brand-text-primary hover:underline"
+              onclick={() => goToMode('register')}>← Volver al paso anterior</button
+            >
+          </p>
+        {/if}
+      </div>
+    </div>
+  </div>
+</Scroll>

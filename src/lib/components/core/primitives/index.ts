@@ -15,6 +15,7 @@ export { type CheckItem } from './data/TableFilter.svelte';
 export { default as TableToolbar } from './data/TableToolbar.svelte';
 
 export { default as Badge } from './feedback/Badge.svelte';
+export type { BadgeVariant } from './feedback/Badge.svelte';
 export { default as Modal } from './feedback/Modal.svelte';
 export { default as Notifier } from './feedback/Notifier.svelte';
 export { default as VoucherPreviewModal } from './feedback/VoucherPreviewModal.svelte';

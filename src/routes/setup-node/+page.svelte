@@ -42,9 +42,9 @@
 </svelte:head>
 
 <div
-	class="flex h-full w-full flex-col items-center justify-center bg-brand-bg-secondary p-8 text-brand-text-primary"
+	class="flex h-full w-full flex-col items-center justify-center bg-brand-bg-secondary text-brand-text-primary"
 >
-	<div class="w-full max-w-3xl space-y-8">
+	<div class="w-full max-w-3xl space-y-4">
 		<div class="space-y-2 text-center">
 			<h1 class="text-3xl font-bold tracking-tight">Bienvenido a Taxorium</h1>
 			<p class="text-brand-text-secondary">
@@ -63,35 +63,44 @@
 				<!-- Servidor Principal -->
 				<button
 					onclick={selectServer}
-					class="group flex h-full flex-col items-center justify-center rounded-2xl border-2 bg-brand-bg-primary border-brand-border p-8 text-left hover:border-blue-500"
+					class="group flex items-start h-full justify-center gap-2 rounded-2xl border-2 border-brand-border bg-brand-bg-primary p-8 text-left hover:border-blue-500"
 				>
-					<div
-						class="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-blue-500/10 transition-transform group-hover:scale-110"
-					>
-						<IconServer class="h-10 w-10 text-blue-500" />
+					<div class="flex h-20 items-center justify-center">
+						<div
+							class="flex size-20 items-center justify-center rounded-full bg-blue-500/10 transition-transform group-hover:scale-110"
+						>
+							<IconServer class="size-10 text-blue-500" />
+						</div>
 					</div>
-					<h3 class="mb-2 text-xl font-bold">Servidor Principal</h3>
-					<p class="text-center text-sm text-brand-text-secondary">
-						Esta computadora almacenará la base de datos local y administrará el sistema. Solo debe
-						haber un Servidor Principal en la tienda.
-					</p>
+
+					<div class="flex flex-col justify-start items-start h-full">
+						<h3 class="text-xl font-bold">Servidor</h3>
+						<p class="text-sm text-brand-text-secondary">
+							Elija ésta opción si usted será el administrador, todos los datos se almacenarán aquí.
+						</p>
+					</div>
 				</button>
 
 				<!-- Cliente / Terminal -->
 				<button
 					onclick={selectClient}
-					class="group flex h-full flex-col items-center justify-center rounded-2xl border-2 bg-brand-bg-primary border-brand-border p-8 text-left hover:border-emerald-500"
+					class="group flex h-full items-start justify-center gap-2 rounded-2xl border-2 border-brand-border bg-brand-bg-primary p-8 text-left hover:border-emerald-500"
 				>
-					<div
-						class="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/10 transition-transform group-hover:scale-110"
-					>
-						<IconDeviceDesktop class="h-10 w-10 text-emerald-500" />
+					<div class="flex h-20 w-full items-center justify-center">
+						<div
+							class="flex size-20 items-center justify-center rounded-full bg-emerald-500/10 transition-transform group-hover:scale-110"
+						>
+							<IconDeviceDesktop class="size-10 text-emerald-500" />
+						</div>
 					</div>
-					<h3 class="mb-2 text-xl font-bold">Terminal / Caja</h3>
-					<p class="text-center text-sm text-brand-text-secondary">
-						Esta computadora se conectará al Servidor Principal a través de la red local para
-						registrar ventas o administrar datos.
-					</p>
+
+					<div class="flex flex-col justify-start h-full">
+						<h3 class="text-xl font-bold">Caja / Terminal</h3>
+						<p class="text-sm text-brand-text-secondary">
+							Este dispositivo actuará como CAJA, y se conectará al Servidor Principal para
+							sincronizar datos, todo contenido generado desde aquí, se guardará en el servidor.
+						</p>
+					</div>
 				</button>
 			</div>
 		{:else if step === 2}
@@ -101,7 +110,8 @@
 				<h3 class="mb-4 text-xl font-bold">Conectar al Servidor</h3>
 				<p class="mb-6 text-sm text-brand-text-secondary">
 					Ingrese la dirección IP del Servidor Principal de su red. Por ejemplo: <code
-						class="rounded bg-brand-bg-secondary px-2 py-1 text-brand-text-primary">192.168.1.100:3000</code
+						class="rounded bg-brand-bg-secondary px-2 py-1 text-brand-text-primary"
+						>192.168.1.100:3000</code
 					>
 				</p>
 

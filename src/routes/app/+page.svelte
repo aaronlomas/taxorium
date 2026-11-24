@@ -12,30 +12,9 @@
 	import { activeOption, solicitudNavegacion } from '$lib/features/navigation';
 	import GlobalToaster from '$lib/components/ui/GlobalToaster.svelte';
 	import { taxorCommands } from '$lib/core/commands';
-	import { pluginCatalog, pluginsInstalados } from '$lib/core/plugins';
+	import { pluginCatalog } from '$lib/core/plugins';
 	import { taxorStatusBar } from '$lib/core/statusbar';
-	import { IconServer, IconDeviceDesktop, IconPuzzle } from '@tabler/icons-svelte';
-	import packageJson from '../../../package.json';
-
-	// Versión real del app: se toma de Tauri y, fuera de él, de package.json.
-	let appVersion = $state<string>(packageJson.version);
-
-	$effect(() => {
-		let cancelled = false;
-
-		import('@tauri-apps/api/app')
-			.then(({ getVersion }) => getVersion())
-			.then((version) => {
-				if (!cancelled && version) appVersion = version;
-			})
-			.catch(() => {
-				// Fuera de Tauri se conserva la versión declarada en package.json.
-			});
-
-		return () => {
-			cancelled = true;
-		};
-	});
+	import { IconServer, IconDeviceDesktop } from '@tabler/icons-svelte';
 
 	$effect(() => {
 		if ($currentUser) {
@@ -77,29 +56,8 @@
 			tooltip: `Nodo local: ${nodeRole}`
 		});
 
-		const pluginsCount = $pluginsInstalados.length;
-		const unregisterPlugins = taxorStatusBar.register({
-			id: 'core.plugins',
-			text: `Plugins: ${pluginsCount}`,
-			icon: IconPuzzle,
-			alignment: 'right',
-			priority: 90,
-			command: 'core.openRubros',
-			tooltip: 'Administrar extensiones y rubros (clic para abrir)'
-		});
-
-		const unregisterVersion = taxorStatusBar.register({
-			id: 'core.version',
-			text: `Taxorium v${appVersion}`,
-			alignment: 'right',
-			priority: 10,
-			tooltip: 'Taxorium Core SDK'
-		});
-
 		return () => {
 			unregisterNode();
-			unregisterPlugins();
-			unregisterVersion();
 		};
 	});
 

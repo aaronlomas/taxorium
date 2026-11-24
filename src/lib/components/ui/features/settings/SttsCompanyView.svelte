@@ -6,11 +6,11 @@
 </script>
 
 <div class="flex flex-col gap-2 w-full p-2 bg-brand-bg-primary">
-	<h1 class="border-b border-brand-border text-brand-text-primary">
-		Configuración Avanzada de Empresa
+	<h1 class="border-b border-brand-border text-brand-text-primary uppercase font-bold">
+		Configuración Avanzada de Negocio
 	</h1>
-	<SttsTaxes />
 	<SttsSeries />
 	<SttsInfrastructure />
+	<SttsTaxes />
 	<SttsCash />
 </div>

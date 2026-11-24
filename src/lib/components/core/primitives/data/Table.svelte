@@ -62,47 +62,33 @@
 	</div>
 {/snippet}
 
-{#snippet cell({
-	children,
-	colspan,
-	class: cellClass = ''
-}: CellProps)}
-	<div
-		role="cell"
-		data-colspan={colspan}
-		class="table-cell px-3 text-sm align-middle {cellClass}"
-	>
+{#snippet cell({ children, colspan, class: cellClass = '' }: CellProps)}
+	<div role="cell" data-colspan={colspan} class="table-cell px-3 align-middle text-sm {cellClass}">
 		{@render children()}
 	</div>
 {/snippet}
 
-{#snippet headCell({
-	children,
-	class: headCellClass = '',
-	colspan
-}: HeadCellProps)}
+{#snippet headCell({ children, class: headCellClass = '', colspan }: HeadCellProps)}
 	<div
 		role="columnheader"
 		data-colspan={colspan}
-		class="table-cell px-2 py-2 text-sm font-semibold text-brand-text-sky align-middle {headCellClass}"
+		class="table-cell border-b border-brand-border bg-brand-bg-primary px-2 py-2 align-middle text-sm font-semibold text-brand-text-sky {headCellClass}"
 	>
 		{@render children()}
 	</div>
 {/snippet}
 
+
 <!-- Contenedor -->
 {#snippet tableContent()}
-	<div class="rounded-md border border-brand-border bg-brand-bg-primary {sm ? 'max-h-65' : ''} {containerClass}">
+	<div class="bg-brand-bg-primary {sm ? 'max-h-65' : ''} {containerClass}">
 		<div
 			data-taxo-table
 			role="table"
 			class="table w-full bg-brand-bg-primary text-center {className}"
 		>
 			{#if head}
-				<div
-					role="rowgroup"
-					class="table-header-group sticky top-0 border-b border-brand-border bg-brand-bg-secondary text-brand-text-secondary {headClass}"
-				>
+				<div role="rowgroup" class="sticky table-header-group top-0 {headClass}">
 					{@render head()}
 				</div>
 			{/if}
@@ -122,7 +108,7 @@
 {/snippet}
 
 {#if scroll}
-	<Scroll orientation="both" class="min-h-0 min-w-0">
+	<Scroll orientation="both" class="min-h-0 min-w-0 border border-brand-border rounded overflow-hidden">
 		{@render tableContent()}
 	</Scroll>
 {:else}
@@ -145,7 +131,7 @@
 
 	/* Fila completa cuando existe colspan (e.g. estado vacío o mensaje central) */
 	:global([data-taxo-table] tr:has([data-colspan])),
-	:global([data-taxo-table] div[role="row"]:has([data-colspan])),
+	:global([data-taxo-table] div[role='row']:has([data-colspan])),
 	:global([data-taxo-table] tr:has(td[colspan])) {
 		display: flex;
 		width: 100%;

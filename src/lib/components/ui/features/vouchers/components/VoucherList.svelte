@@ -379,7 +379,7 @@
 					{/snippet}
 					{@render cell({
 						colspan: columnasVisibles.length + 2,
-						class: 'py-8 text-neutral-500',
+						class: 'py-8',
 						children: loadingState
 					})}
 				</tr>
@@ -400,7 +400,7 @@
 					{/snippet}
 					{@render cell({
 						colspan: columnasVisibles.length + 2,
-						class: 'py-8 text-neutral-500',
+						class: 'py-8 text-brand-text-secondary',
 						children: emptyState
 					})}
 				</tr>

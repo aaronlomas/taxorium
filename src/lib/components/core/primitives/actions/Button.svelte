@@ -72,7 +72,7 @@
 
 	interface Props extends HTMLButtonAttributes {
 		variant?: 'primary' | 'secondary' | 'danger' | 'outline';
-		size?: 'sm' | 'md' | 'lg';
+		size?: 'xs' | 'sm' | 'md' | 'lg';
 		double?: boolean; // ó hasIcon?: boolean
 		/**
 		 * Tecla que dispara el botón sin necesidad de hacer foco (ej. `"Enter"`).
@@ -101,25 +101,26 @@
 
 	export const SIZING = {
 		button: {
-			sm: 'p-1 text-xs',
-			md: 'p-1 text-sm',
+			xs: 'h-5 text-xs',
+			sm: 'h-7.5 text-xs',
+			md: 'p-1 h-8 text-sm',
 			lg: 'p-1 text-lg'
 		}
 	} as const;
 
-	// Definición de estilos
 	const variants = {
 		primary:
-			'flex gap-1 bg-blue-600 hover:bg-blue-700 px-2 rounded text-white font-bold transition whitespace-nowrap',
+			"relative overflow-hidden flex gap-1 bg-blue-600 hover:bg-blue-500 px-2 text-white font-bold whitespace-nowrap before:pointer-events-none before:absolute before:inset-0 before:m-auto before:size-18 before:bg-[url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2367e8f9%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22square%22%3E%3Cpath%20d%3D%22M6%206l12%2012M18%206L6%2018%22%2F%3E%3C%2Fsvg%3E')] before:bg-contain before:bg-no-repeat before:bg-center before:opacity-0 hover:before:opacity-35 before:scale-50 hover:before:scale-100 hover:before:rotate-180 before:transition-all before:duration-400 before:ease-out transform-gpu rounded",
 		secondary:
-			'flex gap-1 bg-emerald-600 hover:bg-emerald-700 px-2 rounded text-white font-bold transition whitespace-nowrap',
+			"relative overflow-hidden flex gap-1 bg-emerald-600 hover:bg-emerald-700 px-2 text-white font-bold whitespace-nowrap before:pointer-events-none before:absolute before:inset-0 before:m-auto before:size-18 before:bg-[url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2375FF94%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22square%22%3E%3Cpath%20d%3D%22M6%206l12%2012M18%206L6%2018%22%2F%3E%3C%2Fsvg%3E')] before:bg-contain before:bg-no-repeat before:bg-center before:opacity-0 hover:before:opacity-35 before:scale-50 hover:before:scale-100 hover:before:rotate-180 before:transition-all before:duration-400 before:ease-out transform-gpu rounded",
 		danger:
-			'flex gap-1 bg-red-600 hover:bg-red-700 px-2 rounded text-white font-bold transition whitespace-nowrap',
+			'flex gap-1 bg-red-500 hover:bg-red-400 px-2 text-white font-bold whitespace-nowrap transform-gpu rounded',
 		outline:
-			'flex gap-1 bg-brand-bg-secondary hover:bg-brand-bg-hover px-2 rounded text-brand-text-secondary font-bold transition whitespace-nowrap'
+			"relative overflow-hidden flex gap-1 bg-neutral-700 hover:bg-neutral-600 px-2 text-white font-bold whitespace-nowrap before:pointer-events-none before:absolute before:-inset-full before:m-auto before:size-18 before:bg-[url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%225.5%22%20stroke-linecap%3D%22square%22%3E%3Cpath%20d%3D%22M6%206l12%2012M18%206L6%2018%22%2F%3E%3C%2Fsvg%3E')] before:bg-contain before:bg-no-repeat before:bg-center before:opacity-0 hover:before:opacity-35 before:scale-50 hover:before:scale-100 hover:before:rotate-180 before:transition-all before:duration-400 before:ease-out transform-gpu rounded"
 	};
 
 	const sizes = {
+		xs: SIZING.button.xs,
 		sm: SIZING.button.sm,
 		md: SIZING.button.md,
 		lg: SIZING.button.lg
@@ -164,7 +165,7 @@
 <button
 	bind:this={buttonEl}
 	class={[
-		'h-8 cursor-pointer leading-none',
+		'cursor-pointer leading-none',
 		// Usar double para botones que requieran un icono a la izquierda
 		double ? 'grid grid-cols-[auto_1fr] items-center' : 'inline-flex items-center justify-center',
 		variants[variant],
@@ -176,6 +177,8 @@
 	{...rest}
 >
 	{#if children}
-		{@render children()}
+		<span class="z-20 flex items-center gap-1">
+			{@render children()}
+		</span>
 	{/if}
 </button>

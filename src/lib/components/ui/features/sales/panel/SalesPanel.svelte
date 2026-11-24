@@ -214,7 +214,7 @@
 					bind:value={$voucherConfigStore.clienteId}
 				/>
 				<Button variant="outline" size="md" onclick={() => (isCustomersModalOpen = true)}
-					>+ Nuevo</Button
+					>Nuevo</Button
 				>
 			</div>
 

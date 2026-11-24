@@ -96,7 +96,7 @@
 		expanded
 			? 'h-[calc(100vh-2rem)] max-w-[calc(100vw-2rem)]'
 			: currentFormat === 'ticket80mm'
-				? 'max-h-[90vh] max-w-md'
+				? 'max-h-[90vh] max-w-xl'
 				: 'max-h-[90vh] max-w-5xl'
 	);
 
@@ -496,7 +496,7 @@
 
 			<!-- ── Footer con acciones de comprobante (oculto en impresión) ─── -->
 			<div
-				class="voucher-preview-chrome flex shrink-0 items-center justify-between border-t border-brand-border bg-brand-bg-primary p-2"
+				class="voucher-preview-chrome flex gap-2 shrink-0 items-center justify-between border-t border-brand-border bg-brand-bg-primary p-2"
 			>
 				<div class="flex items-center gap-2">
 					<div
@@ -583,7 +583,7 @@
 								></span>
 								Registrando...
 							{:else}
-								Confirmar e Imprimir
+								Imprimir
 							{/if}
 						</Button>
 					{/if}

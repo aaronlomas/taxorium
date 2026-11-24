@@ -19,7 +19,7 @@
 	let { onSeleccionarOpcion }: { onSeleccionarOpcion?: (opcion: ElementoNavegacion) => void } =
 		$props();
 
-	let anchoBarraLateral = $state(240);
+	let anchoBarraLateral = $state(250);
 	let estaRedimensionando = $state(false);
 	let seccionActiva: Seccion | null = $state($isAuthenticated ? 'registros' : null);
 
@@ -67,7 +67,7 @@
 			return;
 		}
 
-		anchoBarraLateral = Math.min(Math.max(nuevoAncho, 260), 360);
+		anchoBarraLateral = Math.min(Math.max(nuevoAncho, 250), 360);
 	}
 
 	function detenerRedimension() {

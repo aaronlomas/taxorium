@@ -21,6 +21,12 @@ fn get_device_id() -> Result<String, String> {
     machine_uid::get().map_err(|e| e.to_string())
 }
 
+/// Datos reales del sistema para el diálogo "Acerca de Taxorium".
+#[tauri::command]
+fn get_os_info() -> String {
+    logging::os_info()
+}
+
 #[tauri::command]
 fn init_server_db(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let device_id =
@@ -69,6 +75,7 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             get_device_id,
+            get_os_info,
             logging::export_diagnostics,
             config::get_node_config,
             config::set_node_config,

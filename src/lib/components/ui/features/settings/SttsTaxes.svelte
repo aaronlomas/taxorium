@@ -23,9 +23,9 @@
 	}
 </script>
 
-<div class="flex flex-col gap-1 bg-brand-bg-secondary p-2">
+<div class="flex flex-col gap-1">
 	<div class="flex flex-col text-sm">
-		<h1 class="font-semibold">- IMPUESTOS</h1>
+		<h1 class="font-semibold">IMPUESTOS</h1>
 		<p class="text-amber-400 flex items-center gap-1">
 			<IconAlertTriangle size={14} />
 			No se recomienda alterar los valores de esta sección, a menos que se tenga conocimiento de la normativa vigente.</p

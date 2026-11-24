@@ -4,7 +4,10 @@
 	import IconoTx from '$lib/components/core/primitives/icon/IconoTx.svelte';
 	import { isMaximized, refreshWindowState } from '$lib/features/window';
 	import { isAuthenticated } from '$lib/features/auth';
+	import { sellerAuth } from '$lib/features/sellerAuth';
 	import { templateEditor } from '$lib/features/print';
+	import { info } from '$lib/features/info';
+	import AboutModal from '$lib/components/ui/features/info/AboutModal.svelte';
 	import { showRubrosSection, toggleShowRubrosSection } from '$lib/features/navigation';
 	import MenuBar, {
 		type MenuBarEntry,
@@ -12,6 +15,14 @@
 	} from '$lib/components/core/primitives/navigation/menu-bar/MenuBar.svelte';
 
 	const ventanaApp = getCurrentWindow();
+
+	// El menú superior solo existe cuando hay una sesión iniciada (dueño o vendedor).
+	let haySesion = $derived($isAuthenticated || !!$sellerAuth);
+
+	$effect(() => {
+		void info.init();
+	});
+
 	const {
 		editTemplateEnabled,
 		showLogoSettings,
@@ -76,6 +87,15 @@
 			{
 				label: 'Vista',
 				items: vistaItems
+			},
+			{
+				label: 'Ayuda',
+				items: [
+					{
+						label: 'Acerca de Taxorium',
+						onclick: () => info.abrirAcercaDe()
+					}
+				]
 			}
 		];
 	});
@@ -112,9 +132,11 @@
 	<div data-tauri-drag-region class="flex h-full items-center gap-2 px-3">
 		<IconoTx size={16} class="pointer-events-none" />
 	</div>
-	<div class="h-5 rounded">
-		<MenuBar entries={menuEntries} class="rounded" />
-	</div>
+	{#if haySesion}
+		<div class="h-5 rounded">
+			<MenuBar entries={menuEntries} class="rounded" />
+		</div>
+	{/if}
 	<!-- REGIÓN DE ARRASTRE -->
 	<div data-tauri-drag-region class="h-full flex-1"></div>
 
@@ -157,3 +179,5 @@
 		</button>
 	</div>
 </div>
+
+<AboutModal isOpen={info.aboutOpen} onClose={() => info.cerrarAcercaDe()} />

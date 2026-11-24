@@ -50,7 +50,7 @@
 			class="cursor-pointer font-bold transition-colors {buttonClass} {value === item.value
 				? 'bg-blue-500 text-brand-text-white'
 				: 'text-brand-text-secondary bg-brand-bg-secondary hover:text-brand-text-primary'} {item.disabled
-				? 'cursor-not-allowed opacity-40'
+				? 'cursor-not-allowed opacity-40 transform-gpu'
 				: ''}"
 			onclick={() => handleSelect(item)}
 			title={item.title ?? item.label}

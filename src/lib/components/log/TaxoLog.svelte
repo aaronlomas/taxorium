@@ -195,7 +195,7 @@
 		</div>
 	</div>
 
-	<!-- Lado Derecho: Items de status bar (Plugins, Versión, etc.) + Controles de Log / Tema / Notificaciones -->
+	<!-- Lado Derecho: Items de status bar + Controles de Log / Tema / Notificaciones -->
 	<div class="flex h-full items-center gap-x-1.5 shrink-0">
 		{#each $taxorStatusBar.right as item (item.id)}
 			{@render renderStatusItem(item)}

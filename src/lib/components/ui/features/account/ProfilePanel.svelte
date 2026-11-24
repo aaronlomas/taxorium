@@ -184,15 +184,13 @@
 				<span class="text-sm">{dominioAsignado}</span>
 			</div>
 		</div>
-		<Button
-			variant="outline"
-			size="sm"
-			class="flex items-center justify-center gap-2"
+		<button
+			class="flex mt-2 justify-center cursor-pointer hover:text-brand-text-white"
 			onclick={() => (modalCompanyOpen = true)}
 		>
 			<IconEdit size={18} />
 			Editar Información
-		</Button>
+		</button>
 	</div>
 
 	<!-- PERFIL -->
@@ -210,7 +208,7 @@
 		</div>
 		<div class="flex justify-center gap-2 text-center">
 			<Hint
-				text={`Se guarda como PNG de ${LOGO_STANDARD_SIZE} × ${LOGO_STANDARD_SIZE} px. La forma se ajusta en Plantillas.`}
+				text={`Resolución recomendada: ${LOGO_STANDARD_SIZE} × ${LOGO_STANDARD_SIZE} px.`}
 				side="top"
 			>
 				<Button

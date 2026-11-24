@@ -32,7 +32,7 @@ fn device_id() -> String {
         .clone()
 }
 
-fn os_info() -> String {
+pub fn os_info() -> String {
     format!("{} {}", std::env::consts::OS, std::env::consts::ARCH)
 }
 

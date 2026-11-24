@@ -179,7 +179,7 @@
 
 <Modal bind:isOpen {onClose} title="Configuración de Empresa">
 	<Scroll orientation="vertical" class="min-h-0">
-		<div class="max-h-[80vh]">
+		<div>
 			<p class="px-2 pt-2 text-sm leading-relaxed text-brand-text-secondary">
 				Esta información se mostrará en los comprobantes.
 			</p>
