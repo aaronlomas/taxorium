@@ -27,9 +27,15 @@
 		editTemplateEnabled,
 		showLogoSettings,
 		showHeaderSettings,
+		showFringeSettings,
+		showSalesDataSettings,
+		showFooterSettings,
 		toggleEditTemplate,
 		toggleLogoSettings,
 		toggleHeaderSettings,
+		toggleFringeSettings,
+		toggleSalesDataSettings,
+		toggleFooterSettings,
 		setEditTemplate
 	} = templateEditor;
 
@@ -58,6 +64,21 @@
 								label: 'Encabezado',
 								checked: $showHeaderSettings,
 								onclick: toggleHeaderSettings
+							},
+							{
+								label: 'Franja',
+								checked: $showFringeSettings,
+								onclick: toggleFringeSettings
+							},
+							{
+								label: 'Datos de Venta',
+								checked: $showSalesDataSettings,
+								onclick: toggleSalesDataSettings
+							},
+							{
+								label: 'Pie de página',
+								checked: $showFooterSettings,
+								onclick: toggleFooterSettings
 							}
 						]
 					: undefined

@@ -5,7 +5,8 @@
 		LogoShape,
 		LogoSize,
 		PrintTemplateKind,
-		TextHeaderLayout
+		TextHeaderLayout,
+		VoucherFringeLayout
 	} from '../invoice/invoiceTypes';
 	import {
 		getEffectiveLogoDimensions,
@@ -14,6 +15,7 @@
 		resolveLogoLayout
 	} from '../invoice/logoLayout';
 	import { resolveTextHeaderLayout } from '../invoice/textHeaderLayout';
+	import { resolveVoucherFringeLayout } from '../invoice/voucherFringeLayout';
 
 	interface Props {
 		data: PrintableInvoiceData;
@@ -24,6 +26,7 @@
 		logoWidth?: number;
 		logoHeight?: number;
 		textHeaderLayout?: TextHeaderLayout;
+		voucherFringeLayout?: VoucherFringeLayout;
 	}
 
 	const {
@@ -34,7 +37,8 @@
 		logoSize: logoSizeProp,
 		logoWidth: logoWidthProp,
 		logoHeight: logoHeightProp,
-		textHeaderLayout
+		textHeaderLayout,
+		voucherFringeLayout
 	}: Props = $props();
 
 	const activeTemplate = $derived(template ?? getTemplateKindFromPrintable(data));
@@ -98,6 +102,22 @@
 	);
 	const phoneTextStyle = $derived(
 		`font-size: ${resolvedTextHeader.phoneSize}px; font-weight: ${resolvedTextHeader.phoneBold ? 700 : 400};`
+	);
+
+	const resolvedFringe = $derived(
+		voucherFringeLayout ??
+			resolveVoucherFringeLayout(
+				activeTemplate,
+				getPaperKindForTemplate(activeTemplate),
+				data.empresa.voucher_fringe_layout
+			)
+	);
+
+	const tipoFringeStyle = $derived(
+		`font-size: ${resolvedFringe.tipoSize}px; font-weight: ${resolvedFringe.tipoBold ? 700 : 400};`
+	);
+	const serieFringeStyle = $derived(
+		`font-size: ${resolvedFringe.serieSize}px; font-weight: ${resolvedFringe.serieBold ? 700 : 400};`
 	);
 
 	const sizeA4TopClass = $derived(
@@ -255,9 +275,9 @@
 		{/if}
 
 		<!-- Recuadro de Tipo y Serie del Comprobante -->
-		<p class="mt-2 border-y border-neutral-400 py-1 text-center uppercase">
+		<p class="mt-2 border-y border-neutral-400 py-1 text-center uppercase" style={tipoFringeStyle}>
 			{data.tipo_comprobante}<br />
-			<strong class="text-base font-bold">
+			<strong style={serieFringeStyle}>
 				{data.serie_correlativo}
 			</strong>
 		</p>
@@ -288,14 +308,13 @@
 				</div>
 			{/if}
 
-			<div class="min-w-62.5 rounded-lg border-2 border-neutral-800 p-4 text-center">
-				<p class="mb-2 font-bold" style={rucTextStyle}>RUC: {data.empresa.ruc}</p>
-				<p class="mb-2 bg-neutral-100 py-1 text-lg font-bold uppercase">
+			<div class="flex flex-col justify-center min-w-62.5 rounded-lg border-2 gap-2 border-neutral-800 p-4 text-center">
+				<p class="font-bold" style={rucTextStyle}>RUC: {data.empresa.ruc}</p>
+				<p class="bg-neutral-100 p-1 uppercase" style={tipoFringeStyle}>
 					{data.tipo_comprobante}
 				</p>
-				<p class="text-xl font-bold">{data.serie_correlativo}</p>
+				<p style={serieFringeStyle}>{data.serie_correlativo}</p>
 			</div>
 		</div>
 	</header>
 {/if}
-

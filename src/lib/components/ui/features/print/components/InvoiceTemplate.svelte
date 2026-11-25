@@ -2,11 +2,14 @@
 	import type { Snippet } from 'svelte';
 	import type {
 		PrintableInvoiceData,
+		FooterLayout,
 		LogoPosition,
 		LogoShape,
 		LogoSize,
 		PrintTemplateKind,
-		TextHeaderLayout
+		SalesDataLayout,
+		TextHeaderLayout,
+		VoucherFringeLayout
 	} from '../invoice/invoiceTypes';
 	import InvoiceHeaderView from './InvoiceHeaderView.svelte';
 	import InvoiceCustomerInfo from './InvoiceCustomerInfo.svelte';
@@ -31,6 +34,12 @@
 		logoHeight?: number;
 		/** Configuración del encabezado de texto. Si se omite, se resuelve del comprobante. */
 		textHeaderLayout?: TextHeaderLayout;
+		/** Configuración de la franja del comprobante. Si se omite, se resuelve del comprobante. */
+		voucherFringeLayout?: VoucherFringeLayout;
+		/** Configuración de los datos de venta. Si se omite, se resuelve del comprobante. */
+		salesDataLayout?: SalesDataLayout;
+		/** Configuración del pie (solo ticket). Si se omite, se resuelve del comprobante. */
+		footerLayout?: FooterLayout;
 
 		// Extensiones opcionales por snippet
 		extraInfo?: Snippet<[PrintableInvoiceData]>;
@@ -50,6 +59,9 @@
 		logoWidth,
 		logoHeight,
 		textHeaderLayout,
+		voucherFringeLayout,
+		salesDataLayout,
+		footerLayout,
 		extraInfo,
 		headerSnippet,
 		customerSnippet,
@@ -121,6 +133,7 @@
 				{logoWidth}
 				{logoHeight}
 				{textHeaderLayout}
+				{voucherFringeLayout}
 			/>
 		{/if}
 
@@ -128,7 +141,7 @@
 		{#if customerSnippet}
 			{@render customerSnippet(data)}
 		{:else}
-			<InvoiceCustomerInfo {data} {currencySymbol} {extraInfo} />
+			<InvoiceCustomerInfo {data} {currencySymbol} {extraInfo} {salesDataLayout} />
 		{/if}
 
 		<!-- 3. Documento Relacionado (si aplica) -->
@@ -164,7 +177,7 @@
 		{#if footerSnippet}
 			{@render footerSnippet(data)}
 		{:else}
-			<InvoiceFooter {data} />
+			<InvoiceFooter {data} {footerLayout} />
 		{/if}
 	</div>
 {:else}
@@ -185,6 +198,7 @@
 				{logoWidth}
 				{logoHeight}
 				{textHeaderLayout}
+				{voucherFringeLayout}
 			/>
 		{/if}
 
@@ -192,7 +206,7 @@
 		{#if customerSnippet}
 			{@render customerSnippet(data)}
 		{:else}
-			<InvoiceCustomerInfo {data} {currencySymbol} {extraInfo} />
+			<InvoiceCustomerInfo {data} {currencySymbol} {extraInfo} {salesDataLayout} />
 		{/if}
 
 		<!-- 3. Documento Relacionado -->
@@ -221,7 +235,7 @@
 			{#if footerSnippet}
 				{@render footerSnippet(data)}
 			{:else}
-				<InvoiceFooter {data} />
+				<InvoiceFooter {data} {footerLayout} />
 			{/if}
 
 			{#if totalsSnippet}

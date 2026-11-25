@@ -46,6 +46,26 @@
 		onChange?.(value);
 	}
 
+	/** La rueda del mouse ajusta el valor igual que los botones +/-. */
+	function handleWheel(event: WheelEvent) {
+		if (disabled || event.deltaY === 0) return;
+
+		const parsed = Number(value);
+		const current = Number.isFinite(parsed) ? parsed : (min ?? 0);
+		const direction = event.deltaY < 0 ? 1 : -1;
+		let next = redondear(current + direction * step);
+
+		if (min !== undefined) next = Math.max(min, next);
+		if (max !== undefined) next = Math.min(max, next);
+
+		// En el límite se deja propagar el evento para no bloquear el scroll del panel.
+		if (next === current) return;
+
+		value = next;
+		onChange?.(value);
+		event.preventDefault();
+	}
+
 	/** Redondea según los decimales configurados (o los del step) para evitar artefactos de coma flotante. */
 	function redondear(n: number): number {
 		const decimales = decimals ?? (String(step).split('.')[1] ?? '').length;
@@ -105,6 +125,7 @@
 	{/if}
 
 	<div
+		onwheel={handleWheel}
 		class="flex w-full overflow-hidden border border-brand-border bg-brand-bg-secondary focus-within:border-brand-border-sky {error
 			? 'border-red-500 focus-within:border-red-500'
 			: ''} {disabled ? 'cursor-not-allowed opacity-50' : ''}"

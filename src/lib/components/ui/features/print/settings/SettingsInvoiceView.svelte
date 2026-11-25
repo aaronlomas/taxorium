@@ -1,0 +1,89 @@
+<script lang="ts">
+	import type {
+		PrintableInvoiceData,
+		FooterLayout,
+		LogoPosition,
+		LogoShape,
+		LogoSize,
+		PrintTemplateKind,
+		SalesDataLayout,
+		TextHeaderLayout,
+		VoucherFringeLayout
+	} from '../invoice/invoiceTypes';
+	import { templateEditor } from '$lib/features/print';
+	import SttsLogo from './SttsLogo.svelte';
+	import SttsTextHeader from './SttsTextHeader.svelte';
+	import SttsFringe from './SttsFringe.svelte';
+	import SttsSalesData from './SttsSalesData.svelte';
+	import SttsFooter from './SttsFooter.svelte';
+	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
+
+	interface Props {
+		data: PrintableInvoiceData;
+		template: PrintTemplateKind;
+		logoPosition?: LogoPosition;
+		logoShape?: LogoShape;
+		logoSize?: LogoSize;
+		logoWidth?: number;
+		logoHeight?: number;
+		textHeaderLayout?: TextHeaderLayout;
+		voucherFringeLayout?: VoucherFringeLayout;
+		salesDataLayout?: SalesDataLayout;
+		footerLayout?: FooterLayout;
+	}
+
+	let {
+		data = $bindable(),
+		template,
+		logoPosition = $bindable('top' as LogoPosition),
+		logoShape = $bindable('circle' as LogoShape),
+		logoSize = $bindable('md' as LogoSize),
+		logoWidth = $bindable<number | undefined>(undefined),
+		logoHeight = $bindable<number | undefined>(undefined),
+		textHeaderLayout = $bindable<TextHeaderLayout>(),
+		voucherFringeLayout = $bindable<VoucherFringeLayout>(),
+		salesDataLayout = $bindable<SalesDataLayout>(),
+		footerLayout = $bindable<FooterLayout>()
+	}: Props = $props();
+
+	const {
+		showLogoSettings,
+		showHeaderSettings,
+		showFringeSettings,
+		showSalesDataSettings,
+		showFooterSettings
+	} = templateEditor;
+</script>
+
+<div class="flex h-full min-h-0 flex-col gap-1">
+	<Scroll
+		orientation="vertical"
+		class="min-h-0 flex-1"
+		contentClass="flex flex-col gap-1 pb-2"
+		ariaLabel="Ajustes de plantilla"
+	>
+		{#if $showLogoSettings}
+			<SttsLogo
+				bind:data
+				{template}
+				bind:logoPosition
+				bind:logoShape
+				bind:logoSize
+				bind:logoWidth
+				bind:logoHeight
+			/>
+		{/if}
+		{#if $showHeaderSettings}
+			<SttsTextHeader {data} {template} {logoPosition} bind:layout={textHeaderLayout} />
+		{/if}
+		{#if $showFringeSettings}
+			<SttsFringe {data} {template} bind:layout={voucherFringeLayout} />
+		{/if}
+		{#if $showSalesDataSettings}
+			<SttsSalesData {data} {template} bind:layout={salesDataLayout} />
+		{/if}
+		{#if template === 'ticket' && $showFooterSettings}
+			<SttsFooter {data} {template} bind:layout={footerLayout} />
+		{/if}
+	</Scroll>
+</div>

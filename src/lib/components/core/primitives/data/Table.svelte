@@ -129,7 +129,26 @@
 		vertical-align: middle;
 	}
 
-	/* Fila completa cuando existe colspan (e.g. estado vacío o mensaje central) */
+	/*
+	 * Fila completa cuando existe colspan (estado vacío / cargando).
+	 * La tabla es un div con role="table": si la fila es flex, el celda con
+	 * data-colspan se convierte en una celda anónima del ancho de su texto y el
+	 * mensaje queda pegado a la izquierda. Al sacar la tabla y el rowgroup del
+	 * mensaje del formato de tabla, el ancho del cell resuelve contra el ancho
+	 * real del contenedor. El rowgroup de la cabecera sigue siendo tabla para
+	 * conservar la alineación de las columnas.
+	 */
+	:global([data-taxo-table]:has([data-colspan])) {
+		display: block;
+	}
+	:global([data-taxo-table]:has([data-colspan]) [role='rowgroup']) {
+		display: table;
+		width: 100%;
+	}
+	:global([data-taxo-table] [role='rowgroup']:has([data-colspan])) {
+		display: block;
+		width: 100%;
+	}
 	:global([data-taxo-table] tr:has([data-colspan])),
 	:global([data-taxo-table] div[role='row']:has([data-colspan])),
 	:global([data-taxo-table] tr:has(td[colspan])) {

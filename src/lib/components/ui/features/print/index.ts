@@ -21,7 +21,11 @@ export type {
 	LogoShape,
 	LogoSize,
 	PrintTemplateKind,
-	TextHeaderLayout
+	TextHeaderLayout,
+	VoucherFringeLayout,
+	SalesDataLayout,
+	FooterLayout,
+	QrPosition
 } from './invoice/invoiceTypes';
 
 // Helpers de cálculo, formato y layouts de impresión
@@ -37,3 +41,18 @@ export {
 	saveStoredTextHeaderLayout,
 	resolveTextHeaderLayout
 } from './invoice/textHeaderLayout';
+export {
+	readStoredVoucherFringeLayout,
+	saveStoredVoucherFringeLayout,
+	resolveVoucherFringeLayout
+} from './invoice/voucherFringeLayout';
+export {
+	readStoredSalesDataLayout,
+	saveStoredSalesDataLayout,
+	resolveSalesDataLayout
+} from './invoice/salesDataLayout';
+export {
+	readStoredFooterLayout,
+	saveStoredFooterLayout,
+	resolveFooterLayout
+} from './invoice/footerLayout';

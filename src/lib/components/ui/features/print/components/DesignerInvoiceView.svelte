@@ -1,13 +1,16 @@
 <script lang="ts">
 	import InvoiceTemplate from './InvoiceTemplate.svelte';
-	import InvoiceHeader from '../settings/InvoiceHeader.svelte';
+	import SettingsInvoiceView from '../settings/SettingsInvoiceView.svelte';
 	import type {
 		PrintableInvoiceData,
+		FooterLayout,
 		LogoPosition,
 		LogoShape,
 		LogoSize,
 		PrintTemplateKind,
-		TextHeaderLayout
+		SalesDataLayout,
+		TextHeaderLayout,
+		VoucherFringeLayout
 	} from '../invoice/invoiceTypes';
 	import { untrack } from 'svelte';
 	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
@@ -183,6 +186,9 @@
 	let logoWidth = $state<number | undefined>(undefined);
 	let logoHeight = $state<number | undefined>(undefined);
 	let textHeaderLayout = $state<TextHeaderLayout>();
+	let voucherFringeLayout = $state<VoucherFringeLayout>();
+	let salesDataLayout = $state<SalesDataLayout>();
+	let footerLayout = $state<FooterLayout>();
 
 	const PRINT_TAB_ITEMS: readonly TabItem[] = [
 		{ label: 'Ver Factura', value: 'factura' },
@@ -208,10 +214,14 @@
 
 	<!-- Contenedor scrolleable que muestra el template en el centro -->
 
-	<div class="grid min-h-0 {$editTemplateEnabled ? 'grid-cols-[1fr_240px]' : 'grid-cols-1'} py-1">
+	<div
+		class="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] {$editTemplateEnabled
+			? 'grid-cols-[1fr_240px]'
+			: 'grid-cols-1'} py-1"
+	>
 		<Scroll orientation="both" class="min-h-0 min-w-0" contentClass="w-max min-w-full">
 			<!-- Envolvemos el template para aislarlo visualmente -->
-			<div class="max-w-4xl shadow">
+			<div class="w-full">
 				<InvoiceTemplate
 					data={dummyData}
 					template={tipoPrueba}
@@ -221,17 +231,20 @@
 					{logoWidth}
 					{logoHeight}
 					{textHeaderLayout}
+					{voucherFringeLayout}
+					{salesDataLayout}
+					{footerLayout}
 				/>
 			</div>
 		</Scroll>
 		{#if $editTemplateEnabled}
 			<!-- Panel de controles de edición -->
 			<div
-				class="h-full w-full rounded border border-brand-border bg-brand-bg-secondary p-1 text-sm text-brand-text-secondary"
+				class="flex h-full min-h-0 w-full flex-col rounded border border-brand-border bg-brand-bg-secondary p-1 text-sm text-brand-text-secondary"
 			>
 				<h1 class="text-center">Ajustes de Plantilla</h1>
 
-				<InvoiceHeader
+				<SettingsInvoiceView
 					bind:data={dummyData}
 					template={tipoPrueba}
 					bind:logoPosition
@@ -240,6 +253,9 @@
 					bind:logoWidth
 					bind:logoHeight
 					bind:textHeaderLayout
+					bind:voucherFringeLayout
+					bind:salesDataLayout
+					bind:footerLayout
 				/>
 			</div>
 		{/if}

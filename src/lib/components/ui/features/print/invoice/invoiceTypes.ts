@@ -52,6 +52,56 @@ export interface TextHeaderLayout {
 	phoneBold: boolean;
 }
 
+/** Configuración editable de la franja del comprobante (valores ausentes = estándar). */
+export interface CompanyVoucherFringeLayout {
+	/** Tamaño del nombre del comprobante en px. */
+	tipoSize?: number;
+	tipoBold?: boolean;
+	/** Tamaño de la serie y número correlativo en px. */
+	serieSize?: number;
+	serieBold?: boolean;
+}
+
+/** Configuración resuelta de la franja del comprobante, sin valores opcionales. */
+export interface VoucherFringeLayout {
+	tipoSize: number;
+	tipoBold: boolean;
+	serieSize: number;
+	serieBold: boolean;
+}
+
+/** Configuración editable de los datos de venta (valores ausentes = estándar). */
+export interface CompanySalesDataLayout {
+	/** Tamaño de la fecha, DNI, cliente, dirección, etc. en px. */
+	size?: number;
+	bold?: boolean;
+}
+
+/** Configuración resuelta de los datos de venta, sin valores opcionales. */
+export interface SalesDataLayout {
+	size: number;
+	bold: boolean;
+}
+
+/** Alineación horizontal del código QR en el pie del ticket. */
+export type QrPosition = 'left' | 'center' | 'right';
+
+/** Configuración editable del pie de comprobante (solo se aplica al ticket). */
+export interface CompanyFooterLayout {
+	amountSize?: number;
+	amountBold?: boolean;
+	qrPosition?: QrPosition;
+	qrSize?: number;
+}
+
+/** Configuración resuelta del pie de comprobante, sin valores opcionales. */
+export interface FooterLayout {
+	amountSize: number;
+	amountBold: boolean;
+	qrPosition: QrPosition;
+	qrSize: number;
+}
+
 export interface PrintCompanyData {
 	ruc: string;
 	razon_social: string;
@@ -62,6 +112,9 @@ export interface PrintCompanyData {
 	logo_url?: string;
 	logo_layout?: CompanyLogoLayout;
 	text_header_layout?: CompanyTextHeaderLayout;
+	voucher_fringe_layout?: CompanyVoucherFringeLayout;
+	sales_data_layout?: CompanySalesDataLayout;
+	footer_layout?: CompanyFooterLayout;
 }
 
 export interface PrintCustomerData {

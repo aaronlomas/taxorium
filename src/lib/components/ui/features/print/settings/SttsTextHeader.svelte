@@ -66,7 +66,7 @@
 	class="flex flex-col gap-1 rounded border border-brand-border bg-brand-bg-primary p-2 text-xs text-brand-text-sky shadow"
 >
 	<h1 class="text-end uppercase">Encabezado</h1>
-	<div class="grid grid-cols-2 gap-x-2 rounded border border-brand-border p-2">
+	<div class="grid grid-cols-2 gap-1 rounded border border-brand-border p-2">
 		<span class="col-span-2 font-bold text-brand-text-primary">Título de Empresa</span>
 		<PropertyInput
 			label="Tamaño"

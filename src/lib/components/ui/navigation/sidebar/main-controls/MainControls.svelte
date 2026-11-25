@@ -68,6 +68,12 @@
 		onSeleccionarOpcion?.(opcion);
 	}
 
+	function abrirMiPuntoVenta() {
+		const opcion = { nombre: 'Mi Punto de Venta', icono: IconDeviceDesktopPin };
+		activeOption.set(opcion);
+		onSeleccionarOpcion?.(opcion);
+	}
+
 	async function cerrarSesion() {
 		if ($sellerAuth) {
 			sellerAuth.logout();
@@ -177,7 +183,7 @@
 				<IconUserCircle
 					size={28}
 					class="pointer-events-none text-brand-text-secondary transition-colors group-hover:text-brand-text-primary {$activeOption?.nombre ===
-						'Mi Cuenta' || $activeOption?.nombre === 'Mis Puntos de Venta'
+						'Mi Cuenta' || $activeOption?.nombre === 'Mis Puntos de Venta' || $activeOption?.nombre === 'Mi Punto de Venta'
 						? 'text-brand-text-primary'
 						: ''}"
 				/>
@@ -204,6 +210,11 @@
 								Mis Puntos de Venta
 							</DropdownItem>
 						{/if}
+					{:else}
+						<DropdownItem onclick={abrirMiPuntoVenta}>
+							<IconDeviceDesktopPin size={15} stroke={1.5} />
+							Mi Punto de Venta
+						</DropdownItem>
 					{/if}
 					<DropdownItem variant="danger" onclick={cerrarSesion}>
 						<IconLogout size={15} stroke={1.5} />

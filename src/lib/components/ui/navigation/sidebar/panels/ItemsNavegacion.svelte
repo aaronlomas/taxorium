@@ -21,11 +21,16 @@
 
 	// Filtra las opciones por permisos del seller.
 	// Sin sellerAuth (dueño/admin) se ve todo; sin `accesoRequerido` la opción es pública.
+	// `accesos` es un string CSV (ej. "sales,products"), por eso se parte y se busca el valor.
 	function filtrar(elementos: ElementoNavegacion[]) {
 		return elementos.filter((el) => {
 			if (!$sellerAuth) return true;
 			if (!el.accesoRequerido) return true;
-			return $sellerAuth.accesos === el.accesoRequerido;
+			const lista = ($sellerAuth.accesos ?? '')
+				.split(',')
+				.map((a) => a.trim())
+				.filter(Boolean);
+			return lista.includes(el.accesoRequerido);
 		});
 	}
 
