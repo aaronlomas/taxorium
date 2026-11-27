@@ -7,3 +7,10 @@ export {
 	type CustomerImportResult
 } from './import';
 export type { Customer, CreateCustomerPayload } from './types';
+export {
+	CLIENTES_VARIOS_TIPO_DOCUMENTO,
+	CLIENTES_VARIOS_NUMERO_DOCUMENTO,
+	CLIENTES_VARIOS_NOMBRE,
+	esClienteVarios,
+	clienteTieneDocumento
+} from './constants';

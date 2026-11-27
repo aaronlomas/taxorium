@@ -1,14 +1,23 @@
 <script lang="ts">
-	import { Search, Badge } from '$lib/components/core/primitives';
+	import { Search, Badge, Switch } from '$lib/components/core/primitives';
 	import {
 		IconPuzzle,
 		IconChevronRight,
 		IconChevronDown,
 		IconCheck,
-		IconInfoCircle
+		IconInfoCircle,
+		IconFolder,
+		IconWorld
 	} from '@tabler/icons-svelte';
-	import { pluginCatalog, type CatalogPlugin } from '$lib/core/plugins/catalog';
+	import {
+		pluginCatalog,
+		fuentePlugins,
+		sincronizandoCatalogo,
+		errorCatalogo,
+		type CatalogPlugin
+	} from '$lib/core/plugins/catalog';
 	import { activePlugins } from '$lib/core/plugins';
+	import { idDetallePlugin, idVistaPlugin } from '$lib/core/plugins/ids';
 	import { activeOption } from '$lib/features/navigation';
 	import type { ElementoNavegacion } from '../navigation';
 	import PluginDetailView from '$lib/components/ui/features/plugins/PluginDetailView.svelte';
@@ -22,6 +31,7 @@
 	let busqueda = $state('');
 	let seccionInstaladosAbierta = $state(true);
 	let seccionDisponiblesAbierta = $state(true);
+	let esRemoto = $derived($fuentePlugins === 'remoto');
 
 	function coincideBusqueda(p: CatalogPlugin, q: string): boolean {
 		if (!q) return true;
@@ -47,7 +57,9 @@
 
 	function abrirDetallePlugin(plugin: CatalogPlugin) {
 		const opcion: ElementoNavegacion = {
-			nombre: `Extensión: ${plugin.nombre}`,
+			nombre: idDetallePlugin(plugin.id),
+			titulo: `Extension: ${plugin.nombre}`,
+			pluginId: plugin.id,
 			icono: plugin.icono,
 			vista: PluginDetailView,
 			props: { pluginId: plugin.id }
@@ -55,6 +67,17 @@
 
 		activeOption.set(opcion);
 		onSeleccionarOpcion?.(opcion);
+	}
+
+	/**
+	 * La selección se conserva al abrir la vista de la extensión o al cambiar
+	 * de pestaña porque se identifica por pluginId y no por un texto visible
+	 * que puede repetirse entre extensiones.
+	 */
+	function esPluginSeleccionado(plugin: CatalogPlugin): boolean {
+		const opcion = $activeOption;
+		if (!opcion) return false;
+		return opcion.pluginId === plugin.id || opcion.nombre === idDetallePlugin(plugin.id);
 	}
 </script>
 
@@ -152,13 +175,16 @@
 								<!-- Vistas aportadas por el plugin instalado -->
 								{#if pluginActivo && pluginActivo.vistas.length > 0}
 									<div class="space-y-0.5">
-										{#each pluginActivo.vistas as vista (vista.nombre)}
-											{@const esActiva = $activeOption?.nombre === vista.nombre}
+										{#each pluginActivo.vistas as vista (vista.id)}
+											{@const idVista = idVistaPlugin(pluginActivo.id, vista.id)}
+											{@const esActiva = $activeOption?.nombre === idVista}
 											<button
 												type="button"
 												onclick={() => {
 													const opcion: ElementoNavegacion = {
-														nombre: vista.nombre,
+														nombre: idVista,
+														titulo: vista.nombre,
+														pluginId: pluginActivo.id,
 														icono: vista.icono ?? pluginActivo.icono,
 														vista: vista.vista,
 														props: vista.props,
@@ -215,7 +241,11 @@
 					{#if pluginsDisponibles.length === 0}
 						<div class="p-3 text-center">
 							<p class="text-xs text-brand-text-secondary">
-								{#if busqueda.trim()}
+								{#if $sincronizandoCatalogo}
+									Buscando extensiones...
+								{:else if esRemoto && $errorCatalogo}
+									No se pudo consultar GitHub: {$errorCatalogo}
+								{:else if busqueda.trim()}
 									No se encontraron extensiones disponibles para "{busqueda}".
 								{:else}
 									No hay más extensiones disponibles por ahora.
@@ -224,10 +254,10 @@
 						</div>
 					{:else}
 						{#each pluginsDisponibles as plugin (plugin.id)}
+							{@const seleccionada = esPluginSeleccionado(plugin)}
 							<button
 								type="button"
-								class="group flex w-full cursor-pointer flex-col gap-1 p-2 text-left transition-colors {$activeOption?.nombre ===
-								`Extensión: ${plugin.nombre}`
+								class="group flex w-full cursor-pointer flex-col gap-1 p-2 text-left transition-colors {seleccionada
 									? 'border-emerald-600 bg-emerald-800 text-brand-text-white [&>span]:text-brand-text-hover'
 									: 'bg-brand-bg-primary hover:bg-brand-bg-secondary'}"
 								onclick={() => abrirDetallePlugin(plugin)}
@@ -243,16 +273,14 @@
 											{plugin.nombre}
 										</p>
 										<p
-											class="block w-full truncate text-[11px] {$activeOption?.nombre ===
-											`Extensión: ${plugin.nombre}`
+											class="block w-full truncate text-[11px] {seleccionada
 												? 'text-brand-text-white'
 												: 'text-brand-text-secondary'}"
 										>
 											{plugin.descripcion}
 										</p>
 										<p
-											class="font-mono text-[10px] italic {$activeOption?.nombre ===
-											`Extensión: ${plugin.nombre}`
+											class="font-mono text-[10px] italic {seleccionada
 												? 'text-brand-text-white'
 												: 'text-brand-text-secondary'}"
 										>
@@ -281,6 +309,43 @@
 					{/if}
 				</div>
 			{/if}
+		</div>
+	</div>
+
+	<!-- PIE DEL PANEL: ALTERNAR BÚSQUEDA LOCAL / EXTERIOR -->
+	<div class="shrink-0 border-t border-brand-border bg-brand-bg-primary px-2.5 py-2">
+		<div class="flex items-center justify-between gap-2">
+			<div class="flex min-w-0 items-center gap-1.5">
+				{#if esRemoto}
+					<IconWorld class="size-3.5 shrink-0 text-brand-text-sky" />
+				{:else}
+					<IconFolder class="size-3.5 shrink-0 text-brand-text-secondary" />
+				{/if}
+				<div class="min-w-0">
+					<p class="truncate text-[11px] font-medium text-brand-text-primary">
+						{esRemoto ? 'Exterior (GitHub)' : 'Búsqueda local'}
+					</p>
+					<p class="truncate text-[10px] text-brand-text-secondary">
+						{#if $sincronizandoCatalogo}
+							Sincronizando...
+						{:else if esRemoto && $errorCatalogo}
+							Error de conexión
+						{:else if esRemoto}
+							Repositorio remoto
+						{:else}
+							Carpeta local
+						{/if}
+					</p>
+				</div>
+			</div>
+
+			<Switch
+				checked={esRemoto}
+				size="sm"
+				disabled={$sincronizandoCatalogo}
+				aria-label="Alternar búsqueda entre local y exterior"
+				onChange={(checked) => void pluginCatalog.cambiarFuente(checked ? 'remoto' : 'local')}
+			/>
 		</div>
 	</div>
 </div>

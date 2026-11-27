@@ -13,6 +13,7 @@
 	import GlobalToaster from '$lib/components/ui/GlobalToaster.svelte';
 	import { taxorCommands } from '$lib/core/commands';
 	import { pluginCatalog } from '$lib/core/plugins';
+	import { pluginIdDelDetalle } from '$lib/core/plugins/ids';
 	import { taxorStatusBar } from '$lib/core/statusbar';
 	import { IconServer, IconDeviceDesktop } from '@tabler/icons-svelte';
 
@@ -70,6 +71,8 @@
 			activo: boolean;
 			vista?: any;
 			props?: Record<string, unknown>;
+			/** Opcion original: permite restaurar la seleccion (y su pluginId) al volver a la pestaña. */
+			opcion: ElementoNavegacion;
 		}[]
 	>([]);
 
@@ -85,28 +88,31 @@
 
 	function seleccionarPestana(id: string) {
 		pestanas = pestanas.map((p) => ({ ...p, activo: p.id === id }));
-		const activa = pestanas.find((p) => p.id === id && p.activo);
-		if (activa) {
-			activeOption.set({ nombre: activa.titulo, icono: activa.icono });
-		}
+		const activa = pestanas.find((p) => p.id === id);
+		// Restaurar la opcion completa evita perder el pluginId (y por tanto el verde).
+		if (activa) activeOption.set(activa.opcion);
 	}
 
 	function cerrarPestana(id: string) {
 		pestanas = pestanas.filter((p) => p.id !== id);
 		if (pestanas.length > 0 && !pestanas.some((p) => p.activo)) {
 			pestanas[pestanas.length - 1].activo = true;
-			activeOption.set({
-				nombre: pestanas[pestanas.length - 1].titulo,
-				icono: pestanas[pestanas.length - 1].icono
-			});
-		} else if (pestanas.length === 0) {
-			activeOption.set(null);
-		} else {
-			const activa = pestanas.find((p) => p.activo);
-			if (activa) {
-				activeOption.set({ nombre: activa.titulo, icono: activa.icono });
-			}
 		}
+
+		const activa = pestanas.find((p) => p.activo);
+		activeOption.set(activa?.opcion ?? null);
+	}
+
+	function tituloPestana(elemento: ElementoNavegacion): string {
+		if (elemento.titulo) return elemento.titulo;
+
+		const pluginId = pluginIdDelDetalle(elemento.nombre);
+		if (pluginId) {
+			const plugin = $pluginCatalog.find((p) => p.id === pluginId);
+			return plugin ? `Extension: ${plugin.nombre}` : elemento.nombre;
+		}
+
+		return elemento.nombre;
 	}
 
 	function manejarSeleccionSidebar(elemento: ElementoNavegacion) {
@@ -115,18 +121,33 @@
 
 		activeOption.set(elemento);
 
-		const existe = pestanas.find((p) => p.id === elemento.nombre);
+		const titulo = tituloPestana(elemento);
+		const existe = pestanas.some((p) => p.id === elemento.nombre);
 
 		if (existe) {
+			// Reabrir una pestaña actualiza su vista y conserva la opcion que identifica al plugin.
+			pestanas = pestanas.map((p) =>
+				p.id === elemento.nombre
+					? {
+							...p,
+							titulo,
+							icono: elemento.icono,
+							vista: elemento.vista,
+							props: elemento.props,
+							opcion: elemento
+						}
+					: p
+			);
 			seleccionarPestana(elemento.nombre);
 		} else {
 			const nuevaPestana = {
 				id: elemento.nombre,
-				titulo: elemento.nombre,
+				titulo,
 				icono: elemento.icono,
 				activo: true,
 				vista: elemento.vista,
-				props: elemento.props
+				props: elemento.props,
+				opcion: elemento
 			};
 
 			pestanas = [...pestanas.map((p) => ({ ...p, activo: false })), nuevaPestana];
@@ -170,7 +191,7 @@
 			<TabBar>
 				{#each pestanas as pestana (pestana.id)}
 					<Tab
-						title={pestana.titulo}
+						label={pestana.titulo}
 						icon={pestana.icono}
 						active={pestana.activo}
 						onClick={() => seleccionarPestana(pestana.id)}

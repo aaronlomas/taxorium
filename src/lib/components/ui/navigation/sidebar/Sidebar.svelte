@@ -13,6 +13,7 @@
 	} from './navigation';
 	import { IconDotsVertical } from '@tabler/icons-svelte';
 	import { activePlugins } from '$lib/core/plugins';
+	import { idVistaPlugin } from '$lib/core/plugins/ids';
 
 	type Seccion = 'registros' | 'rubros';
 
@@ -29,7 +30,9 @@
 			titulo: 'Rubros',
 			elementos: $activePlugins.flatMap((p) =>
 				p.vistas.map((v) => ({
-					nombre: v.nombre,
+					nombre: idVistaPlugin(p.id, v.id),
+					titulo: v.nombre,
+					pluginId: p.id,
 					icono: v.icono ?? p.icono,
 					vista: v.vista,
 					props: v.props,

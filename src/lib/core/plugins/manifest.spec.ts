@@ -1,13 +1,18 @@
-import { describe, expect, it } from 'vitest';
-import { parsearManifest, resolverIcono } from './manifest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+	LOCAL_PLUGINS_DEV_ENDPOINT,
+	descubrirManifestsLocales,
+	parsearManifest,
+	resolverIcono
+} from './manifest';
 
 const manifestEjemplo = JSON.stringify({
-	id: 'tx-pl-restaurant',
-	name: 'Restaurante y Comandas',
+	id: 'tx-comensal',
+	name: 'Comensal',
 	version: '0.1.0',
-	description: 'Extensión de rubro gastronómico',
-	author: 'Aaron lomas',
-	rubro: 'restaurante',
+	description: 'Extension nativa para Taxorium - rubro gastronomia.',
+	author: '@aaronlomas',
+	rubro: 'gastronomia',
 	schema: './schema.sql',
 	contributes: {
 		views: [
@@ -31,13 +36,14 @@ const manifestEjemplo = JSON.stringify({
 
 describe('parsearManifest', () => {
 	it('normaliza los datos declarados en el manifest', () => {
-		const manifest = parsearManifest(manifestEjemplo, '/tmp/tx-pl-restaurant/');
+		const manifest = parsearManifest(manifestEjemplo, '/tmp/tx-comensal/');
 
-		expect(manifest.id).toBe('tx-pl-restaurant');
-		expect(manifest.nombre).toBe('Restaurante y Comandas');
+		expect(manifest.id).toBe('tx-comensal');
+		expect(manifest.nombre).toBe('Comensal');
 		expect(manifest.category).toBe('Rubro');
-		expect(manifest.autor).toBe('Aaron lomas');
+		expect(manifest.autor).toBe('@aaronlomas');
 		expect(manifest.schemaFile).toBe('./schema.sql');
+		expect(manifest.detailsFile).toBe('DETAILS.md');
 		expect(manifest.permisos).toEqual(['taxor:drafts']);
 		expect(manifest.vistas).toHaveLength(2);
 		expect(manifest.vistas[0]).toMatchObject({
@@ -61,5 +67,38 @@ describe('parsearManifest', () => {
 
 	it('rechaza JSON inválido', () => {
 		expect(() => parsearManifest('{', '/tmp/')).toThrow('manifest.json no contiene JSON válido');
+	});
+});
+
+describe('descubrirManifestsLocales (endpoint DEV)', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('carga manifests descubiertos en Escritorio tanto en Linux como en Windows', async () => {
+		const fetchMock = vi.fn().mockResolvedValueOnce({
+			ok: true,
+			json: async () => ({
+				desktopDir: 'C:\\Users\\Aaron\\Desktop',
+				plugins: [
+					{
+						rutaLocal: 'C:/Users/Aaron/Desktop/tx-comensal/',
+						rawJson: manifestEjemplo
+					},
+					{
+						rutaLocal: 'C:/Users/Aaron/Desktop/carpeta-rota/',
+						rawJson: '{invalido'
+					}
+				]
+			})
+		});
+		vi.stubGlobal('fetch', fetchMock);
+
+		const encontrados = await descubrirManifestsLocales();
+
+		expect(fetchMock).toHaveBeenCalledWith(LOCAL_PLUGINS_DEV_ENDPOINT);
+		expect(encontrados).toHaveLength(1);
+		expect(encontrados[0].id).toBe('tx-comensal');
+		expect(encontrados[0].rutaLocal).toBe('C:/Users/Aaron/Desktop/tx-comensal/');
 	});
 });

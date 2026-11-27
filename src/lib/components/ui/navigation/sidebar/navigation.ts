@@ -45,7 +45,12 @@ export interface SubItemNavegacion {
 }
 
 export interface ElementoNavegacion {
+	/** ID estable de la opción. Se usa como ID de pestaña. */
 	nombre: string;
+	/** Texto visible en la pestaña. Por defecto se usa `nombre`. */
+	titulo?: string;
+	/** Dueño de la opción cuando proviene de una extensión. */
+	pluginId?: string;
 	icono?: ComponentType;
 	subitems?: SubItemNavegacion[];
 	accesoRequerido?: string;

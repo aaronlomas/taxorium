@@ -6,17 +6,24 @@
 		IconFolder,
 		IconShieldCheck,
 		IconLayoutDashboard,
-		IconTerminal2
+		IconTerminal2,
+		IconBrandGithub
 	} from '@tabler/icons-svelte';
 	import { pluginCatalog, type CatalogPlugin } from '$lib/core/plugins/catalog';
+	import {
+		extraerTablasSchemaSql,
+		leerArchivoPluginTexto
+	} from '$lib/core/plugins/details';
+	import { idVistaPlugin } from '$lib/core/plugins/ids';
 	import { activeOption, solicitudNavegacion } from '$lib/features/navigation';
 	import { activePlugins } from '$lib/core/plugins';
+	import PluginDetailsMarkdown from './PluginDetailsMarkdown.svelte';
 
 	interface Props {
 		pluginId?: string;
 	}
 
-	let { pluginId = 'tx-pl-restaurant' }: Props = $props();
+	let { pluginId = 'tx-comensal' }: Props = $props();
 
 	// Pestaña interna de detalles
 	type TabActiva = 'detalles' | 'contribuciones' | 'permisos' | 'base_datos';
@@ -26,6 +33,42 @@
 	let plugin = $derived<CatalogPlugin | undefined>($pluginCatalog.find((p) => p.id === pluginId));
 
 	let estaInstalado = $derived(Boolean(plugin?.instalado));
+
+	let detailsMarkdown = $state<string | null>(null);
+	let detailsLoading = $state(false);
+	let tablasSchema = $state<string[]>([]);
+
+	$effect(() => {
+		const ruta = plugin?.rutaLocal;
+		const archivoDetalles = plugin?.detailsFile ?? 'DETAILS.md';
+		const archivoSchema = plugin?.schemaFile ?? 'schema.sql';
+
+		if (!ruta) {
+			detailsMarkdown = null;
+			tablasSchema = [];
+			detailsLoading = false;
+			return;
+		}
+
+		let cancelado = false;
+		detailsLoading = true;
+		detailsMarkdown = null;
+		tablasSchema = [];
+
+		Promise.all([
+			leerArchivoPluginTexto(ruta, archivoDetalles),
+			leerArchivoPluginTexto(ruta, archivoSchema)
+		]).then(([detalles, sql]) => {
+			if (cancelado) return;
+			detailsMarkdown = detalles;
+			tablasSchema = sql ? extraerTablasSchemaSql(sql) : [];
+			detailsLoading = false;
+		});
+
+		return () => {
+			cancelado = true;
+		};
+	});
 
 	function handleInstalar() {
 		if (!plugin) return;
@@ -43,7 +86,9 @@
 		if (pluginActivo && pluginActivo.vistas.length > 0) {
 			const primeraVista = pluginActivo.vistas[0];
 			solicitudNavegacion.set({
-				nombre: primeraVista.nombre,
+				nombre: idVistaPlugin(plugin.id, primeraVista.id),
+				titulo: primeraVista.nombre,
+				pluginId: plugin.id,
 				icono: primeraVista.icono ?? plugin.icono,
 				vista: primeraVista.vista,
 				props: primeraVista.props
@@ -98,6 +143,17 @@
 
 				<!-- Botones de Acción (Instalar / Desinstalar) -->
 				<div class="flex shrink-0 items-center gap-2.5">
+					{#if plugin.repository}
+						<a
+							href={plugin.repository}
+							target="_blank"
+							rel="noopener noreferrer"
+							class="inline-flex items-center gap-1.5 rounded-md border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary transition-colors hover:border-brand-border-active hover:text-brand-text-primary"
+						>
+							<IconBrandGithub class="size-4" />
+							Ver en GitHub
+						</a>
+					{/if}
 					{#if !estaInstalado}
 						<Button
 							variant="primary"
@@ -174,11 +230,31 @@
 		<Scroll class="flex-1 p-8" orientation="vertical">
 			<div class="mx-auto max-w-4xl space-y-6">
 				{#if tabActiva === 'detalles'}
-					<!-- Pestaña: Detalles -->
+					<!-- Pestaña: Detalles (renderizada desde DETAILS.md de la extensión) -->
 					<section class="space-y-4">
+						{#if detailsLoading}
+							<div
+								class="rounded-xl border border-brand-border bg-brand-bg-primary p-6 text-xs text-brand-text-secondary"
+							>
+								Cargando presentación de la extensión ({plugin.detailsFile})...
+							</div>
+						{:else if detailsMarkdown}
+							<div class="rounded-xl border border-brand-border bg-brand-bg-primary p-6">
+								<PluginDetailsMarkdown content={detailsMarkdown} rutaLocal={plugin.rutaLocal} />
+							</div>
+						{:else}
+							<div
+								class="rounded-xl border border-brand-border bg-brand-bg-primary p-5 text-xs text-brand-text-secondary"
+							>
+								Esta extensión no incluye un archivo <code class="font-mono text-brand-text-primary">{plugin.detailsFile}</code>.
+								El desarrollador puede agregarlo en la raíz del paquete para personalizar su
+								presentación, imágenes, stickers y colores.
+							</div>
+						{/if}
+
 						<div class="rounded-xl border border-brand-border bg-brand-bg-primary p-5">
 							<h3 class="text-sm font-semibold tracking-wide text-brand-text-secondary uppercase">
-								Ubicación Local del Paquete
+								Ubicación del Paquete
 							</h3>
 							<div
 								class="mt-2.5 flex items-center gap-2 rounded-lg border border-brand-border bg-brand-bg-secondary p-3 font-mono text-xs text-brand-text-primary"
@@ -186,21 +262,18 @@
 								<IconFolder class="size-4 text-brand-text-secondary" />
 								<span>{plugin.rutaLocal}</span>
 							</div>
+							{#if plugin.repository}
+								<div
+									class="mt-2 flex items-center gap-2 rounded-lg border border-brand-border bg-brand-bg-secondary p-3 font-mono text-xs text-brand-text-primary"
+								>
+									<IconBrandGithub class="size-4 text-brand-text-secondary" />
+									<a href={plugin.repository} target="_blank" rel="noopener noreferrer" class="hover:underline">{plugin.repository}</a>
+								</div>
+							{/if}
 							<p class="mt-2 text-xs text-brand-text-secondary">
-								En modo desarrollo local, el sistema lee los manifiestos, esquemas y componentes
-								directamente desde esta carpeta sin empaquetado remoto.
-							</p>
-						</div>
-
-						<div class="rounded-xl border border-brand-border bg-brand-bg-primary p-5">
-							<h3 class="text-sm font-semibold tracking-wide text-brand-text-secondary uppercase">
-								Arquitectura Híbrida Desacoplada
-							</h3>
-							<p class="mt-2 text-xs leading-relaxed text-brand-text-secondary">
-								Esta extensión está diseñada bajo el modelo híbrido estilo VS Code: la base lógica
-								de facturación y SUNAT permanece inalterada en el core 'taxor', mientras que los
-								salones, comandas, mesas y pedidos operan como una capa de extensión independiente
-								con su propio archivo de base de datos.
+								{plugin.repository
+									? 'Se muestran las rutas por políticas de auditorías.'
+									: 'En modo desarrollo local.'}
 							</p>
 						</div>
 					</section>
@@ -302,12 +375,17 @@
 								<p class="font-semibold text-brand-text-primary">
 									Tablas Gestionadas por la Extensión:
 								</p>
-								<ul class="mt-2 list-inside list-disc space-y-1">
-									<li>ambientes_mesas (salones, terrazas, zonas)</li>
-									<li>mesas (capacidad, estados libre/ocupada/cuenta)</li>
-									<li>comandas y comandas_detalles (pedidos en salón)</li>
-									<li>producto_insumos (recetas y descuento de insumos)</li>
-								</ul>
+								{#if tablasSchema.length > 0}
+									<ul class="mt-2 list-inside list-disc space-y-1">
+										{#each tablasSchema as tabla (tabla)}
+											<li>{tabla}</li>
+										{/each}
+									</ul>
+								{:else}
+									<p class="mt-2 text-brand-text-secondary">
+										No se detectaron tablas declaradas en {plugin.schemaFile}.
+									</p>
+								{/if}
 							</div>
 						</div>
 					</section>

@@ -1,16 +1,22 @@
 import { writable, get, derived } from 'svelte/store';
 import type { ComponentType } from 'svelte';
 import { pluginRegistry } from './registry';
-import { cargarInstalados, guardarInstalados } from './persistence';
+import {
+	cargarInstalados,
+	guardarInstalados,
+	cargarFuentePlugins,
+	guardarFuentePlugins
+} from './persistence';
 import { taxorNotify } from '$lib/core/notify';
 import ExtensionHostView from '$lib/components/ui/features/plugins/ExtensionHostView.svelte';
-import RestaurantView from 'tx-pl-restaurant/components/RestaurantView.svelte';
+import { localPluginViews } from 'virtual:taxorium-local-plugins';
 import {
-	RUTA_PLUGIN_RESTAURANT,
-	leerManifestLocal,
+	descubrirManifestsLocales,
+	leerManifestRemoto,
 	resolverIcono,
 	type ManifestLocal
 } from './manifest';
+import { descubrirPluginsGithub, type FuentePlugins } from './sources';
 
 export interface CatalogPlugin {
 	id: string;
@@ -22,6 +28,8 @@ export interface CatalogPlugin {
 	descripcion: string;
 	autor: string;
 	rutaLocal: string;
+	/** URL del repositorio GitHub (si se conoce). Vacío en plugins 100% locales. */
+	repository?: string;
 	icono: ComponentType;
 	permisos: string[];
 	vistas: Array<{
@@ -32,6 +40,7 @@ export interface CatalogPlugin {
 	}>;
 	comandos: Array<{ id: string; titulo: string; categoria?: string }>;
 	schemaFile: string;
+	detailsFile: string;
 	instalado: boolean;
 }
 
@@ -43,9 +52,9 @@ interface PluginLifecycle {
 
 const lifecycleHooks = new Map<string, PluginLifecycle>();
 
-/** Mapeo de ID de plugin → componente de vista real */
+/** Mapeo de ID de plugin → componente de vista real (opcional si está presente en local) */
 const PLUGIN_VIEW_MAP: Record<string, ComponentType> = {
-	'tx-pl-restaurant': RestaurantView as unknown as ComponentType
+	...localPluginViews
 };
 
 /** Registra hooks de ciclo de vida para un plugin (llamado por el plugin al definirse) */
@@ -53,46 +62,13 @@ export function registrarHooksPlugin(id: string, hooks: PluginLifecycle): void {
 	lifecycleHooks.set(id, hooks);
 }
 
-// Inicializamos el estado con los plugins persistidos en localStorage
-const idsInstalados = cargarInstalados();
+// Inicializamos la fuente persistida; los plugins se cargan dinamicamente
+// desde el Escritorio (modo local) o desde GitHub (modo exterior).
+const fuenteInicial = cargarFuentePlugins();
 
-const PLUGINS_DISPONIBLES_INICIALES: CatalogPlugin[] = [
-	{
-		id: 'tx-pl-restaurant',
-		nombre: 'Comensal',
-		rubro: 'restaurante',
-		categoria: 'Rubro',
-		category: 'Rubro',
-		version: '0.1.0',
-		descripcion: 'Nativo para el rubro de restaurantes.',
-		autor: 'Aaron lomas',
-		rutaLocal: RUTA_PLUGIN_RESTAURANT,
-		icono: resolverIcono('IconChefHat'),
-		permisos: ['taxor:drafts', 'taxor:vouchers', 'taxor:products', 'taxor:cash'],
-		vistas: [
-			{
-				id: 'restaurant-salon',
-				nombre: 'Comensal',
-				ubicacion: 'sidebar:rubros',
-				icono: resolverIcono('IconChefHat')
-			}
-		],
-		comandos: [
-			{ id: 'restaurant.abrirMesa', titulo: 'Abrir Mesa', categoria: 'Restaurante' },
-			{
-				id: 'restaurant.gestionarMesas',
-				titulo: 'Gestionar Salones y Mesas',
-				categoria: 'Restaurante'
-			}
-		],
-		schemaFile: 'schema.sql',
-		// Restauramos el estado de instalacion desde localStorage
-		instalado: idsInstalados.has('tx-pl-restaurant')
-	}
-];
-
-/** Raices locales que se inspeccionan buscando manifest.json. */
-const RUTAS_MANIFIESTOS_LOCALES = [RUTA_PLUGIN_RESTAURANT];
+export const fuentePlugins = writable<FuentePlugins>(fuenteInicial);
+export const sincronizandoCatalogo = writable<boolean>(false);
+export const errorCatalogo = writable<string | null>(null);
 
 function catalogPluginDesdeManifest(manifest: ManifestLocal, instalado: boolean): CatalogPlugin {
 	return {
@@ -105,6 +81,7 @@ function catalogPluginDesdeManifest(manifest: ManifestLocal, instalado: boolean)
 		descripcion: manifest.descripcion,
 		autor: manifest.autor,
 		rutaLocal: manifest.rutaLocal,
+		repository: manifest.repository,
 		icono: resolverIcono(manifest.iconoNombre),
 		permisos: manifest.permisos,
 		vistas: manifest.vistas.map((vista) => ({
@@ -115,6 +92,7 @@ function catalogPluginDesdeManifest(manifest: ManifestLocal, instalado: boolean)
 		})),
 		comandos: manifest.comandos,
 		schemaFile: manifest.schemaFile,
+		detailsFile: manifest.detailsFile,
 		instalado
 	};
 }
@@ -141,6 +119,7 @@ function registrarEnRegistry(plugin: CatalogPlugin) {
 		icono: plugin.icono,
 		activo: true,
 		vistas: vistasSidebar.map((vista) => ({
+			id: vista.id,
 			nombre: vista.nombre,
 			icono: vista.icono ?? plugin.icono,
 			vista: ComponenteVista,
@@ -159,35 +138,71 @@ function persistirEstado(plugins: CatalogPlugin[]) {
 }
 
 function createPluginCatalogStore() {
-	const store = writable<CatalogPlugin[]>(PLUGINS_DISPONIBLES_INICIALES);
+	const store = writable<CatalogPlugin[]>([]);
 
-	// Si habia plugins instalados en localStorage, registrarlos al arrancar
-	const instaladosIniciales = PLUGINS_DISPONIBLES_INICIALES.filter((p) => p.instalado);
-	for (const plugin of instaladosIniciales) {
-		registrarEnRegistry(plugin);
-	}
+	let syncVersion = 0;
 
 	async function ejecutarSincronizacion() {
-		const actuales = get(store);
-		const instalados = new Set(actuales.filter((p) => p.instalado).map((p) => p.id));
-		const fusionados = new Map(actuales.map((plugin) => [plugin.id, plugin]));
+		const miVersion = ++syncVersion;
+		const fuente = get(fuentePlugins);
+		sincronizandoCatalogo.set(true);
+		errorCatalogo.set(null);
 
-		for (const rutaLocal of RUTAS_MANIFIESTOS_LOCALES) {
-			try {
-				const manifest = await leerManifestLocal(rutaLocal);
-				const plugin = catalogPluginDesdeManifest(manifest, instalados.has(manifest.id));
-				fusionados.set(plugin.id, plugin);
-			} catch (error) {
-				console.warn(`[plugins] No se pudo sincronizar el manifest en ${rutaLocal}:`, error);
+		try {
+			const actuales = get(store);
+			const instalados = new Set([
+				...cargarInstalados(),
+				...actuales.filter((p) => p.instalado).map((p) => p.id)
+			]);
+
+			const fusionados = new Map<string, CatalogPlugin>();
+
+			// Conservamos únicamente los plugins ya instalados como respaldo mientras se consulta la fuente.
+			for (const p of actuales) {
+				if (p.instalado) {
+					fusionados.set(p.id, p);
+				}
 			}
-		}
 
-		const plugins = Array.from(fusionados.values());
-		store.set(plugins);
+			if (fuente === 'local') {
+				const manifestsLocales = await descubrirManifestsLocales();
+				for (const manifest of manifestsLocales) {
+					const plugin = catalogPluginDesdeManifest(manifest, instalados.has(manifest.id));
+					fusionados.set(plugin.id, plugin);
+				}
+			} else {
+				const descubrimiento = await descubrirPluginsGithub();
+				if (descubrimiento.origen === 'error') {
+					errorCatalogo.set(descubrimiento.error ?? 'No se pudo consultar GitHub');
+				}
 
-		// Si el plugin ya estaba instalado, refrescamos el registry con los datos del manifest.
-		for (const plugin of plugins.filter((p) => p.instalado)) {
-			registrarEnRegistry(plugin);
+				for (const entrada of descubrimiento.entries) {
+					try {
+						const manifest = await leerManifestRemoto(entrada.manifest);
+						if (!manifest.repository && entrada.repository) {
+							manifest.repository = entrada.repository;
+						}
+						const plugin = catalogPluginDesdeManifest(manifest, instalados.has(manifest.id));
+						fusionados.set(plugin.id, plugin);
+					} catch (err) {
+						console.warn(`[plugins] No se pudo leer manifest remoto "${entrada.id}":`, err);
+					}
+				}
+			}
+
+			if (miVersion !== syncVersion) return;
+
+			const plugins = Array.from(fusionados.values());
+			store.set(plugins);
+
+			// Si el plugin ya estaba instalado, refrescamos el registry con los datos del manifest.
+			for (const plugin of plugins.filter((p) => p.instalado)) {
+				registrarEnRegistry(plugin);
+			}
+		} finally {
+			if (miVersion === syncVersion) {
+				sincronizandoCatalogo.set(false);
+			}
 		}
 	}
 
@@ -197,13 +212,24 @@ function createPluginCatalogStore() {
 		subscribe: store.subscribe,
 
 		/**
-		 * Relee los manifest.json locales y refleja sus cambios en el catalogo.
+		 * Relee los manifests segun la fuente activa (local o exterior) y actualiza el catalogo.
 		 */
-		sincronizarDesdeManifiestos(): Promise<void> {
-			sincronizando ??= ejecutarSincronizacion().finally(() => {
-				sincronizando = undefined;
-			});
+		sincronizarDesdeManifiestos(forzar = false): Promise<void> {
+			if (forzar || !sincronizando) {
+				sincronizando = ejecutarSincronizacion().finally(() => {
+					sincronizando = undefined;
+				});
+			}
 			return sincronizando;
+		},
+
+		/**
+		 * Alterna la busqueda de extensiones entre local (disco) y exterior (GitHub).
+		 */
+		cambiarFuente(nuevaFuente: FuentePlugins): Promise<void> {
+			fuentePlugins.set(nuevaFuente);
+			guardarFuentePlugins(nuevaFuente);
+			return this.sincronizarDesdeManifiestos(true);
 		},
 
 		/**

@@ -3,6 +3,9 @@
 	import type {
 		PrintableInvoiceData,
 		FooterLayout,
+		LogoAlignX,
+		LogoAlignY,
+		LogoFit,
 		LogoPosition,
 		LogoShape,
 		LogoSize,
@@ -28,6 +31,14 @@
 		logoShape?: LogoShape;
 		/** Tamaño del logo. Si se omite, se usa el layout guardado en el comprobante. */
 		logoSize?: LogoSize;
+		/** Ajuste del logo dentro del contenedor (`cover` | `fill`). */
+		logoFit?: LogoFit;
+		/** Enfoque horizontal cuando `logoFit === 'cover'`. */
+		logoAlignX?: LogoAlignX;
+		/** Enfoque vertical cuando `logoFit === 'cover'`. */
+		logoAlignY?: LogoAlignY;
+		/** Indica si el contenedor del logo muestra borde. */
+		logoBordered?: boolean;
 		/** Ancho personalizado en px. Si se omite, se usa el layout guardado. */
 		logoWidth?: number;
 		/** Alto personalizado en px. Si se omite, se usa el layout guardado. */
@@ -56,6 +67,10 @@
 		logoPosition,
 		logoShape,
 		logoSize,
+		logoFit,
+		logoAlignX,
+		logoAlignY,
+		logoBordered,
 		logoWidth,
 		logoHeight,
 		textHeaderLayout,
@@ -130,6 +145,10 @@
 				{logoPosition}
 				{logoShape}
 				{logoSize}
+				{logoFit}
+				{logoAlignX}
+				{logoAlignY}
+				{logoBordered}
 				{logoWidth}
 				{logoHeight}
 				{textHeaderLayout}
@@ -195,6 +214,10 @@
 				{logoPosition}
 				{logoShape}
 				{logoSize}
+				{logoFit}
+				{logoAlignX}
+				{logoAlignY}
+				{logoBordered}
 				{logoWidth}
 				{logoHeight}
 				{textHeaderLayout}

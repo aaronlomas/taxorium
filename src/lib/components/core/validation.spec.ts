@@ -35,6 +35,22 @@ describe('validateDni', () => {
 		expect(validateDni('123456789').valid).toBe(false);
 		expect(validateDni('1234ABCD').valid).toBe(false);
 	});
+
+	it('acepta el guion del cliente sin documento', () => {
+		expect(validateDni('-').valid).toBe(true);
+		expect(validateField('dni', '-').message).toBe('');
+	});
+
+	it('rechaza las secuencias de nueves que simulaban un DNI', () => {
+		for (const valor of ['9', '99', '99999', '99999999', '999999999']) {
+			expect(validateDni(valor).valid).toBe(false);
+			expect(validateDni(valor).message).toMatch(/DNI/);
+		}
+	});
+
+	it('deja pasar el valor vacío para que lo controle `required`', () => {
+		expect(validateDni('').valid).toBe(true);
+	});
 });
 
 describe('validateEmail', () => {

@@ -1609,7 +1609,7 @@ fn parsear_xml_para_nota_credito(xml: &str) -> Result<DatosXmlNota, String> {
         extraer_attr(&cust_party, "<cbc:ID", "schemeID").unwrap_or_else(|| "0".to_string());
     let cliente_num_doc = extraer_tag(&cust_party, "cbc:ID").unwrap_or_else(|| "0".to_string());
     let cliente_nombre = extraer_tag(&cust_party, "cbc:RegistrationName")
-        .unwrap_or_else(|| "Clientes Varios".to_string());
+        .unwrap_or_else(|| "CLIENTES VARIOS".to_string());
 
     // 3. Moneda y tipo de cambio
     let moneda = extraer_tag(xml, "cbc:DocumentCurrencyCode").unwrap_or_else(|| "PEN".to_string());

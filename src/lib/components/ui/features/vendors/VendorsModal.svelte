@@ -250,7 +250,7 @@
 				variant="double"
 				action={sunatButton}
 				bind:value={numero_documento}
-				placeholder="99999"
+				placeholder="Número o guion"
 				validation={documentValidation}
 			/>
 		</div>

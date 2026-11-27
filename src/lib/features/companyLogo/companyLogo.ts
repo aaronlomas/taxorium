@@ -3,8 +3,32 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { readFile } from '@tauri-apps/plugin-fs';
 import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
 
-/** Lado del cuadrado PNG que se guarda para todas las plantillas. */
+/** Lado estándar recomendado para logos cuadrados y alto máximo al normalizar. */
 export const LOGO_STANDARD_SIZE = 256;
+
+/** Ancho máximo al normalizar logos rectangulares o en formato banner. */
+export const LOGO_BANNER_MAX_WIDTH = 640;
+
+/**
+ * Calcula las dimensiones finales conservando la proporción original sin recortar
+ * ni distorsionar el logo (compatible tanto con modo estándar como modo banner).
+ */
+export function calculateNormalizedLogoDimensions(
+	width: number,
+	height: number,
+	maxWidth = LOGO_BANNER_MAX_WIDTH,
+	maxHeight = LOGO_STANDARD_SIZE
+): { width: number; height: number } {
+	if (width <= 0 || height <= 0) {
+		return { width: LOGO_STANDARD_SIZE, height: LOGO_STANDARD_SIZE };
+	}
+
+	const scale = Math.min(maxWidth / width, maxHeight / height, 1);
+	return {
+		width: Math.max(1, Math.round(width * scale)),
+		height: Math.max(1, Math.round(height * scale))
+	};
+}
 
 const CACHE_KEY = 'taxorium_company_logo';
 const CONFIG_KEY = 'company_logo';
@@ -153,7 +177,7 @@ function imageDimensions(image: LoadedImage): { width: number; height: number } 
 	return { width: image.width, height: image.height };
 }
 
-/** Recorta a un cuadrado centrado y lo exporta como PNG estándar. */
+/** Escala y centra la imagen completa en un PNG con fondo blanco sin recortar sus bordes. */
 async function normalizeLogo(source: LogoSource): Promise<string> {
 	if (source.bytes.byteLength > MAX_SOURCE_BYTES) {
 		throw new Error('La imagen es demasiado grande. El límite es 12 MB.');
@@ -172,9 +196,10 @@ async function normalizeLogo(source: LogoSource): Promise<string> {
 		throw new Error('La imagen seleccionada no es válida.');
 	}
 
+	const target = calculateNormalizedLogoDimensions(width, height);
 	const canvas = document.createElement('canvas');
-	canvas.width = LOGO_STANDARD_SIZE;
-	canvas.height = LOGO_STANDARD_SIZE;
+	canvas.width = target.width;
+	canvas.height = target.height;
 
 	const context = canvas.getContext('2d');
 	if (!context) {
@@ -183,20 +208,9 @@ async function normalizeLogo(source: LogoSource): Promise<string> {
 
 	// Fondo blanco para que el logo se imprima igual en papel normal y térmico.
 	context.fillStyle = '#ffffff';
-	context.fillRect(0, 0, LOGO_STANDARD_SIZE, LOGO_STANDARD_SIZE);
+	context.fillRect(0, 0, target.width, target.height);
 
-	const side = Math.min(width, height);
-	context.drawImage(
-		image,
-		(width - side) / 2,
-		(height - side) / 2,
-		side,
-		side,
-		0,
-		0,
-		LOGO_STANDARD_SIZE,
-		LOGO_STANDARD_SIZE
-	);
+	context.drawImage(image, 0, 0, width, height, 0, 0, target.width, target.height);
 
 	if ('close' in image && typeof image.close === 'function') image.close();
 

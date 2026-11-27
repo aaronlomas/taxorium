@@ -1,6 +1,9 @@
 <script lang="ts">
 	import type {
 		PrintableInvoiceData,
+		LogoAlignX,
+		LogoAlignY,
+		LogoFit,
 		LogoPosition,
 		LogoShape,
 		LogoSize,
@@ -23,6 +26,10 @@
 		logoPosition?: LogoPosition;
 		logoShape?: LogoShape;
 		logoSize?: LogoSize;
+		logoFit?: LogoFit;
+		logoAlignX?: LogoAlignX;
+		logoAlignY?: LogoAlignY;
+		logoBordered?: boolean;
 		logoWidth?: number;
 		logoHeight?: number;
 		textHeaderLayout?: TextHeaderLayout;
@@ -35,6 +42,10 @@
 		logoPosition: logoPositionProp,
 		logoShape: logoShapeProp,
 		logoSize: logoSizeProp,
+		logoFit: logoFitProp,
+		logoAlignX: logoAlignXProp,
+		logoAlignY: logoAlignYProp,
+		logoBordered: logoBorderedProp,
 		logoWidth: logoWidthProp,
 		logoHeight: logoHeightProp,
 		textHeaderLayout,
@@ -47,10 +58,24 @@
 	const logoPosition = $derived(logoPositionProp ?? fallbackLayout.position);
 	const logoShape = $derived(logoShapeProp ?? fallbackLayout.shape);
 	const logoSize = $derived(logoSizeProp ?? fallbackLayout.size);
+	const logoFit = $derived(logoFitProp ?? fallbackLayout.fit);
+	const logoAlignX = $derived(logoAlignXProp ?? fallbackLayout.alignX);
+	const logoAlignY = $derived(logoAlignYProp ?? fallbackLayout.alignY);
+	const logoBordered = $derived(logoBorderedProp ?? fallbackLayout.bordered);
 
 	const shapeClass = $derived(
 		logoShape === 'circle' ? 'rounded-full' : logoShape === 'square' ? 'rounded-none' : 'rounded-xl'
 	);
+
+	const bannerShapeClass = $derived(logoShape === 'square' ? 'rounded-none' : 'rounded-lg');
+
+	const borderClass = $derived(
+		logoBordered ? 'border border-neutral-300 shadow-2xs' : 'border-0 shadow-none'
+	);
+
+	const logoFitClass = $derived(logoFit === 'fill' ? 'object-fill' : 'object-cover');
+
+	const logoImageStyle = $derived(`object-position: ${logoAlignX} ${logoAlignY};`);
 
 	const sizeTopClass = $derived(
 		logoSize === 'sm' ? 'w-14 h-14' : logoSize === 'lg' ? 'w-24 h-24' : 'w-18 h-18'
@@ -66,6 +91,8 @@
 
 	const LOGO_BORDER_PX = 2;
 
+	const effectiveBorderPx = $derived(logoBordered ? LOGO_BORDER_PX : 0);
+
 	const effectiveLogoDimensions = $derived(
 		getEffectiveLogoDimensions(activeTemplate, logoPosition, logoSize, {
 			width: logoWidthProp ?? fallbackLayout.width,
@@ -74,11 +101,11 @@
 	);
 
 	const logoBoxStyle = $derived(
-		`width: ${effectiveLogoDimensions.width + LOGO_BORDER_PX}px; height: ${effectiveLogoDimensions.height + LOGO_BORDER_PX}px;`
+		`width: ${effectiveLogoDimensions.width + effectiveBorderPx}px; height: ${effectiveLogoDimensions.height + effectiveBorderPx}px;`
 	);
 
 	const logoBannerStyle = $derived(
-		`height: ${effectiveLogoDimensions.height + LOGO_BORDER_PX}px; width: 100%;`
+		`height: ${effectiveLogoDimensions.height + effectiveBorderPx}px; width: 100%;`
 	);
 
 	const resolvedTextHeader = $derived(
@@ -133,10 +160,10 @@
 	);
 </script>
 
-{#snippet a4Logo(sizeClass: string, isBanner = false)}
+{#snippet logoBox(sizeClass: string, isBanner = false, placeholderTextSize = 'text-xs')}
 	<div
-		class="flex shrink-0 items-center justify-center overflow-hidden border border-neutral-300 bg-white shadow-2xs {isBanner
-			? 'rounded-lg'
+		class="relative flex shrink-0 items-center justify-center overflow-hidden bg-white {borderClass} {isBanner
+			? bannerShapeClass
 			: shapeClass} {sizeClass}"
 		style={isBanner ? logoBannerStyle : logoBoxStyle}
 	>
@@ -144,13 +171,14 @@
 			<img
 				src={data.empresa.logo_url}
 				alt="Logo de la empresa"
-				class="h-full w-full {isBanner ? 'object-contain' : `object-cover ${shapeClass}`}"
+				class="block h-full w-full {logoFitClass} {isBanner ? bannerShapeClass : shapeClass}"
+				style={logoImageStyle}
 				draggable="false"
 			/>
 		{:else}
 			<div
-				class="flex h-full w-full items-center justify-center bg-blue-50 text-xs font-bold tracking-widest text-blue-900 uppercase {isBanner
-					? ''
+				class="flex h-full w-full items-center justify-center bg-blue-50 font-bold text-blue-900 uppercase {placeholderTextSize} {isBanner
+					? 'tracking-widest'
 					: shapeClass}"
 			>
 				{isBanner ? 'LOGO BANNER' : 'LOGO'}
@@ -173,25 +201,7 @@
 	<header class="relative">
 		{#if logoPosition === 'top'}
 			<div class="flex flex-col items-center gap-1.5 text-center">
-				<div
-					class="relative flex items-center justify-center overflow-hidden border border-neutral-300 bg-white shadow-2xs {shapeClass} {sizeTopClass}"
-					style={logoBoxStyle}
-				>
-					{#if data.empresa.logo_url}
-						<img
-							src={data.empresa.logo_url}
-							alt="Logo de la empresa"
-							class="h-full w-full object-cover {shapeClass}"
-							draggable="false"
-						/>
-					{:else}
-						<div
-							class="flex h-full w-full items-center justify-center bg-blue-50 text-[10px] font-bold text-blue-900 uppercase {shapeClass}"
-						>
-							LOGO
-						</div>
-					{/if}
-				</div>
+				{@render logoBox(sizeTopClass, false, 'text-[10px]')}
 
 				<div class="leading-tight">
 					<h1 class="text-sm font-bold uppercase" style={titleTextStyle}>
@@ -206,25 +216,7 @@
 			</div>
 		{:else if logoPosition === 'left'}
 			<div class="flex flex-row items-center gap-2.5 text-left">
-				<div
-					class="relative flex shrink-0 items-center justify-center overflow-hidden border border-neutral-300 bg-white shadow-2xs {shapeClass} {sizeLeftClass}"
-					style={logoBoxStyle}
-				>
-					{#if data.empresa.logo_url}
-						<img
-							src={data.empresa.logo_url}
-							alt="Logo de la empresa"
-							class="h-full w-full object-cover {shapeClass}"
-							draggable="false"
-						/>
-					{:else}
-						<div
-							class="flex h-full w-full items-center justify-center bg-blue-50 text-[10px] font-bold text-blue-900 uppercase {shapeClass}"
-						>
-							LOGO
-						</div>
-					{/if}
-				</div>
+				{@render logoBox(sizeLeftClass, false, 'text-[10px]')}
 
 				<div class="min-w-0 flex-1 leading-tight">
 					<h1 class="text-xs leading-tight font-bold uppercase" style={titleTextStyle}>
@@ -241,25 +233,7 @@
 			</div>
 		{:else}
 			<div class="flex flex-col items-center gap-1.5 text-center">
-				<div
-					class="relative flex items-center justify-center overflow-hidden rounded-lg border border-neutral-300 bg-white shadow-2xs {sizeBannerClass}"
-					style={logoBannerStyle}
-				>
-					{#if data.empresa.logo_url}
-						<img
-							src={data.empresa.logo_url}
-							alt="Logo de la empresa"
-							class="h-full w-full object-contain"
-							draggable="false"
-						/>
-					{:else}
-						<div
-							class="flex h-full w-full items-center justify-center bg-blue-50 text-xs font-bold tracking-widest text-blue-900 uppercase"
-						>
-							LOGO BANNER
-						</div>
-					{/if}
-				</div>
+				{@render logoBox(sizeBannerClass, true, 'text-xs')}
 
 				<div class="leading-tight">
 					<h1 class="text-sm font-bold uppercase" style={titleTextStyle}>
@@ -287,14 +261,14 @@
 	<header class="mb-6 border-b-2 border-neutral-200 pb-6">
 		{#if logoPosition === 'banner'}
 			<div class="mb-4 w-full">
-				{@render a4Logo(sizeA4BannerClass, true)}
+				{@render logoBox(sizeA4BannerClass, true)}
 			</div>
 		{/if}
 
 		<div class="flex justify-between">
 			{#if logoPosition === 'left'}
 				<div class="flex max-w-sm items-center gap-3">
-					{@render a4Logo(sizeA4LeftClass)}
+					{@render logoBox(sizeA4LeftClass)}
 					<div class="min-w-0 flex-1">
 						{@render companyInfo()}
 					</div>
@@ -302,7 +276,7 @@
 			{:else}
 				<div class="flex max-w-sm flex-col gap-2">
 					{#if logoPosition === 'top'}
-						{@render a4Logo(sizeA4TopClass)}
+						{@render logoBox(sizeA4TopClass)}
 					{/if}
 					{@render companyInfo()}
 				</div>

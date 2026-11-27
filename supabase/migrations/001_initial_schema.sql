@@ -39,6 +39,9 @@ CREATE TABLE public.tenants (
 
 -- Permite aplicar el cambio también sobre una base ya creada.
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS logo_url TEXT;
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS departamento TEXT;
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS provincia TEXT;
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS distrito TEXT;
 
 -- ============================================================
 -- TABLA: licenses (control de activación por dispositivo)

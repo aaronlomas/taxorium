@@ -4,6 +4,7 @@ import type { Component, ComponentType } from 'svelte';
  * Representa una vista o pantalla aportada por un plugin de rubro
  */
 export interface PluginView {
+	id: string;
 	nombre: string;
 	icono?: ComponentType;
 	vista: Component<any>;

@@ -1,5 +1,8 @@
 import type {
 	CompanyLogoLayout,
+	LogoAlignX,
+	LogoAlignY,
+	LogoFit,
 	LogoLayout,
 	LogoPosition,
 	LogoShape,
@@ -20,11 +23,18 @@ const STORAGE_KEYS: Record<PrintTemplateKind, string> = {
 const POSITIONS: LogoPosition[] = ['top', 'left', 'banner'];
 const SHAPES: LogoShape[] = ['circle', 'square', 'rounded'];
 const SIZES: LogoSize[] = ['sm', 'md', 'lg'];
+const FITS: LogoFit[] = ['cover', 'fill'];
+const ALIGN_X_VALUES: LogoAlignX[] = ['left', 'center', 'right'];
+const ALIGN_Y_VALUES: LogoAlignY[] = ['top', 'center', 'bottom'];
 
 export const DEFAULT_LOGO_LAYOUT: LogoLayout = {
 	position: 'top',
 	shape: 'circle',
-	size: 'md'
+	size: 'md',
+	fit: 'cover',
+	alignX: 'center',
+	alignY: 'center',
+	bordered: true
 };
 
 export interface LogoDimensions {
@@ -134,6 +144,10 @@ function normalizeLayout(value: unknown): CompanyLogoLayout | undefined {
 		layout.position = raw.position as LogoPosition;
 	if (SHAPES.includes(raw.shape as LogoShape)) layout.shape = raw.shape as LogoShape;
 	if (SIZES.includes(raw.size as LogoSize)) layout.size = raw.size as LogoSize;
+	if (FITS.includes(raw.fit as LogoFit)) layout.fit = raw.fit as LogoFit;
+	if (ALIGN_X_VALUES.includes(raw.alignX as LogoAlignX)) layout.alignX = raw.alignX as LogoAlignX;
+	if (ALIGN_Y_VALUES.includes(raw.alignY as LogoAlignY)) layout.alignY = raw.alignY as LogoAlignY;
+	if (typeof raw.bordered === 'boolean') layout.bordered = raw.bordered;
 
 	const width = Number(raw.width);
 	if (Number.isFinite(width) && width > 0) layout.width = width;
@@ -152,6 +166,10 @@ function hasLayoutValues(layout?: CompanyLogoLayout): boolean {
 		layout?.position ||
 		layout?.shape ||
 		layout?.size ||
+		layout?.fit ||
+		layout?.alignX ||
+		layout?.alignY ||
+		typeof layout?.bordered === 'boolean' ||
 		layout?.width ||
 		layout?.height ||
 		layout?.x ||
@@ -215,6 +233,10 @@ export function resolveLogoLayout(
 		position: source?.position ?? DEFAULT_LOGO_LAYOUT.position,
 		shape: source?.shape ?? DEFAULT_LOGO_LAYOUT.shape,
 		size: source?.size ?? DEFAULT_LOGO_LAYOUT.size,
+		fit: source?.fit ?? DEFAULT_LOGO_LAYOUT.fit,
+		alignX: source?.alignX ?? DEFAULT_LOGO_LAYOUT.alignX,
+		alignY: source?.alignY ?? DEFAULT_LOGO_LAYOUT.alignY,
+		bordered: source?.bordered ?? DEFAULT_LOGO_LAYOUT.bordered,
 		width: source?.width,
 		height: source?.height,
 		x: source?.x,

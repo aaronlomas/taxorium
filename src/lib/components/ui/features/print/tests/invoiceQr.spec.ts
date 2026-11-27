@@ -76,6 +76,17 @@ describe('buildInvoiceQrString', () => {
 		expect(qr.split('|').slice(7)).toEqual(['0', '', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ12']);
 	});
 
+	it('usa tipo 0 y número vacío para Clientes Varios', () => {
+		const qr = buildInvoiceQrString(
+			base({
+				tipo_comprobante: 'Boleta de Venta Electrónica',
+				cliente: { tipo_doc: '-', num_doc: '-', nombre_o_razon_social: 'CLIENTES VARIOS' }
+			})
+		);
+
+		expect(qr.split('|').slice(7)).toEqual(['0', '', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ12']);
+	});
+
 	it('detecta notas de crédito y débito aunque la serie empiece con F o B', () => {
 		expect(tipoComprobanteCodigo('Nota de Crédito Electrónica', 'FC01')).toBe('07');
 		expect(tipoComprobanteCodigo('Nota de Débito Electrónica', 'BC01')).toBe('08');
@@ -89,6 +100,7 @@ describe('buildInvoiceQrString', () => {
 		expect(tipoDocumentoAdquirenteCodigo('RUC Ext.')).toBe('4');
 		expect(tipoDocumentoAdquirenteCodigo('CE')).toBe('4');
 		expect(tipoDocumentoAdquirenteCodigo('Pasaporte')).toBe('7');
+		expect(tipoDocumentoAdquirenteCodigo('-')).toBe('0');
 	});
 });
 

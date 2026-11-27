@@ -1,8 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import { get } from 'svelte/store';
 import { tenantStore } from '$lib/features/tenant';
+import { formatearDireccionFiscal } from '$lib/features/company';
 import { resolveCompanyLogoUrl } from '$lib/features/companyLogo';
 import { voucherClient, type Voucher } from '$lib/features/vouchers';
+import { clienteTieneDocumento } from '$lib/features/customers';
 import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoice/invoiceTypes';
 import { extractDigestValue } from '$lib/components/ui/features/print/invoice/invoiceQr';
 import {
@@ -45,6 +47,7 @@ export async function voucherToPrintable(
 	let parsedExonerado: number | undefined = undefined;
 	let parsedInafecto: number | undefined = undefined;
 	let parsedGratuito: number | undefined = undefined;
+	let parsedIcbper: number | undefined = undefined;
 
 	// Intentar obtener y parsear el XML firmado para comprobantes electrónicos SUNAT
 	if (!isNotaVenta) {
@@ -84,6 +87,9 @@ export async function voucherToPrintable(
 							parsedInafecto = (parsedInafecto ?? 0) + taxable;
 						} else if (schemeId === '9996') {
 							parsedGratuito = (parsedGratuito ?? 0) + taxable;
+						} else if (schemeId === '7152') {
+							// ICBPER: tributo propio, no forma parte de ninguna base imponible.
+							parsedIcbper = (parsedIcbper ?? 0) + tax;
 						}
 					}
 				}
@@ -93,9 +99,19 @@ export async function voucherToPrintable(
 					const idEl = customerParty.getElementsByTagNameNS('*', 'ID')[0];
 					const nameEl = customerParty.getElementsByTagNameNS('*', 'RegistrationName')[0];
 					const schemeId = idEl?.getAttribute('schemeID') ?? '1';
+					const numDoc = idEl?.textContent?.trim() ?? '';
+					const sinDocumento = !clienteTieneDocumento(schemeId, numDoc);
 					parsedCliente = {
-						tipo_doc: schemeId === '6' ? 'RUC' : schemeId === '4' ? 'RUC Ext.' : 'DNI',
-						num_doc: idEl?.textContent?.trim() ?? '',
+						tipo_doc: sinDocumento
+							? '-'
+							: schemeId === '6'
+								? 'RUC'
+								: schemeId === '4'
+									? 'RUC Ext.'
+									: schemeId === '7'
+										? 'Pasaporte'
+										: 'DNI',
+						num_doc: sinDocumento ? '' : numDoc,
 						nombre_o_razon_social: nameEl?.textContent?.trim() ?? voucher.cliente
 					};
 				}
@@ -254,7 +270,7 @@ export async function voucherToPrintable(
 		empresa: {
 			ruc: tenant?.ruc ?? '',
 			razon_social: tenant?.razon_social ?? 'EMPRESA',
-			direccion: tenant?.direccion ?? '',
+			direccion: formatearDireccionFiscal(tenant),
 			ubigeo: tenant?.ubigeo ?? '',
 			telefono: tenant?.telefono ?? undefined,
 			email: tenant?.email ?? undefined,
@@ -263,8 +279,8 @@ export async function voucherToPrintable(
 			text_header_layout: readStoredTextHeaderLayout(templateKind)
 		},
 		cliente: parsedCliente ?? {
-			tipo_doc: num.startsWith('F') ? 'RUC' : 'DNI',
-			num_doc: num.startsWith('F') ? '' : '00000000',
+			tipo_doc: num.startsWith('F') ? 'RUC' : '-',
+			num_doc: '',
 			nombre_o_razon_social: voucher.cliente || 'CLIENTES VARIOS'
 		},
 		items:
@@ -286,6 +302,7 @@ export async function voucherToPrintable(
 			exonerado: exoneradoFinal,
 			inafecto: inafectoFinal,
 			gratuito: gratuitoFinal,
+			icbper: parsedIcbper ?? 0,
 			total: voucher.total,
 			total_letras: formatAmountInWords(voucher.total, voucher.moneda)
 		},

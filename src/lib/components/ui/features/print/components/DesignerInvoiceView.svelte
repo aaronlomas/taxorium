@@ -4,6 +4,9 @@
 	import type {
 		PrintableInvoiceData,
 		FooterLayout,
+		LogoAlignX,
+		LogoAlignY,
+		LogoFit,
 		LogoPosition,
 		LogoShape,
 		LogoSize,
@@ -183,6 +186,10 @@
 	let logoPosition = $state<LogoPosition>('top');
 	let logoShape = $state<LogoShape>('circle');
 	let logoSize = $state<LogoSize>('md');
+	let logoFit = $state<LogoFit>('cover');
+	let logoAlignX = $state<LogoAlignX>('center');
+	let logoAlignY = $state<LogoAlignY>('center');
+	let logoBordered = $state<boolean>(true);
 	let logoWidth = $state<number | undefined>(undefined);
 	let logoHeight = $state<number | undefined>(undefined);
 	let textHeaderLayout = $state<TextHeaderLayout>();
@@ -228,6 +235,10 @@
 					{logoPosition}
 					{logoShape}
 					{logoSize}
+					{logoFit}
+					{logoAlignX}
+					{logoAlignY}
+					{logoBordered}
 					{logoWidth}
 					{logoHeight}
 					{textHeaderLayout}
@@ -250,6 +261,10 @@
 					bind:logoPosition
 					bind:logoShape
 					bind:logoSize
+					bind:logoFit
+					bind:logoAlignX
+					bind:logoAlignY
+					bind:logoBordered
 					bind:logoWidth
 					bind:logoHeight
 					bind:textHeaderLayout

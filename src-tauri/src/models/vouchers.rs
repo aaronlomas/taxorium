@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
 use super::cash::core_vincular_venta_a_caja_activa;
+use super::customers::{CLIENTES_VARIOS_NOMBRE, CLIENTES_VARIOS_NUM_DOC};
 use super::series::is_valid_serie;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -292,6 +293,39 @@ struct FacturaPreparada {
     tipo_cambio: Option<Monto>,
 }
 
+/// UBL 2.1 no admite los tags del receptor vacíos. Cuando el cliente es el
+/// genérico "Clientes Varios" (documento '-', sin número o sin nombre), se
+/// completan automáticamente con los valores que SUNAT acepta: catálogo 06 = '0',
+/// número '0' y razón social 'CLIENTES VARIOS'. Se aplica ANTES de validar y de
+/// renderizar para que la vista previa y el registro firmen el mismo XML.
+fn normalizar_receptor_clientes_varios(
+    tipo: &str,
+    numero: &str,
+    nombre: &str,
+) -> (String, String, String) {
+    let tipo = tipo.trim();
+    let numero = numero.trim();
+    let nombre = nombre.trim();
+
+    let es_varios = tipo.is_empty()
+        || tipo == "-"
+        || tipo == "0"
+        || numero.is_empty()
+        || numero == CLIENTES_VARIOS_NUM_DOC
+        || nombre.eq_ignore_ascii_case(CLIENTES_VARIOS_NOMBRE)
+        || nombre.eq_ignore_ascii_case("Sin Nombre");
+
+    if es_varios {
+        (
+            "0".to_string(),
+            "0".to_string(),
+            CLIENTES_VARIOS_NOMBRE.to_string(),
+        )
+    } else {
+        (tipo.to_string(), numero.to_string(), nombre.to_string())
+    }
+}
+
 /// Valida el payload y construye el documento UBL que se va a firmar.
 ///
 /// No toca la base de datos ni el certificado: solo reglas de negocio, totales
@@ -315,11 +349,18 @@ fn preparar_factura(payload: &CreateVoucherPayload) -> Result<FacturaPreparada, 
     }
     let totales = totales_de(&items);
 
+    let (receptor_tipo_doc, receptor_num_doc, cliente_receptor) =
+        normalizar_receptor_clientes_varios(
+            &payload.receptor_tipo_doc,
+            &payload.receptor_num_doc,
+            &payload.cliente,
+        );
+
     let datos = DatosValidacion {
         tipo_comprobante: &payload.tipo_comprobante,
         emisor_ruc: &payload.emisor_ruc,
-        receptor_tipo_doc: &payload.receptor_tipo_doc,
-        receptor_num_doc: &payload.receptor_num_doc,
+        receptor_tipo_doc: &receptor_tipo_doc,
+        receptor_num_doc: &receptor_num_doc,
         total_gravado: totales.base_gravada,
         total_igv: totales.igv,
         total_pagar: totales.total_pagar,
@@ -474,9 +515,9 @@ fn preparar_factura(payload: &CreateVoucherPayload) -> Result<FacturaPreparada, 
         emisor_razon_social: payload.emisor_razon_social.clone(),
         emisor_ubigeo: payload.emisor_ubigeo.clone(),
         emisor_direccion: payload.emisor_direccion.clone(),
-        cliente_tipo_doc: payload.receptor_tipo_doc.clone(),
-        cliente_num_doc: payload.receptor_num_doc.clone(),
-        cliente_nombre: payload.cliente.clone(),
+        cliente_tipo_doc: receptor_tipo_doc,
+        cliente_num_doc: receptor_num_doc,
+        cliente_nombre: cliente_receptor,
         // `LineExtensionAmount` es la suma de las bases de todas las líneas, con
         // IGV incluido el de las exoneradas e inafectas.
         total_gravado: totales.base_total.into(),
@@ -984,8 +1025,9 @@ pub async fn create_voucher(
 
 #[cfg(test)]
 mod tests {
-    use super::CreateVoucherPayload;
-    use crate::xml_builder::items_de_venta;
+    use super::{normalizar_receptor_clientes_varios, CreateVoucherPayload};
+    use crate::models::customers::CLIENTES_VARIOS_NOMBRE;
+    use crate::xml_builder::{generate_xml, items_de_venta};
 
     /// Reproduce el JSON que manda `VoucherModal.svelte`. Los importes viajan como
     /// números JS, así que un precio sin decimales llega como entero (`8`, no `8.0`)
@@ -1032,5 +1074,69 @@ mod tests {
         assert_eq!(items[0].subtotal.to_string(), "64.00");
         assert_eq!(items[0].igv.to_string(), "11.52");
         assert_eq!(items[0].valor_unitario.to_string(), "8.00");
+    }
+
+    #[test]
+    fn clientes_varios_se_autocompleta_para_el_xml() {
+        let (tipo, numero, nombre) =
+            normalizar_receptor_clientes_varios("-", "-", "CLIENTES VARIOS");
+        assert_eq!(tipo, "0");
+        assert_eq!(numero, "0");
+        assert_eq!(nombre, CLIENTES_VARIOS_NOMBRE);
+
+        // El cliente sin seleccionar también llega con campos vacíos desde la UI.
+        let (tipo, numero, nombre) =
+            normalizar_receptor_clientes_varios("0", "", "Clientes Varios");
+        assert_eq!(
+            (tipo.as_str(), numero.as_str(), nombre.as_str()),
+            ("0", "0", CLIENTES_VARIOS_NOMBRE)
+        );
+    }
+
+    #[test]
+    fn un_cliente_identificado_no_se_modifica() {
+        let (tipo, numero, nombre) =
+            normalizar_receptor_clientes_varios("1", "12345678", "JUAN PEREZ");
+        assert_eq!(
+            (tipo.as_str(), numero.as_str(), nombre.as_str()),
+            ("1", "12345678", "JUAN PEREZ")
+        );
+    }
+
+    #[test]
+    fn la_boleta_de_clientes_varios_lleva_los_tags_del_receptor_llenos() {
+        let fecha = chrono::Local::now().format("%d/%m/%Y %H:%M");
+        let json = format!(
+            r#"{{
+            "fecha_de_emision": "{fecha}",
+            "cliente": "CLIENTES VARIOS",
+            "numero_comprobante": "B001-00000001",
+            "serie": "B001",
+            "correlativo": 1,
+            "tipo_comprobante": "03",
+            "moneda": "PEN",
+            "emisor_ruc": "20131312955",
+            "emisor_razon_social": "EMPRESA DE PRUEBA SAC",
+            "emisor_ubigeo": "150101",
+            "emisor_direccion": "AV LIMA 123",
+            "receptor_tipo_doc": "-",
+            "receptor_num_doc": "-",
+            "tipo_operacion": "0101",
+            "p12_bytes": [],
+            "p12_password": "",
+            "items": [
+                {{ "unidad": "NIU", "cantidad": 1, "precio_unitario": 9.44, "total": 9.44,
+                  "afectacion": "10", "descripcion": "PRODUCTO" }}
+            ]
+        }}"#
+        );
+        let payload: CreateVoucherPayload = serde_json::from_str(&json).unwrap();
+        let preparado = super::preparar_factura(&payload).unwrap();
+        let xml = generate_xml(&preparado.f_payload).unwrap();
+
+        assert!(xml.contains("schemeID=\"0\""));
+        assert!(xml.contains(">0</cbc:ID>"));
+        assert!(xml.contains(CLIENTES_VARIOS_NOMBRE));
+        assert!(!xml.contains("Sin Nombre"));
     }
 }

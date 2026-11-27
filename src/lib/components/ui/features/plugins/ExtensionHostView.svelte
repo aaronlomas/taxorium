@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Badge, Scroll } from '$lib/components/core/primitives';
 	import { IconChefHat, IconCheck, IconDatabase, IconFileCode } from '@tabler/icons-svelte';
-	import { RUTA_PLUGIN_RESTAURANT } from '$lib/core/plugins/manifest';
 
 	interface Props {
 		pluginId?: string;
@@ -10,9 +9,9 @@
 	}
 
 	let {
-		pluginId = 'tx-pl-restaurant',
-		pluginNombre = 'Restaurante y Comandas',
-		rutaLocal = RUTA_PLUGIN_RESTAURANT
+		pluginId = 'tx-comensal',
+		pluginNombre = 'Comensal',
+		rutaLocal = ''
 	}: Props = $props();
 
 	let sdkStatus = $state({

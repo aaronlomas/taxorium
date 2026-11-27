@@ -16,6 +16,8 @@
 	let razonSocial = $state('');
 	let nombreComercial = $state('');
 	let departamento = $state('');
+	let provincia = $state('');
+	let distrito = $state('');
 	let direccion = $state('');
 	let telefono = $state('');
 	let email = $state('');
@@ -43,6 +45,8 @@
 			razonSocial = $currentTenant?.razon_social ?? '';
 			nombreComercial = $currentTenant?.nombre_comercial ?? '';
 			departamento = $currentTenant?.departamento ?? '';
+			provincia = $currentTenant?.provincia ?? '';
+			distrito = $currentTenant?.distrito ?? '';
 			direccion = $currentTenant?.direccion ?? '';
 			telefono = $currentTenant?.telefono ?? '';
 			email = $currentTenant?.email ?? '';
@@ -99,6 +103,10 @@
 			errorMsg = 'La dirección fiscal es obligatoria.';
 			return;
 		}
+		if (!departamento.trim() || !provincia.trim() || !distrito.trim()) {
+			errorMsg = 'Selecciona el departamento, la provincia y el distrito del domicilio fiscal.';
+			return;
+		}
 
 		saving = true;
 		try {
@@ -110,6 +118,8 @@
 					nombre_comercial: nombreComercial.trim() || null,
 					direccion: direccion.trim(),
 					departamento: departamento.trim() || null,
+					provincia: provincia.trim() || null,
+					distrito: distrito.trim() || null,
 					telefono: telefono.trim() || null,
 					email: email.trim() || null,
 					ubigeo: ubigeo.trim() || null,
@@ -129,6 +139,8 @@
 					nombre_comercial: nombreComercial.trim() || null,
 					direccion: direccion.trim(),
 					departamento: departamento.trim() || null,
+					provincia: provincia.trim() || null,
+					distrito: distrito.trim() || null,
 					telefono: telefono.trim() || null,
 					email: email.trim() || null,
 					ubigeo: ubigeo.trim() || null,
@@ -188,6 +200,8 @@
 				bind:razonSocial
 				bind:nombreComercial
 				bind:departamento
+				bind:provincia
+				bind:distrito
 				bind:direccion
 				bind:telefono
 				bind:email

@@ -2,7 +2,11 @@
 	import Tab from '../components/primitives/Tab.svelte';
 	import PropertyInput from '../components/primitives/PropertyInput.svelte';
 	import type {
+		CompanyLogoLayout,
 		PrintableInvoiceData,
+		LogoAlignX,
+		LogoAlignY,
+		LogoFit,
 		LogoPosition,
 		LogoShape,
 		LogoSize,
@@ -21,6 +25,10 @@
 		logoPosition?: LogoPosition;
 		logoShape?: LogoShape;
 		logoSize?: LogoSize;
+		logoFit?: LogoFit;
+		logoAlignX?: LogoAlignX;
+		logoAlignY?: LogoAlignY;
+		logoBordered?: boolean;
 		logoWidth?: number;
 		logoHeight?: number;
 	}
@@ -31,6 +39,10 @@
 		logoPosition = $bindable('top' as LogoPosition),
 		logoShape = $bindable('circle' as LogoShape),
 		logoSize = $bindable('md' as LogoSize),
+		logoFit = $bindable('cover' as LogoFit),
+		logoAlignX = $bindable('center' as LogoAlignX),
+		logoAlignY = $bindable('center' as LogoAlignY),
+		logoBordered = $bindable(true),
 		logoWidth = $bindable<number | undefined>(undefined),
 		logoHeight = $bindable<number | undefined>(undefined)
 	}: Props = $props();
@@ -40,6 +52,10 @@
 		logoPosition = initial.position;
 		logoShape = initial.shape;
 		logoSize = initial.size;
+		logoFit = initial.fit;
+		logoAlignX = initial.alignX;
+		logoAlignY = initial.alignY;
+		logoBordered = initial.bordered;
 		logoWidth = initial.width;
 		logoHeight = initial.height;
 	});
@@ -57,75 +73,78 @@
 		Number(logoHeight) > 0 ? Number(logoHeight) : presetDimensions.height
 	);
 
-	const saveLayout = (
-		pos: LogoPosition,
-		shp: LogoShape,
-		sz: LogoSize,
-		width: number | undefined,
-		height: number | undefined
-	) => {
-		logoPosition = pos;
-		logoShape = shp;
-		logoSize = sz;
-		logoWidth = width;
-		logoHeight = height;
-
-		const layoutData = {
-			...(data.empresa.logo_layout ?? {}),
-			position: pos,
-			shape: shp,
-			size: sz,
-			width,
-			height
-		};
-
-		data.empresa.logo_layout = layoutData;
-		saveStoredLogoLayout(template, layoutData);
-	};
-
-	/** Elegir P/M/G desactiva el tamaño personalizado para que aplique el estándar. */
-	const savePresetSize = (sz: LogoSize) => {
-		saveLayout(logoPosition, logoShape, sz, undefined, undefined);
-	};
-
-	const persistCustomDimensions = (
-		width: number | string | undefined,
-		height: number | string | undefined
-	) => {
-		const nextWidth = Number(width) > 0 ? Number(width) : presetDimensions.width;
-		const nextHeight = Number(height) > 0 ? Number(height) : presetDimensions.height;
-		logoWidth = nextWidth;
-		logoHeight = nextHeight;
-
-		const layoutData = {
+	const persistLayout = (patch: Partial<CompanyLogoLayout>) => {
+		const next: CompanyLogoLayout = {
 			...(data.empresa.logo_layout ?? {}),
 			position: logoPosition,
 			shape: logoShape,
 			size: logoSize,
-			width: nextWidth,
-			height: nextHeight
+			fit: logoFit,
+			alignX: logoAlignX,
+			alignY: logoAlignY,
+			bordered: logoBordered,
+			width: logoWidth,
+			height: logoHeight,
+			...patch
 		};
 
-		data.empresa.logo_layout = layoutData;
-		saveStoredLogoLayout(template, layoutData);
+		logoPosition = next.position ?? 'top';
+		logoShape = next.shape ?? 'circle';
+		logoSize = next.size ?? 'md';
+		logoFit = next.fit ?? 'cover';
+		logoAlignX = next.alignX ?? 'center';
+		logoAlignY = next.alignY ?? 'center';
+		logoBordered = next.bordered ?? true;
+		logoWidth = next.width;
+		logoHeight = next.height;
+
+		data.empresa.logo_layout = next;
+		saveStoredLogoLayout(template, next);
 	};
 
-	const positionTabs: { label: string; value: LogoPosition; title: string }[] = [
-		{ label: 'Arriba', value: 'top', title: 'Logo arriba' },
-		{ label: 'Izquierda', value: 'left', title: 'Logo a la izquierda' },
-		{ label: 'Banner', value: 'banner', title: 'Banner horizontal' }
+	const positionTabs: { label: string; value: LogoPosition; hint: string }[] = [
+		{ label: 'Arriba', value: 'top', hint: 'Logo arriba' },
+		{ label: 'Izquierda', value: 'left', hint: 'Logo a la izquierda' },
+		{ label: 'Banner', value: 'banner', hint: 'Banner horizontal' }
 	];
 
-	const shapeTabs: { label: string; value: LogoShape; title: string }[] = [
-		{ label: 'Círculo', value: 'circle', title: 'Círculo' },
-		{ label: 'Cuadrado', value: 'square', title: 'Cuadrado' },
-		{ label: 'Redondo', value: 'rounded', title: 'Bordes redondeados' }
+	const shapeTabs = $derived([
+		{
+			label: 'Círculo',
+			value: 'circle',
+			hint: 'Círculo (no aplica a banner)',
+			disabled: logoPosition === 'banner'
+		},
+		{ label: 'Cuadrado', value: 'square', hint: 'Bordes rectos' },
+		{ label: 'Redondo', value: 'rounded', hint: 'Bordes redondeados' }
+	]);
+
+	const sizeTabs: { label: string; value: LogoSize; hint: string }[] = [
+		{ label: 'P', value: 'sm', hint: 'Pequeño' },
+		{ label: 'M', value: 'md', hint: 'Mediano' },
+		{ label: 'G', value: 'lg', hint: 'Grande' }
 	];
 
-	const sizeTabs: { label: string; value: LogoSize; title: string }[] = [
-		{ label: 'P', value: 'sm', title: 'Pequeño' },
-		{ label: 'M', value: 'md', title: 'Mediano' },
-		{ label: 'G', value: 'lg', title: 'Grande' }
+	const fitTabs: { label: string; value: LogoFit; hint: string }[] = [
+		{ label: 'Llenar', value: 'cover', hint: 'Ocupa todo el contenedor manteniendo proporción' },
+		{ label: 'Estirar', value: 'fill', hint: 'Ajusta el 100% del ancho y alto del contenedor' }
+	];
+
+	const alignYTabs = $derived([
+		{ label: 'Arriba', value: 'top', hint: 'Enfocar parte superior', disabled: logoFit === 'fill' },
+		{ label: 'Centro', value: 'center', hint: 'Enfocar centro vertical', disabled: logoFit === 'fill' },
+		{ label: 'Abajo', value: 'bottom', hint: 'Enfocar parte inferior', disabled: logoFit === 'fill' }
+	]);
+
+	const alignXTabs = $derived([
+		{ label: 'Izq.', value: 'left', hint: 'Enfocar lado izquierdo', disabled: logoFit === 'fill' },
+		{ label: 'Centro', value: 'center', hint: 'Enfocar centro horizontal', disabled: logoFit === 'fill' },
+		{ label: 'Der.', value: 'right', hint: 'Enfocar lado derecho', disabled: logoFit === 'fill' }
+	]);
+
+	const borderTabs: { label: string; value: 'true' | 'false'; hint: string }[] = [
+		{ label: 'Con borde', value: 'true', hint: 'Mostrar borde del contenedor' },
+		{ label: 'Sin borde', value: 'false', hint: 'Ocultar borde del contenedor' }
 	];
 </script>
 
@@ -141,24 +160,64 @@
 			<Tab
 				items={positionTabs}
 				bind:value={logoPosition}
-				onChange={(next) =>
-					saveLayout(next as LogoPosition, logoShape, logoSize, logoWidth, logoHeight)}
+				onChange={(next) => persistLayout({ position: next as LogoPosition })}
 			/>
 		</div>
 
-		{#if logoPosition !== 'banner'}
-			<div>
-				<div class="flex items-center text-brand-text-primary">
-					<span class="font-bold">Forma</span>
-				</div>
-				<Tab
-					items={shapeTabs}
-					bind:value={logoShape}
-					onChange={(next) =>
-						saveLayout(logoPosition, next as LogoShape, logoSize, logoWidth, logoHeight)}
-				/>
+		<div>
+			<div class="flex items-center text-brand-text-primary">
+				<span class="font-bold">Forma</span>
 			</div>
-		{/if}
+			<Tab
+				items={shapeTabs}
+				value={logoPosition === 'banner' && logoShape === 'circle' ? 'rounded' : logoShape}
+				onChange={(next) => persistLayout({ shape: next as LogoShape })}
+			/>
+		</div>
+
+		<div>
+			<div class="flex items-center text-brand-text-primary">
+				<span class="font-bold">Ajuste</span>
+			</div>
+			<Tab
+				items={fitTabs}
+				bind:value={logoFit}
+				onChange={(next) => persistLayout({ fit: next as LogoFit })}
+			/>
+		</div>
+
+		<div>
+			<div class="flex items-center text-brand-text-primary">
+				<span class="font-bold">Enfoque vertical</span>
+			</div>
+			<Tab
+				items={alignYTabs}
+				bind:value={logoAlignY}
+				onChange={(next) => persistLayout({ alignY: next as LogoAlignY })}
+			/>
+		</div>
+
+		<div>
+			<div class="flex items-center text-brand-text-primary">
+				<span class="font-bold">Enfoque horizontal</span>
+			</div>
+			<Tab
+				items={alignXTabs}
+				bind:value={logoAlignX}
+				onChange={(next) => persistLayout({ alignX: next as LogoAlignX })}
+			/>
+		</div>
+
+		<div>
+			<div class="flex items-center text-brand-text-primary">
+				<span class="font-bold">Borde</span>
+			</div>
+			<Tab
+				items={borderTabs}
+				value={logoBordered ? 'true' : 'false'}
+				onChange={(next) => persistLayout({ bordered: next === 'true' })}
+			/>
+		</div>
 
 		<div>
 			<div class="flex items-center text-brand-text-primary">
@@ -167,7 +226,8 @@
 			<Tab
 				items={sizeTabs}
 				bind:value={logoSize}
-				onChange={(next) => savePresetSize(next as LogoSize)}
+				onChange={(next) =>
+					persistLayout({ size: next as LogoSize, width: undefined, height: undefined })}
 			/>
 		</div>
 
@@ -180,7 +240,11 @@
 				step={1}
 				value={displayedWidth}
 				disabled={logoPosition === 'banner'}
-				onChange={(value) => persistCustomDimensions(value, displayedHeight)}
+				onChange={(value) =>
+					persistLayout({
+						width: Number(value) > 0 ? Number(value) : presetDimensions.width,
+						height: displayedHeight
+					})}
 			/>
 			<PropertyInput
 				label="Alto"
@@ -188,7 +252,11 @@
 				max={500}
 				step={1}
 				value={displayedHeight}
-				onChange={(value) => persistCustomDimensions(displayedWidth, value)}
+				onChange={(value) =>
+					persistLayout({
+						width: displayedWidth,
+						height: Number(value) > 0 ? Number(value) : presetDimensions.height
+					})}
 			/>
 		</div>
 	</div>

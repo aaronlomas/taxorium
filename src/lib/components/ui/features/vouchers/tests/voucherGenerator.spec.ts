@@ -96,6 +96,55 @@ describe('voucherGenerator', () => {
 		expect(head).toBe('%PDF-1.4');
 	});
 
+	it('imprime la información adicional solo cuando contiene texto', () => {
+		const sinTexto = buildVoucherData(
+			sampleConfig({ infoAdicional: '   ' }),
+			null,
+			sampleItems(),
+			null
+		);
+		expect(new TextDecoder().decode(generateVoucherPdf(sinTexto))).not.toContain('Obs.:');
+
+		const conTexto = buildVoucherData(
+			sampleConfig({ infoAdicional: ' Entrega en mostrador ' }),
+			null,
+			sampleItems(),
+			null
+		);
+		const pdf = new TextDecoder().decode(generateVoucherPdf(conTexto));
+		expect(pdf).toContain('Obs.: Entrega en mostrador');
+	});
+
+	it('no imprime DNI en la boleta de Clientes Varios', () => {
+		const cliente = {
+			id: 1,
+			tipo_documento: '-',
+			numero_documento: '-',
+			nombre: 'CLIENTES VARIOS',
+			activo: true
+		};
+		const data = buildVoucherData(sampleConfig(), null, sampleItems(), cliente);
+		const pdf = new TextDecoder().decode(generateVoucherPdf(data));
+
+		expect(pdf).toContain('CLIENTES VARIOS');
+		expect(pdf).not.toContain('DNI:');
+		expect(pdf).not.toContain('RUC (ext.)');
+	});
+
+	it('imprime el DNI cuando el cliente sí tiene uno', () => {
+		const cliente = {
+			id: 2,
+			tipo_documento: 'DNI',
+			numero_documento: '12345678',
+			nombre: 'JUAN PEREZ',
+			activo: true
+		};
+		const data = buildVoucherData(sampleConfig(), null, sampleItems(), cliente);
+		const pdf = new TextDecoder().decode(generateVoucherPdf(data));
+
+		expect(pdf).toContain('DNI: 12345678');
+	});
+
 	it('el ICBPER se suma aparte con la tarifa configurada', () => {
 		const data = buildVoucherData(sampleConfig(), null, [itemBolsa(3)], null, undefined, 0.5);
 		// 3 bolsas x S/0.20 = S/0.60 de producto + 3 x S/0.50 de ICBPER.

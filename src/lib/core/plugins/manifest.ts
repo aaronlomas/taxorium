@@ -1,5 +1,6 @@
 import { isTauri } from '@tauri-apps/api/core';
-import { readTextFile } from '@tauri-apps/plugin-fs';
+import { desktopDir } from '@tauri-apps/api/path';
+import { readDir, readTextFile } from '@tauri-apps/plugin-fs';
 import {
 	IconBuildingStore,
 	IconChefHat,
@@ -13,8 +14,7 @@ import {
 } from '@tabler/icons-svelte';
 import type { ComponentType } from 'svelte';
 
-/** Raíz del paquete de desarrollo del plugin de restaurante. */
-export const RUTA_PLUGIN_RESTAURANT = '/home/us-dala/Escritorio/tx-pl-restaurant/';
+export const LOCAL_PLUGINS_DEV_ENDPOINT = '/__taxorium/local-plugins';
 
 const ICONOS_POR_NOMBRE: Record<string, ComponentType> = {
 	IconBuildingStore,
@@ -69,6 +69,9 @@ interface ManifestRaw {
 	icon?: Texto;
 	schema?: Texto;
 	schemaFile?: Texto;
+	details?: Texto;
+	detailsFile?: Texto;
+	repository?: Texto;
 	permissions?: unknown;
 	contributes?: {
 		views?: unknown;
@@ -100,10 +103,12 @@ export interface ManifestLocal {
 	descripcion: string;
 	autor: string;
 	rutaLocal: string;
+	repository?: string;
 	permisos: string[];
 	vistas: ManifestVista[];
 	comandos: ManifestComando[];
 	schemaFile: string;
+	detailsFile: string;
 	iconoNombre?: string;
 }
 
@@ -177,21 +182,116 @@ export function parsearManifest(contenido: string, rutaLocal: string): ManifestL
 		descripcion: texto(raw.description, raw.descripcion) ?? '',
 		autor: texto(raw.author, raw.autor) ?? 'Desconocido',
 		rutaLocal,
+		repository: texto(raw.repository),
 		permisos,
 		vistas,
 		comandos,
 		schemaFile: texto(raw.schema, raw.schemaFile) ?? 'schema.sql',
+		detailsFile: texto(raw.details, raw.detailsFile) ?? 'DETAILS.md',
 		iconoNombre: texto(raw.icono, raw.icon) ?? vistas[0]?.iconoNombre
 	};
 }
 
-/** Lee el manifest.json de un paquete local instalado en el escritorio. */
+/** Lee el manifest.json de una carpeta de extensión en el escritorio local. */
 export async function leerManifestLocal(rutaLocal: string): Promise<ManifestLocal> {
-	if (!isTauri()) {
-		throw new Error('La lectura de manifests locales solo está disponible en Tauri');
+	const base = rutaLocal.replace(/\\/g, '/').replace(/\/+$/, '');
+	const filePath = `${base}/manifest.json`;
+
+	if (isTauri()) {
+		const contenido = await readTextFile(filePath);
+		return parsearManifest(contenido, `${base}/`);
 	}
 
-	const base = rutaLocal.replace(/[\\/]+$/, '');
-	const contenido = await readTextFile(`${base}/manifest.json`);
-	return parsearManifest(contenido, `${base}/`);
+	if (typeof fetch !== 'undefined' && import.meta.env?.DEV) {
+		const fsUrl = filePath.startsWith('/') ? `/@fs${filePath}` : `/@fs/${filePath}`;
+		const res = await fetch(fsUrl);
+		if (!res.ok) {
+			throw new Error(`No se encontró manifest local en ${filePath} (HTTP ${res.status})`);
+		}
+		const contenido = await res.text();
+		return parsearManifest(contenido, `${base}/`);
+	}
+
+	throw new Error('La lectura de manifests locales solo está disponible en Tauri o DEV');
+}
+
+/**
+ * Escanea exclusivamente el Escritorio del usuario (Windows, Linux o macOS)
+ * buscando carpetas de desarrollo que contengan `manifest.json`.
+ */
+export async function descubrirManifestsLocales(): Promise<ManifestLocal[]> {
+	if (isTauri()) {
+		try {
+			const escritorioRaw = await desktopDir();
+			const escritorio = escritorioRaw.replace(/\\/g, '/').replace(/\/+$/, '');
+			const entradas = await readDir(escritorio);
+			const encontrados: ManifestLocal[] = [];
+
+			for (const entrada of entradas) {
+				if (!entrada.isDirectory || !entrada.name) continue;
+				if (
+					entrada.name.startsWith('.') ||
+					entrada.name === 'node_modules' ||
+					entrada.name === 'taxorium'
+				) {
+					continue;
+				}
+
+				const base = `${escritorio}/${entrada.name}`;
+				try {
+					const contenido = await readTextFile(`${base}/manifest.json`);
+					encontrados.push(parsearManifest(contenido, `${base}/`));
+				} catch {
+					// Carpeta normal del escritorio sin manifest.json — ignorar
+				}
+			}
+
+			return encontrados;
+		} catch (error) {
+			console.warn('[plugins] No se pudo escanear el Escritorio local:', error);
+			return [];
+		}
+	}
+
+	if (typeof fetch !== 'undefined' && import.meta.env?.DEV) {
+		try {
+			const res = await fetch(LOCAL_PLUGINS_DEV_ENDPOINT);
+			if (!res.ok) return [];
+			const data = (await res.json()) as {
+				plugins?: Array<{ rutaLocal?: string; rawJson?: string }>;
+			};
+			if (!Array.isArray(data?.plugins)) return [];
+
+			const encontrados: ManifestLocal[] = [];
+			for (const item of data.plugins) {
+				if (!item?.rutaLocal || !item?.rawJson) continue;
+				try {
+					encontrados.push(parsearManifest(item.rawJson, item.rutaLocal));
+				} catch (error) {
+					console.warn(`[plugins] Manifest local inválido en ${item.rutaLocal}:`, error);
+				}
+			}
+			return encontrados;
+		} catch {
+			return [];
+		}
+	}
+
+	return [];
+}
+
+/**
+ * Lee el manifest.json desde una URL remota (GitHub raw).
+ * La rutaLocal del manifest resultante será la URL base del repositorio remoto,
+ * lo que permite a details.ts hacer fetch de DETAILS.md y schema.sql por HTTP.
+ */
+export async function leerManifestRemoto(rawUrl: string): Promise<ManifestLocal> {
+	const res = await fetch(rawUrl);
+	if (!res.ok) {
+		throw new Error(`HTTP ${res.status} al obtener manifest remoto: ${rawUrl}`);
+	}
+	const contenido = await res.text();
+	// La base remota es la URL sin el nombre del archivo (ej. manifest.json)
+	const baseUrl = rawUrl.replace(/manifest\.json([?#].*)?$/, '');
+	return parsearManifest(contenido, baseUrl);
 }

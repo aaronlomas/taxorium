@@ -32,20 +32,20 @@ export function validateRuc(value: string): ValidationResult {
 	const ruc = value.trim();
 	if (ruc === '') return VALID;
 
-	return /^(10|20)\d{9}$/.test(ruc)
-		? VALID
-		: invalid('RUC Inválido.');
+	return /^(10|20)\d{9}$/.test(ruc) ? VALID : invalid('RUC Inválido.');
 }
 
-/** DNI (RENIEC): exactamente 8 dígitos, o código especial de varios 9s. */
+/** DNI (RENIEC): exactamente 8 dígitos, o `-` para el cliente sin documento. */
 export function validateDni(value: string): ValidationResult {
-  const dni = value.trim();
-  if (dni === '') return VALID;
+	const dni = value.trim();
+	if (dni === '') return VALID;
 
-  // Permitir secuencia de nueves usada para clientes varios (ej. 99999, 99999999)
-  if (/^9+$/.test(dni)) return VALID;
+	// "Clientes Varios" usa el guion como marcador de "sin documento". Ya no se
+	// aceptan secuencias de nueves inventadas para simular un DNI.
+	if (dni === '-') return VALID;
+	if (/^9+$/.test(dni)) return invalid('DNI Inválido.');
 
-  return /^\d{8}$/.test(dni) ? VALID : invalid('DNI Inválido.');
+	return /^\d{8}$/.test(dni) ? VALID : invalid('DNI Inválido.');
 }
 
 /** Correo electrónico con formato `usuario@dominio.ext`. */
@@ -53,9 +53,7 @@ export function validateEmail(value: string): ValidationResult {
 	const email = value.trim();
 	if (email === '') return VALID;
 
-	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-		? VALID
-		: invalid('Correo electrónico inválido.');
+	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? VALID : invalid('Correo electrónico inválido.');
 }
 
 /**
@@ -67,9 +65,7 @@ export function validateTelefono(value: string): ValidationResult {
 	if (telefono === '') return VALID;
 
 	const digits = telefono.replace(/[\s().-]/g, '');
-	return /^\+?\d{6,15}$/.test(digits)
-		? VALID
-		: invalid('Número Inválido.');
+	return /^\+?\d{6,15}$/.test(digits) ? VALID : invalid('Número Inválido.');
 }
 
 /** Ubigeo (INEI): exactamente 6 dígitos. */

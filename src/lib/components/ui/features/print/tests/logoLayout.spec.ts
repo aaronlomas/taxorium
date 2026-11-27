@@ -94,6 +94,35 @@ describe('logoLayout', () => {
 		});
 	});
 
+	it('guarda y resuelve fit, enfoque y borde del logo', () => {
+		saveStoredLogoLayout('ticket', {
+			position: 'banner',
+			shape: 'square',
+			fit: 'fill',
+			alignX: 'left',
+			alignY: 'top',
+			bordered: false
+		});
+
+		expect(readStoredLogoLayout('ticket')).toEqual({
+			position: 'banner',
+			shape: 'square',
+			fit: 'fill',
+			alignX: 'left',
+			alignY: 'top',
+			bordered: false
+		});
+		expect(resolveLogoLayout('ticket')).toEqual({
+			...DEFAULT_LOGO_LAYOUT,
+			position: 'banner',
+			shape: 'square',
+			fit: 'fill',
+			alignX: 'left',
+			alignY: 'top',
+			bordered: false
+		});
+	});
+
 	it('ignora valores inválidos almacenados', () => {
 		store.set(getLogoLayoutStorageKey('ticket'), JSON.stringify({ size: 'enorme' }));
 

@@ -3,6 +3,20 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+/// Cliente genérico que Taxorium siembra en cada base de datos. No representa a
+/// una persona real: el guion evita inventar un DNI/RUC falso y mantiene el
+/// registro apto para el XML de SUNAT (catálogo 06 = "0", sin documento).
+pub const CLIENTES_VARIOS_TIPO_DOC: &str = "-";
+pub const CLIENTES_VARIOS_NUM_DOC: &str = "-";
+pub const CLIENTES_VARIOS_NOMBRE: &str = "CLIENTES VARIOS";
+
+/// Identifica al cliente genérico por su número reservado. El ID es autoincremental
+/// y puede cambiar entre bases de datos, pero este número nunca se usa para un
+/// cliente real.
+pub fn es_cliente_varios_numero(numero_documento: &str) -> bool {
+    numero_documento.trim() == CLIENTES_VARIOS_NUM_DOC
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Customer {
     pub id: i64,
@@ -86,6 +100,20 @@ pub fn core_create_customer(
     payload: CreateCustomerPayload,
 ) -> Result<Customer, String> {
     let pais = pais_con_defecto(&payload.pais);
+
+    // "Clientes Varios" se siembra automáticamente. Rechazar su documento reservado
+    // (y el nombre) evita que el usuario termine creando un cliente con un DNI falso.
+    if es_cliente_varios_numero(&payload.numero_documento)
+        || payload
+            .nombre
+            .trim()
+            .eq_ignore_ascii_case(CLIENTES_VARIOS_NOMBRE)
+    {
+        return Err(
+            "Clientes Varios es un cliente del sistema; no debe crearse manualmente.".to_string(),
+        );
+    }
+
     let existing = db
         .query_row(
             "SELECT id, activo FROM clientes WHERE numero_documento = ?1 LIMIT 1",
@@ -180,6 +208,32 @@ pub fn core_update_customer(
     payload: CreateCustomerPayload,
 ) -> Result<Customer, String> {
     let pais = pais_con_defecto(&payload.pais);
+
+    let numero_actual: Option<String> = db
+        .query_row(
+            "SELECT numero_documento FROM clientes WHERE id = ?1",
+            params![id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    if numero_actual
+        .as_deref()
+        .map(es_cliente_varios_numero)
+        .unwrap_or(false)
+        || es_cliente_varios_numero(&payload.numero_documento)
+        || payload
+            .nombre
+            .trim()
+            .eq_ignore_ascii_case(CLIENTES_VARIOS_NOMBRE)
+    {
+        return Err(
+            "Clientes Varios es un cliente del sistema; no debe modificarse manualmente."
+                .to_string(),
+        );
+    }
+
     let conflict = db
         .query_row(
             "SELECT id FROM clientes WHERE numero_documento = ?1 AND id != ?2 LIMIT 1",
@@ -232,6 +286,23 @@ pub fn core_update_customer(
 }
 
 pub fn core_delete_customer(db: &Connection, id: i64) -> Result<(), String> {
+    let numero_documento: Option<String> = db
+        .query_row(
+            "SELECT numero_documento FROM clientes WHERE id = ?1",
+            params![id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    if numero_documento
+        .as_deref()
+        .map(es_cliente_varios_numero)
+        .unwrap_or(false)
+    {
+        return Err("Clientes Varios es un cliente del sistema; no puede eliminarse.".to_string());
+    }
+
     db.execute("UPDATE clientes SET activo = 0 WHERE id = ?1", params![id])
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -415,5 +486,76 @@ mod tests {
         };
         let result = core_update_customer(&db, c1.id, update_payload);
         assert!(result.is_err());
+    }
+
+    fn sembrar_clientes_varios(db: &Connection) -> i64 {
+        db.execute(
+            "INSERT INTO clientes (tipo_documento, numero_documento, nombre) VALUES (?1, ?2, ?3)",
+            params![
+                CLIENTES_VARIOS_TIPO_DOC,
+                CLIENTES_VARIOS_NUM_DOC,
+                CLIENTES_VARIOS_NOMBRE
+            ],
+        )
+        .unwrap();
+        db.last_insert_rowid()
+    }
+
+    fn payload_cliente(numero_documento: &str, nombre: &str) -> CreateCustomerPayload {
+        CreateCustomerPayload {
+            tipo_documento: "DNI".to_string(),
+            numero_documento: numero_documento.to_string(),
+            nombre: nombre.to_string(),
+            nombre_comercial: None,
+            pais: None,
+            departamento: None,
+            provincia: None,
+            distrito: None,
+            direccion: None,
+            telefono: None,
+            correo: None,
+        }
+    }
+
+    #[test]
+    fn no_permite_crear_clientes_varios_manualmente() {
+        let db = create_test_db();
+        assert!(core_create_customer(
+            &db,
+            payload_cliente(CLIENTES_VARIOS_NUM_DOC, CLIENTES_VARIOS_NOMBRE)
+        )
+        .is_err());
+        assert!(
+            core_create_customer(&db, payload_cliente("12345678", CLIENTES_VARIOS_NOMBRE)).is_err()
+        );
+        assert_eq!(core_get_customers(&db).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn no_permite_modificar_ni_eliminar_clientes_varios() {
+        let db = create_test_db();
+        let id = sembrar_clientes_varios(&db);
+
+        assert!(
+            core_update_customer(&db, id, payload_cliente("12345678", "Cliente falso")).is_err()
+        );
+        assert!(core_delete_customer(&db, id).is_err());
+
+        let clientes = core_get_customers(&db).unwrap();
+        assert_eq!(clientes.len(), 1);
+        assert_eq!(clientes[0].numero_documento, CLIENTES_VARIOS_NUM_DOC);
+    }
+
+    #[test]
+    fn clientes_varios_aparece_en_la_lista_de_clientes() {
+        let db = create_test_db();
+        sembrar_clientes_varios(&db);
+        core_create_customer(&db, payload_cliente("87654321", "Cliente real")).unwrap();
+
+        let clientes = core_get_customers(&db).unwrap();
+        assert_eq!(clientes.len(), 2);
+        assert!(clientes
+            .iter()
+            .any(|c| es_cliente_varios_numero(&c.numero_documento)));
     }
 }

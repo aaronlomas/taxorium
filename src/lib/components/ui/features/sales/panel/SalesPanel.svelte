@@ -5,7 +5,8 @@
 	import Fecha from '$lib/components/core/primitives/forms/InputDate.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
-	import SalesModal from '$lib/components/ui/features/sales/SalesModal.svelte';
+	import InputTextarea from '$lib/components/core/primitives/forms/InputTextarea.svelte';
+  import SalesModal from '$lib/components/ui/features/sales/SalesModal.svelte';
 	import CashCloseModal from '$lib/components/ui/features/cash/CashCloseModal.svelte';
 	import { onMount } from 'svelte';
 	import {
@@ -17,7 +18,7 @@
 		tiposPagoOptions,
 		tiposComprobanteOperacionOptions
 	} from '$lib/features/catalogos';
-	import { customersStore } from '$lib/features/customers';
+	import { customersStore, esClienteVarios } from '$lib/features/customers';
 	import type { Customer } from '$lib/features/customers';
 	import CustomersModal from '$lib/components/ui/features/customers/CustomersModal.svelte';
 	import { voucherConfigStore } from '$lib/components/ui/features/vouchers/state/voucherContext';
@@ -60,7 +61,9 @@
 			)
 			.map((c: Customer) => ({
 				value: c.id,
-				label: `${c.tipo_documento} ${c.numero_documento} - ${c.nombre}`
+				label: esClienteVarios(c)
+					? c.nombre
+					: `${c.tipo_documento} ${c.numero_documento} - ${c.nombre}`
 			}))
 	);
 
@@ -182,7 +185,7 @@
 	});
 </script>
 
-<div class="grid grid-cols-2 bg-brand-bg-primary text-sm shadow rounded-b">
+<div class="grid grid-cols-2 rounded-b bg-brand-bg-primary text-sm shadow">
 	<!-- COLUMNA 1 -->
 	<!-- configuraciones rápidas para venta -->
 
@@ -218,7 +221,7 @@
 				>
 			</div>
 
-			<Input
+			<InputTextarea
 				id="infoAdicional"
 				label="Información Adicional"
 				bind:value={$voucherConfigStore.infoAdicional}
@@ -230,8 +233,7 @@
 				>Agregar Producto</Button
 			>
 			{#if sesionCaja}
-				<Button variant="danger" size="md" onclick={() => (isCierreOpen = true)}
-					>Cerrar Caja</Button
+				<Button variant="danger" size="md" onclick={() => (isCierreOpen = true)}>Cerrar Caja</Button
 				>
 			{:else}
 				<Button variant="outline" size="md" onclick={abrirApertura}>Aperturar Caja</Button>

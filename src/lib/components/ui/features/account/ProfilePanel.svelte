@@ -2,7 +2,13 @@
 	import { invoke } from '@tauri-apps/api/core';
 	import { currentUser } from '$lib/features/auth';
 	import { currentTenant, tenantStore } from '$lib/features/tenant';
-	import { LOGO_STANDARD_SIZE, companyLogo, companyLogoActions } from '$lib/features/companyLogo';
+	import { formatearDireccionFiscal } from '$lib/features/company';
+	import {
+		LOGO_BANNER_MAX_WIDTH,
+		LOGO_STANDARD_SIZE,
+		companyLogo,
+		companyLogoActions
+	} from '$lib/features/companyLogo';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
 	import { extractErrorMessage } from '$lib/utilities/errors';
@@ -24,6 +30,8 @@
 		message: string;
 		tone: 'success' | 'danger';
 	};
+
+	const direccionFiscal = $derived(formatearDireccionFiscal($currentTenant));
 
 	let modalCompanyOpen = $state(false);
 	let dominioAsignado = $state('…');
@@ -59,7 +67,8 @@
 			taxoLog.info('Logo de la empresa actualizado', 'cuenta');
 			showNotice({
 				title: 'Logo actualizado',
-				message: `Se guardó una imagen PNG de ${LOGO_STANDARD_SIZE} × ${LOGO_STANDARD_SIZE} px. La forma se ajusta en Plantillas.`,
+				message:
+					'Se guardó el logo centrado conservando su proporción. Puedes activar el modo banner o ajustar su forma en Plantillas.',
 				tone: 'success'
 			});
 		} catch (err) {
@@ -116,10 +125,10 @@
 		{#if $currentTenant}
 			<div class="text-sm">
 				<p class="text-brand-text-sky">Empresa</p>
-				{#if $currentTenant.direccion}
+				{#if direccionFiscal}
 					<div class="flex w-full items-center gap-x-2">
 						<IconBuilding size={14} />
-						<span class="text-sm">{$currentTenant.direccion}</span>
+						<span class="text-sm">{direccionFiscal}</span>
 					</div>
 				{/if}
 			</div>
@@ -198,17 +207,23 @@
 		class="grid h-full items-center justify-center overflow-scroll rounded-md border border-brand-border p-2"
 	>
 		<div
-			class="flex size-52 items-center justify-center overflow-hidden rounded-full border-2 border-brand-border bg-brand-bg-secondary text-center text-5xl font-semibold text-brand-text-primary"
+			class="flex size-52 items-center justify-center overflow-hidden rounded-full border-2 border-brand-border text-center text-5xl font-semibold text-brand-text-primary {$companyLogo
+				? 'bg-white'
+				: 'bg-brand-bg-secondary'}"
 		>
 			{#if $companyLogo}
-				<img src={$companyLogo} alt="Logo de la empresa" class="size-full object-cover" />
+				<img
+					src={$companyLogo}
+					alt="Logo de la empresa"
+					class="size-full object-contain object-center"
+				/>
 			{:else}
 				<span>{$currentTenant?.razon_social?.trim()?.charAt(0)?.toUpperCase() ?? 'T'}</span>
 			{/if}
 		</div>
 		<div class="flex justify-center gap-2 text-center">
 			<Hint
-				text={`Resolución recomendada: ${LOGO_STANDARD_SIZE} × ${LOGO_STANDARD_SIZE} px.`}
+				text={`Recomendado: ${LOGO_STANDARD_SIZE} × ${LOGO_STANDARD_SIZE} px (o hasta ${LOGO_BANNER_MAX_WIDTH} × ${LOGO_STANDARD_SIZE} px para modo banner).`}
 				side="top"
 			>
 				<Button

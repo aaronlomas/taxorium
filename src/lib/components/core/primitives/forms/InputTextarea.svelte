@@ -27,6 +27,44 @@
 	}: Props = $props();
 
 	let isExpanded = $state(false);
+
+	// Posición del panel expandido. Se redondea a píxeles enteros al arrastrar
+	// para evitar que el texto se vea borroso por transformaciones fraccionarias.
+	let position = $state({ x: 0, y: 0 });
+	let isDragging = $state(false);
+	let startCoords = { x: 0, y: 0 };
+
+	function abrirExpandido() {
+		if (disabled) return;
+		position = { x: 0, y: 0 };
+		isExpanded = true;
+	}
+
+	function handlePointerDown(event: PointerEvent) {
+		if (event.button !== 0) return;
+
+		isDragging = true;
+		startCoords = {
+			x: event.clientX - position.x,
+			y: event.clientY - position.y
+		};
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+	}
+
+	function handlePointerMove(event: PointerEvent) {
+		if (!isDragging) return;
+
+		position = {
+			x: Math.round(event.clientX - startCoords.x),
+			y: Math.round(event.clientY - startCoords.y)
+		};
+	}
+
+	function handlePointerUp(event: PointerEvent) {
+		if (!isDragging) return;
+		isDragging = false;
+		(event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
+	}
 </script>
 
 <div class="grid w-full {containerClass}">
@@ -62,7 +100,7 @@
 		<!-- Botón para abrir el modal de expansión -->
 		<button
 			type="button"
-			onclick={() => !disabled && (isExpanded = true)}
+			onclick={abrirExpandido}
 			aria-label="Expandir textarea"
 			class="flex h-full shrink-0 items-center px-2 text-brand-text-secondary hover:text-brand-text-primary focus:outline-none {disabled
 				? 'cursor-not-allowed'
@@ -81,31 +119,39 @@
 {#if isExpanded}
 	<div class="fixed inset-0 z-50 flex items-center justify-center">
 		<div
-			class="flex gap-2 w-80 flex-col rounded-sm border border-brand-border bg-brand-bg-primary p-2 shadow-2xl"
+			class="expanded-panel flex w-fit max-w-[92vw] flex-col gap-2 rounded-sm border border-brand-border bg-brand-bg-primary p-2 shadow-2xl"
+			style="transform: translate3d({Math.round(position.x)}px, {Math.round(position.y)}px, 0);"
 		>
-			<!-- Cabecera del modal -->
-			<div class="flex items-center justify-between">
+			<!-- Cabecera del modal: arrastrable con el mouse -->
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				class="flex cursor-grab touch-none items-center justify-between select-none active:cursor-grabbing"
+				onpointerdown={handlePointerDown}
+				onpointermove={handlePointerMove}
+				onpointerup={handlePointerUp}
+				onpointercancel={handlePointerUp}
+			>
 				<span class="text-sm font-medium text-brand-text-primary">
 					{label || 'Expandir texto'}
 				</span>
 				<button
 					type="button"
 					onclick={() => (isExpanded = false)}
+					onpointerdown={(e) => e.stopPropagation()}
 					aria-label="Cerrar"
-					class="text-brand-text-secondary hover:text-brand-text-primary focus:outline-none"
+					class="cursor-pointer text-brand-text-secondary hover:text-brand-text-primary focus:outline-none"
 				>
 					<IconX size={14} />
 				</button>
 			</div>
 
-			<!-- Textarea grande y redimensionable libremente -->
-    
+			<!-- Textarea grande: redimensionable en ambos ejes -->
 			<textarea
 				bind:value
 				{disabled}
 				{placeholder}
 				rows={8}
-				class="h-60 max-h-[60vh] min-h-32 w-full resize-y rounded-sm border border-dashed border-brand-border bg-brand-bg-secondary p-3 text-sm text-brand-text-primary outline-none focus:border-brand-border-sky focus:ring-0"
+				class="h-60 max-h-[70vh] min-h-32 w-80 max-w-[85vw] min-w-64 resize rounded-sm border border-dashed border-brand-border bg-brand-bg-secondary p-3 text-sm text-brand-text-primary outline-none focus:border-brand-border-sky focus:ring-0"
 				{...rest}></textarea>
 
 			<!-- Pie del modal -->
@@ -121,3 +167,11 @@
 		</div>
 	</div>
 {/if}
+
+<style>
+	/* Promueve el panel a su propia capa para que el arrastre no pixele el texto. */
+	.expanded-panel {
+		will-change: transform;
+		backface-visibility: hidden;
+	}
+</style>

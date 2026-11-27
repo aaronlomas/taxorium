@@ -132,6 +132,11 @@ CREATE TABLE IF NOT EXISTS clientes (
     activo BOOLEAN NOT NULL DEFAULT 1
 );
 
+-- Cliente genérico del sistema: no es una persona real. El guion evita inventar
+-- un DNI/RUC falso y se normaliza a catálogo SUNAT 06 = '0' al generar el XML.
+INSERT OR IGNORE INTO clientes (tipo_documento, numero_documento, nombre, pais, activo)
+VALUES ('-', '-', 'CLIENTES VARIOS', 'PERU', 1);
+
 CREATE TABLE IF NOT EXISTS proveedores (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     tipo_documento TEXT NOT NULL,

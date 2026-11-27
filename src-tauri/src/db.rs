@@ -2,6 +2,9 @@ use crate::emit;
 use crate::models::branch::SEDES;
 use crate::models::catalogs::{TIPOS_COMPROBANTE, TIPOS_OPERACION, TIPOS_PAGO};
 use crate::models::currency::TIPO_MONEDA;
+use crate::models::customers::{
+    CLIENTES_VARIOS_NOMBRE, CLIENTES_VARIOS_NUM_DOC, CLIENTES_VARIOS_TIPO_DOC,
+};
 use crate::models::series::SERIES_DEFECTO;
 use crate::models::tax_types::{DESTINO_AFECTACION_COMPRAS, TIPOS_AFECTACION_VENTAS};
 use crate::models::units::UNITS;
@@ -387,6 +390,7 @@ pub fn init_db(app: &AppHandle, password: &str) -> Result<Connection, String> {
     seed_tipos_operacion(&mut conn, app)?;
     seed_tipos_pago(&mut conn, app)?;
     seed_tipos_comprobante(&mut conn, app)?;
+    seed_clientes_varios(&mut conn, app)?;
     seed_series(&mut conn, app)?;
     seed_ubigeos(&mut conn, app)?;
 
@@ -1552,6 +1556,31 @@ fn seed_ubigeos(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
     tx.commit().map_err(|e| e.to_string())?;
 
     emit::info(app, "db", format!("Se sembraron {sembrados} ubigeos"));
+    Ok(())
+}
+
+/// El cliente genérico existe desde el primer arranque, incluso en bases vacías.
+///
+/// `INSERT OR IGNORE` permite ejecutarlo en cada inicio sin duplicarlo y sin
+/// sobreescribir otras filas: el documento reservado '-' es la clave que lo
+/// identifica. Las bases antiguas también lo reciben porque esta siembra no
+/// depende de que vuelva a ejecutarse la migración inicial.
+fn seed_clientes_varios(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
+    conn.execute(
+        "INSERT OR IGNORE INTO clientes (tipo_documento, numero_documento, nombre, pais, activo)
+         VALUES (?1, ?2, ?3, 'PERU', 1)",
+        params![
+            CLIENTES_VARIOS_TIPO_DOC,
+            CLIENTES_VARIOS_NUM_DOC,
+            CLIENTES_VARIOS_NOMBRE
+        ],
+    )
+    .map_err(|e| {
+        let msg = format!("Error sembrando Clientes Varios: {e}");
+        emit::error(app, "db", &msg);
+        msg
+    })?;
+
     Ok(())
 }
 

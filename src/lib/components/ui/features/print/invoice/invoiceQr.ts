@@ -79,6 +79,10 @@ export function tipoComprobanteCodigo(tipoComprobante: string, serie = ''): stri
 export function tipoDocumentoAdquirenteCodigo(tipoDocumento: string): string {
 	const valor = normalizar(tipoDocumento);
 
+	// El cliente genérico se guarda con '-' y viaja como catálogo 06 = '0'.
+	if (valor === '-' || valor === '0' || valor.includes('varios') || valor === 'sin documento') {
+		return '0';
+	}
 	if (/^[01467]$/.test(valor)) return valor;
 	if (valor === 'CE' || valor === 'C.E.' || valor === 'CARNET') return '4';
 	if (valor.includes('RUC EXT')) return '4';
@@ -129,7 +133,7 @@ export function buildSunatQrString(input: SunatQrInput): string {
 export function buildInvoiceQrString(data: PrintableInvoiceData): string {
 	const { serie, numero } = partirSerieCorrelativo(data.serie_correlativo);
 	const numeroDoc = limpiar(data.cliente.num_doc);
-	const sinDocumento = numeroDoc === '' || /^0+$/.test(numeroDoc);
+	const sinDocumento = numeroDoc === '' || numeroDoc === '-' || /^0+$/.test(numeroDoc);
 	const tipoDoc = tipoDocumentoAdquirenteCodigo(data.cliente.tipo_doc);
 
 	return buildSunatQrString({

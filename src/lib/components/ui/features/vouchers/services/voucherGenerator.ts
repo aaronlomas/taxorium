@@ -2,7 +2,8 @@ import type { SaleItem } from '$lib/features/sales';
 import type { VoucherConfig } from '../state/voucherContext';
 import { formatFecha, nextCorrelativo, parseFecha } from '../state/voucherContext';
 import type { TenantRow } from '$lib/database.types';
-import type { Customer } from '$lib/features/customers';
+import { formatearDireccionFiscal } from '$lib/features/company';
+import { clienteTieneDocumento, esClienteVarios, type Customer } from '$lib/features/customers';
 
 /** Formatos que SUNAT consume: PDF para entregar al cliente y XML (UBL 2.1) para el envío electrónico. */
 export type VoucherFormat = 'pdf' | 'xml' | 'ambos';
@@ -80,6 +81,9 @@ export function tipoDocumentoSunat(tipo: string): string {
 		.toUpperCase();
 
 	const codigos: Record<string, string> = {
+		// Cliente genérico sembrado con '-': catálogo 06 = '0' (sin documento).
+		'-': '0',
+		'0': '0',
 		DNI: '1',
 		CE: '4',
 		'CARNE DE EXTRANJERIA': '4',
@@ -230,7 +234,7 @@ export function buildVoucherData(
 			ruc: tenant?.ruc ?? '00000000000',
 			razonSocial: tenant?.razon_social ?? '',
 			nombreComercial: tenant?.nombre_comercial ?? null,
-			direccion: tenant?.direccion ?? '',
+			direccion: formatearDireccionFiscal(tenant),
 			telefono: tenant?.telefono ?? null,
 			email: tenant?.email ?? null,
 			logo_url: tenant?.logo_url ?? null
@@ -238,8 +242,10 @@ export function buildVoucherData(
 		cliente: cliente
 			? {
 					tipoDocumento: tipoDocumentoSunat(cliente.tipo_documento),
-					numeroDocumento: cliente.numero_documento,
-					nombre: cliente.nombre,
+					// El cliente genérico guarda '-' en BD; el comprobante usa '0',
+					// código del catálogo 06 que SUNAT espera para "sin documento".
+					numeroDocumento: esClienteVarios(cliente) ? '0' : cliente.numero_documento,
+					nombre: esClienteVarios(cliente) ? 'CLIENTES VARIOS' : cliente.nombre,
 					direccion: cliente.direccion ?? ''
 				}
 			: null,
@@ -378,7 +384,7 @@ function layoutVoucher(data: VoucherData): LayoutResult {
 		const nombreCliente = wrapText(cliente.nombre, 9);
 		push(`Cliente: ${nombreCliente[0]}`, 9);
 		for (const extra of nombreCliente.slice(1)) push(extra, 9);
-		if (cliente.numeroDocumento) {
+		if (clienteTieneDocumento(cliente.tipoDocumento, cliente.numeroDocumento)) {
 			const docLabel =
 				cliente.tipoDocumento === '6'
 					? 'RUC'
@@ -393,7 +399,7 @@ function layoutVoucher(data: VoucherData): LayoutResult {
 			for (const extra of direccionCliente.slice(1)) push(extra, 8);
 		}
 	} else {
-		push('Cliente: Clientes Varios', 9);
+		push('Cliente: CLIENTES VARIOS', 9);
 	}
 
 	divider();
@@ -453,9 +459,10 @@ function layoutVoucher(data: VoucherData): LayoutResult {
 		push(`Método de Pago: ${data.metodoPago}`, 7);
 	}
 
-	if (data.infoAdicional) {
+	const infoAdicional = data.infoAdicional?.trim();
+	if (infoAdicional) {
 		spacer(2);
-		const extra = wrapText(data.infoAdicional, 7);
+		const extra = wrapText(infoAdicional, 7);
 		push(`Obs.: ${extra[0]}`, 7);
 		for (const e of extra.slice(1)) push(e, 7);
 	}
@@ -596,6 +603,14 @@ export function generateVoucherXml(data: VoucherData): string {
 
 	const supplier = data.empresa;
 	const customer = data.cliente;
+	// Cliente genérico o sin identificar: catálogo 06 = '0', número '0' y nombre
+	// CLIENTES VARIOS. Nunca se inventa un DNI para rellenar el XML.
+	const receptorTipoDoc =
+		customer?.tipoDocumento && ['1', '4', '6', '7'].includes(customer.tipoDocumento)
+			? customer.tipoDocumento
+			: '0';
+	const receptorNumDoc = receptorTipoDoc === '0' ? '0' : (customer?.numeroDocumento ?? '0');
+	const receptorNombre = customer?.nombre || 'CLIENTES VARIOS';
 
 	const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
@@ -644,12 +659,10 @@ export function generateVoucherXml(data: VoucherData): string {
 	<cac:AccountingCustomerParty>
 		<cac:Party>
 			<cac:PartyIdentification>
-				<cbc:ID schemeID="${customer ? (customer.tipoDocumento === '6' ? '6' : '1') : '1'}">${escapeXml(
-					customer?.numeroDocumento ?? '99999999'
-				)}</cbc:ID>
+				<cbc:ID schemeID="${receptorTipoDoc}">${escapeXml(receptorNumDoc)}</cbc:ID>
 			</cac:PartyIdentification>
 			<cac:PartyLegalEntity>
-				<cbc:RegistrationName>${escapeXml(customer?.nombre ?? 'Clientes Varios')}</cbc:RegistrationName>
+				<cbc:RegistrationName>${escapeXml(receptorNombre)}</cbc:RegistrationName>
 			</cac:PartyLegalEntity>
 		</cac:Party>
 	</cac:AccountingCustomerParty>

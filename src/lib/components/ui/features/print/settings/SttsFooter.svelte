@@ -50,9 +50,9 @@
 	};
 
 	const qrPositionTabs: readonly TabItem[] = [
-		{ label: 'Izquierda', value: 'left', title: 'QR a la izquierda' },
-		{ label: 'Centro', value: 'center', title: 'QR centrado' },
-		{ label: 'Derecha', value: 'right', title: 'QR a la derecha' }
+		{ label: 'Izquierda', value: 'left', hint: 'QR a la izquierda' },
+		{ label: 'Centro', value: 'center', hint: 'QR centrado' },
+		{ label: 'Derecha', value: 'right', hint: 'QR a la derecha' }
 	];
 </script>
 

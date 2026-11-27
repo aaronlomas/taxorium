@@ -82,8 +82,7 @@
 	</div>
 
 	<Notifier bind:isOpen={showInfo} title="Formato SIRE / RVIE" tone="info">
-		<strong>Registro de Ventas e Ingresos Electrónico:</strong> Estructura estandarizada con fecha, serie,
-		correlativo, base imponible gravada, IGV y total. Permite conciliación cruzada inmediata con la propuesta
-		de SUNAT en Excel (.xlsx).
+		Permite conciliación cruzada inmediata con la propuesta
+		de SUNAT.
 	</Notifier>
 </div>

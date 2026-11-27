@@ -1,6 +1,9 @@
 export type LogoPosition = 'top' | 'left' | 'banner';
 export type LogoShape = 'circle' | 'square' | 'rounded';
 export type LogoSize = 'sm' | 'md' | 'lg';
+export type LogoFit = 'cover' | 'fill';
+export type LogoAlignX = 'left' | 'center' | 'right';
+export type LogoAlignY = 'top' | 'center' | 'bottom';
 
 /** Plantilla de impresión a la que pertenece una configuración de logo. */
 export type PrintTemplateKind = 'factura' | 'boleta' | 'ticket';
@@ -10,6 +13,10 @@ export interface LogoLayout {
 	position: LogoPosition;
 	shape: LogoShape;
 	size: LogoSize;
+	fit: LogoFit;
+	alignX: LogoAlignX;
+	alignY: LogoAlignY;
+	bordered: boolean;
 	x?: number;
 	y?: number;
 	width?: number;
@@ -20,6 +27,10 @@ export interface CompanyLogoLayout {
 	position?: LogoPosition;
 	shape?: LogoShape;
 	size?: LogoSize;
+	fit?: LogoFit;
+	alignX?: LogoAlignX;
+	alignY?: LogoAlignY;
+	bordered?: boolean;
 	x?: number;
 	y?: number;
 	width?: number;
@@ -139,6 +150,8 @@ export interface PrintTotalsData {
 	exonerado?: number;
 	inafecto?: number;
 	gratuito?: number;
+	/** Impuesto a las bolsas plásticas (ICBPER), separado del IGV. */
+	icbper?: number;
 	descuento?: number;
 	total: number;
 	total_letras?: string; // Ej: "CIEN Y 00/100 SOLES"
@@ -182,6 +195,9 @@ export interface PrintableInvoiceData {
 
 	/** Metadatos adicionales para verticales/plugins (ej: MESA, MOZO, PLACA, etc.) */
 	metadatos?: InvoiceMetadataItem[];
+
+	/** Texto libre escrito por el usuario. Solo se imprime si tiene contenido. */
+	info_adicional?: string;
 
 	/** Documento relacionado para notas de crédito o débito. */
 	documento_relacionado?: RelatedDocumentData;

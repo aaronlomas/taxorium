@@ -1,13 +1,22 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
 	import Input from '$lib/components/core/primitives/forms/Input.svelte';
+	import Select from '$lib/components/core/primitives/forms/Select.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
+	import {
+		catalogoStore,
+		departamentosOptions,
+		distritosOptions,
+		provinciasOptions
+	} from '$lib/features/catalogos';
 
 	let {
 		ruc = $bindable(),
 		razonSocial = $bindable(),
 		nombreComercial = $bindable(),
 		departamento = $bindable(),
+		provincia = $bindable(),
+		distrito = $bindable(),
 		direccion = $bindable(),
 		telefono = $bindable(),
 		email = $bindable(),
@@ -27,6 +36,8 @@
 		razonSocial: string;
 		nombreComercial: string;
 		departamento: string;
+		provincia: string;
+		distrito: string;
 		direccion: string;
 		telefono: string;
 		email: string;
@@ -45,6 +56,48 @@
 		/** Contenido opcional a renderizar justo encima del botón (mensajes de error/éxito). */
 		messages?: Snippet;
 	} = $props();
+
+	onMount(() => {
+		catalogoStore.load();
+	});
+
+	const provinciasDisponibles = $derived($provinciasOptions(departamento));
+	const distritosDisponibles = $derived($distritosOptions(departamento, provincia));
+
+	function coincide(a: string, b: string): boolean {
+		return a.localeCompare(b, 'es', { sensitivity: 'base' }) === 0;
+	}
+
+	$effect(() => {
+		if (!$catalogoStore.loaded) return;
+		if (provincia && !provinciasDisponibles.some((o) => coincide(String(o.value), provincia))) {
+			provincia = '';
+		}
+	});
+
+	$effect(() => {
+		if (!$catalogoStore.loaded) return;
+		if (distrito && !distritosDisponibles.some((o) => coincide(String(o.value), distrito))) {
+			distrito = '';
+		}
+	});
+
+	const codigoUbigeo = $derived.by(() => {
+		if (!departamento || !provincia || !distrito) return undefined;
+		return $catalogoStore.ubigeos.find(
+			(u) =>
+				coincide(u.departamento, departamento) &&
+				coincide(u.provincia, provincia) &&
+				coincide(u.distrito, distrito)
+		)?.codigo;
+	});
+
+	$effect(() => {
+		const codigo = codigoUbigeo;
+		if (codigo && codigo !== untrack(() => ubigeo)) {
+			ubigeo = codigo;
+		}
+	});
 
 	function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
@@ -87,24 +140,47 @@
 			placeholder="Mi Tienda (opcional)"
 		/>
 
-		<Input
-			id="departamento"
-			type="text"
-			bind:value={departamento}
-			label="Departamento"
-			placeholder="Lima"
-			required
-		/>
+		<div class="grid gap-4 md:col-span-2 md:grid-cols-3">
+			<Select
+				id="departamento"
+				label="Departamento"
+				bind:value={departamento}
+				options={$departamentosOptions}
+				placeholder="Seleccionar"
+				required
+			/>
+			<Select
+				id="provincia"
+				label="Provincia"
+				bind:value={provincia}
+				options={provinciasDisponibles}
+				disabled={!departamento}
+				placeholder="Seleccionar"
+				required
+			/>
+			<Select
+				id="distrito"
+				label="Distrito"
+				bind:value={distrito}
+				options={distritosDisponibles}
+				disabled={!provincia}
+				placeholder="Seleccionar"
+				required
+			/>
+		</div>
 
 		<div class="md:col-span-2">
 			<Input
 				id="direccion"
 				type="text"
 				bind:value={direccion}
-				label="Dirección fiscal"
-				placeholder="Av. Javier Prado Este 123, San Isidro"
+				label="Dirección fiscal (vía)"
+				placeholder="Av. Javier Prado Este 123"
 				required
 			/>
+			<p class="mt-1 text-xs text-brand-text-secondary">
+				El comprobante mostrará la vía, el distrito, la provincia y el departamento.
+			</p>
 		</div>
 
 		<Input
@@ -125,15 +201,20 @@
 			validation="email"
 		/>
 
-		<Input
-			id="ubigeo"
-			type="text"
-			bind:value={ubigeo}
-			label="Ubigeo"
-			placeholder="150101 (Código INEI de 6 dígitos)"
-			maxlength={6}
-			validation="ubigeo"
-		/>
+		<div>
+			<Input
+				id="ubigeo"
+				type="text"
+				bind:value={ubigeo}
+				label="Ubigeo"
+				placeholder="150101 (Código INEI de 6 dígitos)"
+				maxlength={6}
+				validation="ubigeo"
+			/>
+			<p class="mt-1 text-xs text-brand-text-secondary">
+				Se completa automáticamente al elegir departamento, provincia y distrito.
+			</p>
+		</div>
 
 		<!-- SECCIÓN CREDENCIALES SUNAT -->
 		<div class="mt-4 border-t border-brand-border pt-6 md:col-span-2">

@@ -17,6 +17,7 @@
 	import { icbperStore } from '$lib/features/settings';
 	import { customersStore } from '$lib/features/customers';
 	import { tenantStore } from '$lib/features/tenant';
+	import { formatearDireccionFiscal } from '$lib/features/company';
 	import { voucherConfigStore, toIsoFecha, toIsoFechaHora } from '../state/voucherContext';
 	import { validateField, type ValidationName } from '$lib/components/core/validation';
 	import {
@@ -240,7 +241,7 @@
 				emisor_ruc: tenant!.ruc,
 				emisor_razon_social: tenant!.razon_social,
 				emisor_ubigeo: tenant!.ubigeo || '',
-				emisor_direccion: tenant!.direccion,
+				emisor_direccion: formatearDireccionFiscal(tenant),
 				receptor_tipo_doc: voucherData.cliente?.tipoDocumento || '0',
 				receptor_num_doc: voucherData.cliente?.numeroDocumento || '0',
 				tipo_operacion: config.tipoOperacion || '0101',

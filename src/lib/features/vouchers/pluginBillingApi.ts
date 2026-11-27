@@ -1,5 +1,6 @@
 import { get } from 'svelte/store';
 import { tenantStore } from '$lib/features/tenant';
+import { formatearDireccionFiscal } from '$lib/features/company';
 import { voucherClient } from './api';
 import { getCompanyCertificate } from './certificateHelper';
 import type { Voucher, VoucherItem } from './types';
@@ -227,7 +228,7 @@ export const pluginBillingApi = {
 			emisor_ruc: tenant.ruc,
 			emisor_razon_social: tenant.razon_social ?? 'EMPRESA',
 			emisor_ubigeo: tenant.ubigeo ?? '150101',
-			emisor_direccion: tenant.direccion ?? '',
+			emisor_direccion: formatearDireccionFiscal(tenant),
 			receptor_tipo_doc: receptorTipoDoc,
 			receptor_num_doc: receptorNumDoc,
 			tipo_operacion: '0101',

@@ -1,5 +1,6 @@
 import { get } from 'svelte/store';
 import { tenantStore } from '$lib/features/tenant';
+import { formatearDireccionFiscal } from '$lib/features/company';
 import { resolveCompanyLogoUrl } from '$lib/features/companyLogo';
 import { draftsApi } from '$lib/core/drafts/api';
 import type { Borrador, BorradorTipo } from '$lib/core/drafts/types';
@@ -125,7 +126,7 @@ export async function borradorToPrintable(
 		empresa: {
 			ruc: tenant?.ruc ?? '',
 			razon_social: tenant?.razon_social ?? 'EMPRESA',
-			direccion: tenant?.direccion ?? '',
+			direccion: formatearDireccionFiscal(tenant),
 			ubigeo: tenant?.ubigeo ?? '',
 			telefono: tenant?.telefono ?? undefined,
 			email: tenant?.email ?? undefined,

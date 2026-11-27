@@ -54,21 +54,35 @@ export const viewRoutes: Record<string, VistaResuelta> = {
 };
 
 import { get } from 'svelte/store';
-import { pluginViews } from '$lib/core/plugins';
+import { pluginRegistry, pluginViews } from '$lib/core/plugins';
+import { datosVistaPlugin, pluginIdDelDetalle } from '$lib/core/plugins/ids';
+import { vistaUnicaPorNombre } from '$lib/core/plugins/seleccion';
 import PluginDetailView from '../features/plugins/PluginDetailView.svelte';
 
 export function resolveView(tabId: string): VistaResuelta | null {
 	if (viewRoutes[tabId]) return viewRoutes[tabId];
 
-	if (tabId.startsWith('plugin-detail:')) {
-		const pluginId = tabId.replace('plugin-detail:', '');
+	const detalle = pluginIdDelDetalle(tabId);
+	if (detalle) {
 		return {
 			componente: PluginDetailView,
-			props: { pluginId }
+			props: { pluginId: detalle }
 		};
 	}
 
-	const pv = get(pluginViews).find((v) => v.nombre === tabId);
+	const vista = datosVistaPlugin(tabId);
+	if (vista) {
+		const pv = get(pluginRegistry)
+			.get(vista.pluginId)
+			?.vistas.find((v) => v.id === vista.vistaId);
+		if (pv) {
+			return { componente: pv.vista, props: pv.props ?? {} };
+		}
+	}
+
+	// Compatibilidad con navegaciones programáticas que solo indican el nombre
+	// visible. Si dos plugins repiten ese nombre, no se adivina cuál abrir.
+	const pv = vistaUnicaPorNombre(get(pluginViews), tabId);
 	if (pv) {
 		return {
 			componente: pv.vista,

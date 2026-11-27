@@ -1,8 +1,10 @@
 <script lang="ts">
+	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+
 	export interface TabItem {
 		label: string;
 		value: string;
-		title?: string;
+		hint?: string;
 		disabled?: boolean;
 	}
 
@@ -39,19 +41,23 @@
 	style={`grid-template-columns: repeat(${Math.max(items.length, 1)}, minmax(0, 1fr));`}
 >
 	{#each items as item (item.value)}
-		<button
-			type="button"
-			class="cursor-pointer font-bold transition-colors {buttonClass} {value === item.value
-				? 'bg-cyan-500 text-black'
-				: 'text-brand-text-secondary bg-brand-bg-secondary hover:text-brand-text-primary'} {item.disabled
-				? 'cursor-not-allowed opacity-40'
-				: ''}"
-			onclick={() => handleSelect(item)}
-			title={item.title ?? item.label}
-			aria-pressed={value === item.value}
-			disabled={item.disabled}
+		<Hint
+			text={item.hint ?? item.label}
+			containerClass="min-w-0 {item.disabled ? 'cursor-not-allowed' : ''}"
 		>
-			{item.label}
-		</button>
+			<button
+				type="button"
+				class="w-full font-bold transition-colors {buttonClass} {value === item.value
+					? 'bg-cyan-500 text-black'
+					: 'bg-brand-bg-secondary text-brand-text-secondary hover:text-brand-text-primary'} {item.disabled
+					? 'pointer-events-none opacity-40'
+					: 'cursor-pointer'}"
+				onclick={() => handleSelect(item)}
+				aria-pressed={value === item.value}
+				disabled={item.disabled}
+			>
+				{item.label}
+			</button>
+		</Hint>
 	{/each}
 </div>

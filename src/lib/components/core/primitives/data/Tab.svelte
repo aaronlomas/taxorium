@@ -1,8 +1,10 @@
 <script lang="ts">
+	import Hint from './Hint.svelte';
+
 	export interface TabItem {
 		label: string;
 		value: string;
-		title?: string;
+		hint?: string;
 		disabled?: boolean;
 	}
 
@@ -45,19 +47,20 @@
 		: undefined}
 >
 	{#each items as item (item.value)}
-		<button
-			type="button"
-			class="cursor-pointer font-bold transition-colors {buttonClass} {value === item.value
-				? 'bg-blue-500 text-brand-text-white'
-				: 'text-brand-text-secondary bg-brand-bg-secondary hover:text-brand-text-primary'} {item.disabled
-				? 'cursor-not-allowed opacity-40 transform-gpu'
-				: ''}"
-			onclick={() => handleSelect(item)}
-			title={item.title ?? item.label}
-			aria-pressed={value === item.value}
-			disabled={item.disabled}
-		>
-			{item.label}
-		</button>
+		<Hint text={item.hint ?? item.label} side="bottom" containerClass="min-w-0">
+			<button
+				type="button"
+				class="w-full cursor-pointer font-bold transition-colors {buttonClass} {value === item.value
+					? 'bg-blue-500 text-brand-text-white'
+					: 'bg-brand-bg-secondary text-brand-text-secondary hover:text-brand-text-primary'} {item.disabled
+					? 'transform-gpu cursor-not-allowed opacity-40'
+					: ''}"
+				onclick={() => handleSelect(item)}
+				aria-pressed={value === item.value}
+				disabled={item.disabled}
+			>
+				{item.label}
+			</button>
+		</Hint>
 	{/each}
 </div>

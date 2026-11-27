@@ -48,6 +48,8 @@
 		razonSocial: '',
 		nombreComercial: '',
 		departamento: '',
+		provincia: '',
+		distrito: '',
 		direccion: '',
 		telefono: '',
 		email: '',
@@ -132,6 +134,8 @@
 			nombre_comercial: companyData.nombreComercial.trim() || null,
 			direccion: companyData.direccion.trim(),
 			departamento: companyData.departamento.trim() || null,
+			provincia: companyData.provincia.trim() || null,
+			distrito: companyData.distrito.trim() || null,
 			telefono: companyData.telefono.trim() || null,
 			email: companyData.email.trim() || null,
 			ubigeo: companyData.ubigeo.trim() || null,
@@ -144,6 +148,16 @@
 
 	async function handleCreateAccount() {
 		resetMessages();
+
+		if (!companyData.direccion.trim()) {
+			errorMsg = 'La dirección fiscal es obligatoria.';
+			return;
+		}
+		if (!companyData.departamento || !companyData.provincia || !companyData.distrito) {
+			errorMsg = 'Selecciona el departamento, la provincia y el distrito del domicilio fiscal.';
+			return;
+		}
+
 		loading = true;
 
 		try {
@@ -180,6 +194,8 @@
 				razonSocial: '',
 				nombreComercial: '',
 				departamento: '',
+				provincia: '',
+				distrito: '',
 				direccion: '',
 				telefono: '',
 				email: '',
@@ -293,6 +309,8 @@
           bind:razonSocial={companyData.razonSocial}
           bind:nombreComercial={companyData.nombreComercial}
           bind:departamento={companyData.departamento}
+          bind:provincia={companyData.provincia}
+          bind:distrito={companyData.distrito}
           bind:direccion={companyData.direccion}
           bind:telefono={companyData.telefono}
           bind:email={companyData.email}

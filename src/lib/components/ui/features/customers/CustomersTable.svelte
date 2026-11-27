@@ -10,6 +10,7 @@
 		customersStore,
 		editingCustomer,
 		customerClient,
+		esClienteVarios,
 		exportCustomerImportTemplate,
 		importCustomersFromFile,
 		type Customer,
@@ -265,22 +266,26 @@
 							{@render cell({ children: cellVal })}
 						{/each}
 						{#snippet cellActions()}
-							<div class="flex items-center justify-center gap-2">
-								<button
-									class="cursor-pointer text-neutral-400 transition-colors hover:text-blue-400"
-									onclick={() => handleEdit(customer)}
-									title="Editar"
-								>
-									<IconEdit size={16} />
-								</button>
-								<button
-									class="cursor-pointer text-neutral-400 transition-colors hover:text-red-400"
-									onclick={() => handleDelete(customer.id, customer.nombre)}
-									title="Eliminar"
-								>
-									<IconTrash size={16} />
-								</button>
-							</div>
+							{#if esClienteVarios(customer)}
+								<span class="text-xs text-brand-text-secondary">Del sistema</span>
+							{:else}
+								<div class="flex items-center justify-center gap-2">
+									<button
+										class="cursor-pointer text-neutral-400 transition-colors hover:text-blue-400"
+										onclick={() => handleEdit(customer)}
+										title="Editar"
+									>
+										<IconEdit size={16} />
+									</button>
+									<button
+										class="cursor-pointer text-neutral-400 transition-colors hover:text-red-400"
+										onclick={() => handleDelete(customer.id, customer.nombre)}
+										title="Eliminar"
+									>
+										<IconTrash size={16} />
+									</button>
+								</div>
+							{/if}
 						{/snippet}
 						{@render cell({ children: cellActions })}
 					{/snippet}

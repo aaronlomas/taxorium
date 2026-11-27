@@ -2,6 +2,9 @@
 	import type {
 		PrintableInvoiceData,
 		FooterLayout,
+		LogoAlignX,
+		LogoAlignY,
+		LogoFit,
 		LogoPosition,
 		LogoShape,
 		LogoSize,
@@ -24,6 +27,10 @@
 		logoPosition?: LogoPosition;
 		logoShape?: LogoShape;
 		logoSize?: LogoSize;
+		logoFit?: LogoFit;
+		logoAlignX?: LogoAlignX;
+		logoAlignY?: LogoAlignY;
+		logoBordered?: boolean;
 		logoWidth?: number;
 		logoHeight?: number;
 		textHeaderLayout?: TextHeaderLayout;
@@ -38,6 +45,10 @@
 		logoPosition = $bindable('top' as LogoPosition),
 		logoShape = $bindable('circle' as LogoShape),
 		logoSize = $bindable('md' as LogoSize),
+		logoFit = $bindable('cover' as LogoFit),
+		logoAlignX = $bindable('center' as LogoAlignX),
+		logoAlignY = $bindable('center' as LogoAlignY),
+		logoBordered = $bindable(true),
 		logoWidth = $bindable<number | undefined>(undefined),
 		logoHeight = $bindable<number | undefined>(undefined),
 		textHeaderLayout = $bindable<TextHeaderLayout>(),
@@ -69,6 +80,10 @@
 				bind:logoPosition
 				bind:logoShape
 				bind:logoSize
+				bind:logoFit
+				bind:logoAlignX
+				bind:logoAlignY
+				bind:logoBordered
 				bind:logoWidth
 				bind:logoHeight
 			/>

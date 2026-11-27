@@ -13,11 +13,7 @@ const config = {
 			fallback: 'index.html',
 			precompress: false,
 			strict: false
-		}),
-		alias: {
-			'tx-pl-restaurant': '/home/us-dala/Escritorio/tx-pl-restaurant/src',
-			'tx-pl-restaurant/*': '/home/us-dala/Escritorio/tx-pl-restaurant/src/*'
-		}
+		})
 	}
 };
 

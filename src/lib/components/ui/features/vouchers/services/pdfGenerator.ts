@@ -23,6 +23,7 @@ import type { PrintableInvoiceData } from '../../print/invoice/invoiceTypes';
 import { getTemplateKindForVoucher, readStoredLogoLayout } from '../../print/invoice/logoLayout';
 import { readStoredTextHeaderLayout } from '../../print/invoice/textHeaderLayout';
 import type { CreateVoucherPayload } from '$lib/features/vouchers';
+import { clienteTieneDocumento } from '$lib/features/customers';
 import { resolveCompanyLogoUrl } from '$lib/features/companyLogo';
 import { formatAmountInWords } from '../../print/invoice/amountToText';
 
@@ -69,6 +70,10 @@ export function mapToPrintableData(
 	format: PaperFormat,
 	hashCpe?: string
 ): PrintableInvoiceData {
+	const conDocumento =
+		data.cliente !== null &&
+		clienteTieneDocumento(data.cliente.tipoDocumento, data.cliente.numeroDocumento);
+
 	return {
 		formato: format === 'ticket80mm' ? 'TICKET' : 'A4',
 		tipo_comprobante: data.tipoComprobanteLabel,
@@ -90,20 +95,23 @@ export function mapToPrintableData(
 		},
 		cliente: data.cliente
 			? {
-					tipo_doc:
-						data.cliente.tipoDocumento === '6'
+					tipo_doc: !conDocumento
+						? '-'
+						: data.cliente.tipoDocumento === '6'
 							? 'RUC'
 							: data.cliente.tipoDocumento === '4'
 								? 'RUC Ext.'
-								: 'DNI',
-					num_doc: data.cliente.numeroDocumento,
+								: data.cliente.tipoDocumento === '7'
+									? 'Pasaporte'
+									: 'DNI',
+					num_doc: conDocumento ? data.cliente.numeroDocumento : '',
 					nombre_o_razon_social: data.cliente.nombre,
 					direccion: data.cliente.direccion
 				}
 			: {
-					tipo_doc: 'DNI',
-					num_doc: '00000000',
-					nombre_o_razon_social: 'Clientes Varios'
+					tipo_doc: '-',
+					num_doc: '',
+					nombre_o_razon_social: 'CLIENTES VARIOS'
 				},
 		items: data.items.map((i) => ({
 			cantidad: i.cantidad,
@@ -119,11 +127,14 @@ export function mapToPrintableData(
 			exonerado: data.opExoneradas,
 			inafecto: data.opInafectas,
 			gratuito: data.opGratuitas,
+			icbper: data.icbper,
 			total: data.total,
 			total_letras: formatAmountInWords(data.total, data.moneda)
 		},
 		forma_pago: [data.metodoPago, data.condicionPago].filter(Boolean).join(' - '),
 		estado_pago: ESTADO_PAGO_LABEL[data.estadoPago] ?? data.estadoPago,
+		// El textarea puede quedar con espacios: solo se muestra si hay texto real.
+		info_adicional: data.infoAdicional?.trim() || undefined,
 		// Digest calculado sin registrar el comprobante (vista previa) o el real
 		// que devuelve el backend al confirmar. Sin él no se dibuja el QR.
 		hash_cpe: hashCpe

@@ -77,7 +77,7 @@
 				{#if elemento.icono}
 					<elemento.icono size={20} stroke={1.5} class={getIconClass(isActive)} />
 				{/if}
-				<span class="text-sm font-medium">{elemento.nombre}</span>
+				<span class="text-sm font-medium">{elemento.titulo ?? elemento.nombre}</span>
 			</div>
 
 			{#if isGroup}
