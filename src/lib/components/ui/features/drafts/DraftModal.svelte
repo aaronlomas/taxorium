@@ -157,7 +157,11 @@
 		if (clienteNumDoc.trim()) {
 			const regla = clienteTipoDoc === '6' ? 'ruc' : 'dni';
 			if (!isValidField(regla, clienteNumDoc)) {
-				avisar(`El número de ${clienteTipoDoc === '6' ? 'RUC' : 'DNI'} no es válido.`, 'Validación', 'warning');
+				avisar(
+					`El número de ${clienteTipoDoc === '6' ? 'RUC' : 'DNI'} no es válido.`,
+					'Validación',
+					'warning'
+				);
 				return false;
 			}
 		}
@@ -364,12 +368,7 @@
 </Modal>
 
 {#if aviso}
-	<Notifier
-		isOpen={true}
-		tone={aviso.tone}
-		title={aviso.title}
-		onClose={() => (aviso = null)}
-	>
+	<Notifier isOpen={true} tone={aviso.tone} title={aviso.title} onClose={() => (aviso = null)}>
 		{aviso.texto}
 	</Notifier>
 {/if}

@@ -86,12 +86,85 @@ export interface CompanySalesDataLayout {
 	/** Tamaño de la fecha, DNI, cliente, dirección, etc. en px. */
 	size?: number;
 	bold?: boolean;
+	/** Tamaño de la etiqueta "Observaciones" en px. */
+	observacionesTitleSize?: number;
+	observacionesTitleBold?: boolean;
+	/** Tamaño del texto de observaciones (`info_adicional`) en px. */
+	observacionesContentSize?: number;
+	observacionesContentBold?: boolean;
 }
 
 /** Configuración resuelta de los datos de venta, sin valores opcionales. */
 export interface SalesDataLayout {
 	size: number;
 	bold: boolean;
+	observacionesTitleSize: number;
+	observacionesTitleBold: boolean;
+	observacionesContentSize: number;
+	observacionesContentBold: boolean;
+}
+
+/** Configuración editable del detalle de venta (valores ausentes = estándar). */
+export interface CompanySalesDetailsLayout {
+	/** Tamaño de la fila de columnas en px. */
+	columnsSize?: number;
+	columnsBold?: boolean;
+	/** Tamaño de las filas de productos en px. */
+	contentSize?: number;
+	contentBold?: boolean;
+}
+
+/** Configuración resuelta del detalle de venta, sin valores opcionales. */
+export interface SalesDetailsLayout {
+	columnsSize: number;
+	columnsBold: boolean;
+	contentSize: number;
+	contentBold: boolean;
+}
+
+/** Configuración editable de la tabla de totales (valores ausentes = estándar). */
+export interface CompanyTotalsLayout {
+	subtotalSize?: number;
+	subtotalBold?: boolean;
+	descuentoSize?: number;
+	descuentoBold?: boolean;
+	gratuitoSize?: number;
+	gratuitoBold?: boolean;
+	inafectoSize?: number;
+	inafectoBold?: boolean;
+	gravadoSize?: number;
+	gravadoBold?: boolean;
+	exoneradoSize?: number;
+	exoneradoBold?: boolean;
+	igvSize?: number;
+	igvBold?: boolean;
+	/** Importe total del comprobante. */
+	totalSize?: number;
+	totalBold?: boolean;
+	icbperSize?: number;
+	icbperBold?: boolean;
+}
+
+/** Configuración resuelta de la tabla de totales, sin valores opcionales. */
+export interface TotalsLayout {
+	subtotalSize: number;
+	subtotalBold: boolean;
+	descuentoSize: number;
+	descuentoBold: boolean;
+	gratuitoSize: number;
+	gratuitoBold: boolean;
+	inafectoSize: number;
+	inafectoBold: boolean;
+	gravadoSize: number;
+	gravadoBold: boolean;
+	exoneradoSize: number;
+	exoneradoBold: boolean;
+	igvSize: number;
+	igvBold: boolean;
+	totalSize: number;
+	totalBold: boolean;
+	icbperSize: number;
+	icbperBold: boolean;
 }
 
 /** Alineación horizontal del código QR en el pie del ticket. */
@@ -117,14 +190,19 @@ export interface PrintCompanyData {
 	ruc: string;
 	razon_social: string;
 	direccion: string;
+	/** Sede del emisor mostrada a la izquierda de la dirección, p. ej. '0000 - Oficina Principal'. */
+	sede?: string;
 	ubigeo: string;
 	telefono?: string;
+	telefono2?: string;
 	email?: string;
 	logo_url?: string;
 	logo_layout?: CompanyLogoLayout;
 	text_header_layout?: CompanyTextHeaderLayout;
 	voucher_fringe_layout?: CompanyVoucherFringeLayout;
 	sales_data_layout?: CompanySalesDataLayout;
+	sales_details_layout?: CompanySalesDetailsLayout;
+	totals_layout?: CompanyTotalsLayout;
 	footer_layout?: CompanyFooterLayout;
 }
 

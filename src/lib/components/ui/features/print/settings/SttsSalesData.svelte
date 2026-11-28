@@ -50,6 +50,14 @@
 	const updateBold = (event: Event) => {
 		update({ bold: (event.currentTarget as HTMLInputElement).checked });
 	};
+
+	const updateObservacionesSize = (
+		key: 'observacionesTitleSize' | 'observacionesContentSize',
+		value: number | string
+	) => {
+		const parsed = Number(value);
+		if (Number.isFinite(parsed) && parsed > 0) update({ [key]: parsed });
+	};
 </script>
 
 <div
@@ -75,6 +83,45 @@
 				class="self-end"
 				checked={current.bold}
 				onchange={updateBold}
+			/>
+		</div>
+		<span class="col-span-2 font-bold text-brand-text-primary">Observaciones</span>
+		<PropertyInput
+			label="título"
+			min={8}
+			max={72}
+			step={1}
+			value={current.observacionesTitleSize}
+			onChange={(value) => updateObservacionesSize('observacionesTitleSize', value)}
+		/>
+		<div class="flex justify-end">
+			<Check
+				label="Negrita"
+				block={true}
+				variant="cyan"
+				class="self-end"
+				checked={current.observacionesTitleBold}
+				onchange={(event) =>
+					update({ observacionesTitleBold: (event.currentTarget as HTMLInputElement).checked })}
+			/>
+		</div>
+		<PropertyInput
+			label="Contenido"
+			min={8}
+			max={72}
+			step={1}
+			value={current.observacionesContentSize}
+			onChange={(value) => updateObservacionesSize('observacionesContentSize', value)}
+		/>
+		<div class="flex justify-end">
+			<Check
+				label="Negrita"
+				block={true}
+				variant="cyan"
+				class="self-end"
+				checked={current.observacionesContentBold}
+				onchange={(event) =>
+					update({ observacionesContentBold: (event.currentTarget as HTMLInputElement).checked })}
 			/>
 		</div>
 	</div>

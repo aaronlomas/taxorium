@@ -5,8 +5,8 @@
 	import SttsCash from './SttsCash.svelte';
 </script>
 
-<div class="flex flex-col gap-2 w-full p-2 bg-brand-bg-primary">
-	<h1 class="border-b border-brand-border text-brand-text-primary uppercase font-bold">
+<div class="flex w-full flex-col gap-2 bg-brand-bg-primary p-2">
+	<h1 class="border-b border-brand-border font-bold text-brand-text-primary uppercase">
 		Configuración Avanzada de Negocio
 	</h1>
 	<SttsSeries />

@@ -16,12 +16,7 @@
 		tipoDefault?: 'ingreso' | 'egreso';
 	}
 
-	let {
-		isOpen = $bindable(false),
-		onClose,
-		sesionId,
-		tipoDefault = 'ingreso'
-	}: Props = $props();
+	let { isOpen = $bindable(false), onClose, sesionId, tipoDefault = 'ingreso' }: Props = $props();
 
 	let tipo = $state<'ingreso' | 'egreso'>('ingreso');
 	let metodoPago = $state('Efectivo');
@@ -69,7 +64,8 @@
 		error = null;
 
 		try {
-			const usuario = $sellerAuth?.nombres || $sellerAuth?.usuario || $auth?.user?.email || 'Administrador';
+			const usuario =
+				$sellerAuth?.nombres || $sellerAuth?.usuario || $auth?.user?.email || 'Administrador';
 			await cashStore.registrarMovimiento({
 				sesion_id: sesionId,
 				tipo,
@@ -89,13 +85,17 @@
 	}
 </script>
 
-<Modal bind:isOpen {onClose} title={tipo === 'ingreso' ? 'Registrar Ingreso a Caja' : 'Registrar Egreso de Caja'}>
+<Modal
+	bind:isOpen
+	{onClose}
+	title={tipo === 'ingreso' ? 'Registrar Ingreso a Caja' : 'Registrar Egreso de Caja'}
+>
 	<div class="grid w-130 max-w-full gap-4 p-4 text-sm">
 		<!-- Selector de tipo visual -->
 		<div class="grid grid-cols-2 gap-2">
 			<button
 				type="button"
-				class="flex items-center bg-emerald-800 cursor-pointer justify-center gap-2 rounded-md p-2 font-medium text-white hover:bg-emerald-700"
+				class="flex cursor-pointer items-center justify-center gap-2 rounded-md bg-emerald-800 p-2 font-medium text-white hover:bg-emerald-700"
 				onclick={() => (tipo = 'ingreso')}
 			>
 				<IconTrendingUp size={18} class="text-emerald-400" />
@@ -104,7 +104,7 @@
 
 			<button
 				type="button"
-				class="flex items-center bg-rose-800 cursor-pointer justify-center gap-2 rounded-md p-2.5 font-medium text-white hover:bg-rose-700"
+				class="flex cursor-pointer items-center justify-center gap-2 rounded-md bg-rose-800 p-2.5 font-medium text-white hover:bg-rose-700"
 				onclick={() => (tipo = 'egreso')}
 			>
 				<IconTrendingDown size={18} class="text-rose-400" />
@@ -135,14 +135,17 @@
 			<Input
 				id="motivoMovimiento"
 				label="Motivo o Concepto"
-				placeholder={tipo === 'ingreso' ? 'Ej. Aporte de cambio extra, cobro menor' : 'Ej. Compra de insumos de limpieza, pago de flete'}
+				placeholder={tipo === 'ingreso'
+					? 'Ej. Aporte de cambio extra, cobro menor'
+					: 'Ej. Compra de insumos de limpieza, pago de flete'}
 				bind:value={motivo}
 			/>
 		</div>
 
 		{#if error}
-			<div class="flex gap-1 items-end rounded px-3 py-2 text-xs text-brand-text-error">
-				<IconX size={14}/> {error}
+			<div class="flex items-end gap-1 rounded px-3 py-2 text-xs text-brand-text-error">
+				<IconX size={14} />
+				{error}
 			</div>
 		{/if}
 
@@ -159,10 +162,13 @@
 				disabled={cargando}
 			>
 				{#snippet children()}
-					{cargando ? 'Guardando...' : tipo === 'ingreso' ? 'Registrar Ingreso' : 'Registrar Salida'}
+					{cargando
+						? 'Guardando...'
+						: tipo === 'ingreso'
+							? 'Registrar Ingreso'
+							: 'Registrar Salida'}
 				{/snippet}
 			</Button>
 		</div>
 	</div>
 </Modal>
-

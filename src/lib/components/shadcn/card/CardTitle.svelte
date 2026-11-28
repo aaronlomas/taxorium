@@ -9,7 +9,6 @@
 	}: { class?: string; children?: Snippet; [key: string]: unknown } = $props();
 </script>
 
-<div class={cn('font-semibold leading-none tracking-tight', className)} {...restProps}>
+<div class={cn('leading-none font-semibold tracking-tight', className)} {...restProps}>
 	{@render children?.()}
 </div>
-

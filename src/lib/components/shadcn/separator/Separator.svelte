@@ -5,8 +5,7 @@
 		class: className = '',
 		orientation = 'horizontal',
 		...restProps
-	}: { class?: string; orientation?: 'horizontal' | 'vertical'; [key: string]: unknown } =
-		$props();
+	}: { class?: string; orientation?: 'horizontal' | 'vertical'; [key: string]: unknown } = $props();
 </script>
 
 <div
@@ -18,4 +17,3 @@
 	)}
 	{...restProps}
 ></div>
-

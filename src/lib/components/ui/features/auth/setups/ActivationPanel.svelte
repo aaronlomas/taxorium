@@ -28,17 +28,17 @@
 	}
 </script>
 
-<div class="w-60 flex flex-col gap-2 p-2 bg-brand-bg-primary rounded-md">
+<div class="flex w-60 flex-col gap-2 rounded-md bg-brand-bg-primary p-2">
 	<!-- Header -->
 	<div class="flex items-center gap-3 border-b border-brand-border pb-3">
-		<div
-			class="flex items-center justify-center rounded-full border border-brand-border p-2"
-		>
-			<IconKey size={16}/>
+		<div class="flex items-center justify-center rounded-full border border-brand-border p-2">
+			<IconKey size={16} />
 		</div>
 		<div>
 			<h2 class="mb-0.5 text-sm font-bold text-brand-text-primary">Requiere Activación</h2>
-			<p class="text-xs text-brand-text-secondary">Ingresa la licencia / <a href="#" class="text-blue-400 hover:underline">Solicitar</a></p>
+			<p class="text-xs text-brand-text-secondary">
+				Ingresa la licencia / <a href="#" class="text-blue-400 hover:underline">Solicitar</a>
+			</p>
 		</div>
 	</div>
 
@@ -62,11 +62,8 @@
 			disabled={$licenseStore.activating}
 		/>
 		<div class="flex items-center justify-between">
-		
 			<span
-				class="text-xs {licenseKey.length === 19
-					? 'text-blue-400'
-					: 'text-brand-text-secondary'}"
+				class="text-xs {licenseKey.length === 19 ? 'text-blue-400' : 'text-brand-text-secondary'}"
 			>
 				{licenseKey.length}/19
 			</span>
@@ -86,7 +83,14 @@
 			role="alert"
 			class="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/8 px-3 py-1.5 text-xs leading-relaxed text-red-300"
 		>
-			<svg width="14" height="14" fill="none" class="mt-px shrink-0" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5"/><path stroke="currentColor" stroke-linecap="round" stroke-width="1.5" d="M8 5v4m0 2v.5"/></svg>
+			<svg width="14" height="14" fill="none" class="mt-px shrink-0" viewBox="0 0 16 16"
+				><circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" /><path
+					stroke="currentColor"
+					stroke-linecap="round"
+					stroke-width="1.5"
+					d="M8 5v4m0 2v.5"
+				/></svg
+			>
 			{$licenseStore.error}
 		</div>
 	{/if}

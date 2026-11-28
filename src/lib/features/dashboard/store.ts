@@ -36,4 +36,3 @@ function createDashboardStore() {
 }
 
 export const dashboardStore = createDashboardStore();
-

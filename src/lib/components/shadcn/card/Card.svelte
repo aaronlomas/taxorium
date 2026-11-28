@@ -9,6 +9,9 @@
 	}: { class?: string; children?: Snippet; [key: string]: unknown } = $props();
 </script>
 
-<div class={cn('bg-card text-card-foreground rounded-xl border shadow-sm', className)} {...restProps}>
+<div
+	class={cn('bg-card text-card-foreground rounded-xl border shadow-sm', className)}
+	{...restProps}
+>
 	{@render children?.()}
 </div>

@@ -17,8 +17,6 @@
 	const activeTemplate = $derived(getTemplateKindFromPrintable(data));
 	/** Clientes Varios no tiene DNI: no se imprime la fila del documento. */
 	const conDocumento = $derived(clienteTieneDocumento(data.cliente.tipo_doc, data.cliente.num_doc));
-	/** La información adicional solo aparece si el usuario escribió algo. */
-	const observaciones = $derived(data.info_adicional?.trim() ?? '');
 	const resolvedSalesData = $derived(
 		salesDataLayout ??
 			resolveSalesDataLayout(
@@ -27,12 +25,20 @@
 				data.empresa.sales_data_layout
 			)
 	);
+	/** La información adicional solo aparece si el usuario escribió algo. */
+	const observaciones = $derived(data.info_adicional?.trim() ?? '');
 
 	const sectionStyle = $derived(
 		`font-size: ${resolvedSalesData.size}px; font-weight: ${resolvedSalesData.bold ? 700 : 400};`
 	);
 	/** Las etiquetas A4 conservan su peso semibold cuando la negrita está desactivada. */
 	const labelStyle = $derived(`font-weight: ${resolvedSalesData.bold ? 700 : 600};`);
+	const observacionesTitleStyle = $derived(
+		`font-size: ${resolvedSalesData.observacionesTitleSize}px; font-weight: ${resolvedSalesData.observacionesTitleBold ? 700 : activeTemplate === 'ticket' ? 500 : 600};`
+	);
+	const observacionesContentStyle = $derived(
+		`font-size: ${resolvedSalesData.observacionesContentSize}px; font-weight: ${resolvedSalesData.observacionesContentBold ? 700 : 400};`
+	);
 </script>
 
 {#if data.formato === 'TICKET'}
@@ -54,21 +60,25 @@
 			<p>Dirección:</p>
 			<p>{data.cliente.direccion}</p>
 		{/if}
-    <p>Forma de Pago:</p>
-    <p>{data.forma_pago ?? '-'}</p>
-    {#if data.metadatos && data.metadatos.length > 0}
-      {#each data.metadatos as meta}
-        <p>{meta.label}:</p>
-        <p>{meta.value}</p>
-      {/each}
-    {/if}
-    {#if data.estado_pago}
-      <p>Estado:</p>
-      <p>{data.estado_pago}</p>
-    {/if}
+		<p>Forma de Pago:</p>
+		<p>{data.forma_pago ?? '-'}</p>
+		{#if data.metadatos && data.metadatos.length > 0}
+			{#each data.metadatos as meta}
+				<p>{meta.label}:</p>
+				<p>{meta.value}</p>
+			{/each}
+		{/if}
+		{#if data.estado_pago}
+			<p>Estado:</p>
+			<p>{data.estado_pago}</p>
+		{/if}
 		{#if observaciones}
-			<p class="col-span-2 font-medium">Observaciones:</p>
-			<p class="col-span-2">{observaciones}</p>
+			<p class="col-span-2 mt-1 border-t border-neutral-400" style={observacionesTitleStyle}>
+				Observaciones:
+			</p>
+			<p class="col-span-2 whitespace-pre-line" style={observacionesContentStyle}>
+				{observaciones}
+			</p>
 		{/if}
 		{#if extraInfo}
 			{@render extraInfo(data)}
@@ -99,8 +109,8 @@
 			{/if}
 			{#if observaciones}
 				<p>
-					<span class="font-semibold" style={labelStyle}>Observaciones:</span>
-					{observaciones}
+					<span style={observacionesTitleStyle}>Observaciones:</span>
+					<span class="whitespace-pre-line" style={observacionesContentStyle}>{observaciones}</span>
 				</p>
 			{/if}
 		</div>

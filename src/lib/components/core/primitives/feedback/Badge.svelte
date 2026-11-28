@@ -30,10 +30,9 @@
 
 <span
 	{...rest}
-	class="inline-flex items-center rounded border px-2 py-1 text-xs font-semibold leading-none {variantStyles[
+	class="inline-flex items-center rounded border px-2 py-1 text-xs leading-none font-semibold {variantStyles[
 		variant
 	]} {textClass} {className}"
 >
 	{@render children?.()}
 </span>
-

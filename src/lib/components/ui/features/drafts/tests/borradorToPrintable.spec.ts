@@ -69,6 +69,7 @@ describe('borradorToPrintable', () => {
 		expect(printable.formato).toBe('A4');
 		expect(printable.tipo_comprobante).toBe('COTIZACIÓN');
 		expect(printable.serie_correlativo).toBe('COT-0001');
+		expect(printable.empresa.sede).toBe('0000 - Oficina Principal');
 		expect(printable.cliente.nombre_o_razon_social).toBe('ACME SAC');
 		expect(printable.cliente.tipo_doc).toBe('RUC');
 		expect(printable.cliente.num_doc).toBe('20601234567');
@@ -118,4 +119,3 @@ describe('borradorToPrintable', () => {
 		expect(printable.estado_pago).toBe('Aprobado');
 	});
 });
-

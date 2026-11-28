@@ -230,11 +230,7 @@
 
 			<div class="flex items-center gap-2">
 				{#if borrador && onImprimir}
-					<Button
-						variant="secondary"
-						size="sm"
-						onclick={() => onImprimir(borrador)}
-					>
+					<Button variant="secondary" size="sm" onclick={() => onImprimir(borrador)}>
 						<IconPrinter size={14} class="mr-1.5" />
 						Imprimir / Comprobante
 					</Button>

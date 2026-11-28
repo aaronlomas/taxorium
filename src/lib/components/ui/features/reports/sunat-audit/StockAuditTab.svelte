@@ -94,11 +94,7 @@
 			...r,
 			diagnostico: DIAGNOSTICO_CONFIG[r.estado_consistencia]?.label ?? r.estado_consistencia
 		}));
-		const path = await exportData(
-			datosExport,
-			columnasVisibles,
-			'auditoria_consistencia_stock'
-		);
+		const path = await exportData(datosExport, columnasVisibles, 'auditoria_consistencia_stock');
 		if (path) taxoLog.info(`Reporte de consistencia de stock exportado: ${path}`, 'reportes');
 	}
 </script>

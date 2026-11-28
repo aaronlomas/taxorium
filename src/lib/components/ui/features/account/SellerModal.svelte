@@ -69,13 +69,10 @@
 		{/if}
 
 		<div class="mt-2 flex items-center justify-end gap-2 border-t border-brand-border pt-3">
-			<Button type="button" variant="outline" onclick={onClose} disabled={loading}>
-				Cancelar
-			</Button>
+			<Button type="button" variant="outline" onclick={onClose} disabled={loading}>Cancelar</Button>
 			<Button type="submit" disabled={loading}>
 				{loading ? 'Guardando...' : 'Crear Caja'}
 			</Button>
 		</div>
 	</form>
 </Modal>
-

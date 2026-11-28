@@ -142,11 +142,14 @@
 <Modal bind:isOpen {onClose} title="Ajuste de Inventario / Conteo Físico">
 	<form onsubmit={handleSubmit} class="flex flex-col gap-4 p-4 text-brand-text-primary">
 		<p class="text-xs text-brand-text-secondary">
-			Concilia el stock registrado en el sistema con el conteo físico real en estante o almacén (Kardex SUNAT Tabla 12).
+			Concilia el stock registrado en el sistema con el conteo físico real en estante o almacén
+			(Kardex SUNAT Tabla 12).
 		</p>
 
 		{#if error}
-			<div class="rounded-md border border-rose-500/30 bg-rose-950/20 px-3 py-2 text-xs text-rose-300">
+			<div
+				class="rounded-md border border-rose-500/30 bg-rose-950/20 px-3 py-2 text-xs text-rose-300"
+			>
 				{error}
 			</div>
 		{/if}
@@ -154,7 +157,10 @@
 		<div class="flex flex-col gap-3">
 			<!-- Producto -->
 			<div>
-				<label for="select-prod-adjustment" class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase">
+				<label
+					for="select-prod-adjustment"
+					class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase"
+				>
 					Producto *
 				</label>
 				<Select
@@ -190,7 +196,9 @@
 			</div>
 
 			<!-- Resumen comparativo de stock -->
-			<div class="grid grid-cols-3 gap-2 rounded-lg border border-brand-border bg-brand-bg-secondary p-3 text-center text-xs">
+			<div
+				class="grid grid-cols-3 gap-2 rounded-lg border border-brand-border bg-brand-bg-secondary p-3 text-center text-xs"
+			>
 				<div>
 					<span class="block text-brand-text-secondary">Stock Actual</span>
 					<span class="font-mono text-sm font-semibold text-brand-text-primary">
@@ -219,7 +227,10 @@
 
 			{#if modoAjuste === 'conteo'}
 				<div>
-					<label for="num-stock-fisico" class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase">
+					<label
+						for="num-stock-fisico"
+						class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase"
+					>
 						Stock Real Contado en Almacén *
 					</label>
 					<NumberInput
@@ -233,7 +244,10 @@
 				</div>
 			{:else}
 				<div>
-					<label for="num-diferencia" class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase">
+					<label
+						for="num-diferencia"
+						class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase"
+					>
 						Diferencia a aplicar (+ para aumentar, - para reducir) *
 					</label>
 					<NumberInput
@@ -248,7 +262,10 @@
 
 			<!-- Motivo SUNAT -->
 			<div>
-				<label for="select-motivo-adjustment" class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase">
+				<label
+					for="select-motivo-adjustment"
+					class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase"
+				>
 					Tipo Operación SUNAT (Tabla 12)
 				</label>
 				<Select

@@ -19,6 +19,7 @@
 		distrito = $bindable(),
 		direccion = $bindable(),
 		telefono = $bindable(),
+		telefono2 = $bindable(),
 		email = $bindable(),
 		ubigeo = $bindable(),
 		usuarioSol = $bindable(),
@@ -40,6 +41,7 @@
 		distrito: string;
 		direccion: string;
 		telefono: string;
+		telefono2: string;
 		email: string;
 		ubigeo?: string;
 		usuarioSol?: string;
@@ -189,7 +191,14 @@
 			bind:value={telefono}
 			label="Teléfono"
 			placeholder="01-234-5678"
-			validation="telefono"
+		/>
+
+		<Input
+			id="telefono2-empresa"
+			type="tel"
+			bind:value={telefono2}
+			label="Teléfono 2 (opcional)"
+			placeholder="987-654-321"
 		/>
 
 		<Input

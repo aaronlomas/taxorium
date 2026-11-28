@@ -75,4 +75,3 @@ accent: "#f59e0b"
 		expect(extraerTablasSchemaSql(sql)).toEqual(['ambientes_mesas', 'mesas']);
 	});
 });
-

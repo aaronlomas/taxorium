@@ -210,4 +210,3 @@ export function computeHintPosition(options: ComputeHintPositionOptions): Comput
 		align: resolvedAlign
 	};
 }
-

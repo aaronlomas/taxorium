@@ -6,7 +6,7 @@
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import InputTextarea from '$lib/components/core/primitives/forms/InputTextarea.svelte';
-  import SalesModal from '$lib/components/ui/features/sales/SalesModal.svelte';
+	import SalesModal from '$lib/components/ui/features/sales/SalesModal.svelte';
 	import CashCloseModal from '$lib/components/ui/features/cash/CashCloseModal.svelte';
 	import { onMount } from 'svelte';
 	import {

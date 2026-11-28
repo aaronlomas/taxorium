@@ -10,7 +10,9 @@
 		LogoSize,
 		PrintTemplateKind,
 		SalesDataLayout,
+		SalesDetailsLayout,
 		TextHeaderLayout,
+		TotalsLayout,
 		VoucherFringeLayout
 	} from '../invoice/invoiceTypes';
 	import { templateEditor } from '$lib/features/print';
@@ -18,6 +20,8 @@
 	import SttsTextHeader from './SttsTextHeader.svelte';
 	import SttsFringe from './SttsFringe.svelte';
 	import SttsSalesData from './SttsSalesData.svelte';
+	import SttsSalesDetails from './SttsSalesDetails.svelte';
+	import SttsTotals from './SttsTotals.svelte';
 	import SttsFooter from './SttsFooter.svelte';
 	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
 
@@ -36,6 +40,8 @@
 		textHeaderLayout?: TextHeaderLayout;
 		voucherFringeLayout?: VoucherFringeLayout;
 		salesDataLayout?: SalesDataLayout;
+		salesDetailsLayout?: SalesDetailsLayout;
+		totalsLayout?: TotalsLayout;
 		footerLayout?: FooterLayout;
 	}
 
@@ -54,6 +60,8 @@
 		textHeaderLayout = $bindable<TextHeaderLayout>(),
 		voucherFringeLayout = $bindable<VoucherFringeLayout>(),
 		salesDataLayout = $bindable<SalesDataLayout>(),
+		salesDetailsLayout = $bindable<SalesDetailsLayout>(),
+		totalsLayout = $bindable<TotalsLayout>(),
 		footerLayout = $bindable<FooterLayout>()
 	}: Props = $props();
 
@@ -62,6 +70,8 @@
 		showHeaderSettings,
 		showFringeSettings,
 		showSalesDataSettings,
+		showSalesDetailsSettings,
+		showTotalsSettings,
 		showFooterSettings
 	} = templateEditor;
 </script>
@@ -96,6 +106,12 @@
 		{/if}
 		{#if $showSalesDataSettings}
 			<SttsSalesData {data} {template} bind:layout={salesDataLayout} />
+		{/if}
+		{#if $showSalesDetailsSettings}
+			<SttsSalesDetails {data} {template} bind:layout={salesDetailsLayout} />
+		{/if}
+		{#if $showTotalsSettings}
+			<SttsTotals {data} {template} bind:layout={totalsLayout} />
 		{/if}
 		{#if template === 'ticket' && $showFooterSettings}
 			<SttsFooter {data} {template} bind:layout={footerLayout} />

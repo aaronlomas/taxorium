@@ -5,7 +5,7 @@
 	let { children } = $props();
 </script>
 
-<div class="flex h-screen w-full flex-col overflow-hidden bg-brand-bg-primary rounded-md">
+<div class="flex h-screen w-full flex-col overflow-hidden rounded-md bg-brand-bg-primary">
 	<div class="print-window-chrome">
 		<ResizeBorder />
 		<TitleBar />

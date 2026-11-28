@@ -34,12 +34,7 @@ export class DraftsClient extends ApiClient {
 	}
 
 	async createBorrador(payload: CreateBorradorPayload): Promise<Borrador> {
-		return this.request<Borrador>(
-			'api/drafts',
-			'create_borrador',
-			{ method: 'POST' },
-			payload
-		);
+		return this.request<Borrador>('api/drafts', 'create_borrador', { method: 'POST' }, payload);
 	}
 
 	async updateBorrador(id: number, payload: UpdateBorradorPayload): Promise<Borrador> {
@@ -74,4 +69,3 @@ export class DraftsClient extends ApiClient {
 }
 
 export const draftsApi = new DraftsClient();
-

@@ -86,4 +86,3 @@ describe('taxorStatusBar (Prioridad 4 - Status Bar estilo VS Code)', () => {
 		expect(taxorStatusBar.get('plugin-status')).toBeUndefined();
 	});
 });
-

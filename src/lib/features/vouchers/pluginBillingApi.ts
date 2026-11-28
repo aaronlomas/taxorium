@@ -51,6 +51,7 @@ export interface PluginTenantSummary {
 	direccion: string;
 	ubigeo: string;
 	telefono?: string;
+	telefono2?: string;
 	email?: string;
 }
 
@@ -84,7 +85,7 @@ function generarFechaActual(): string {
 
 /**
  * Fachada de integración para plugins (Restaurante, etc.) con el núcleo de facturación de Taxorium.
- * 
+ *
  * Abstrae las complejidades de:
  * 1. Acceso y validación del emisor/tenant activo.
  * 2. Carga y lectura del certificado digital (.p12) desde el almacenamiento local.
@@ -106,6 +107,7 @@ export const pluginBillingApi = {
 			direccion: tenant.direccion ?? '',
 			ubigeo: tenant.ubigeo ?? '150101',
 			telefono: tenant.telefono ?? undefined,
+			telefono2: tenant.telefono2 ?? undefined,
 			email: tenant.email ?? undefined
 		};
 	},
@@ -156,10 +158,14 @@ export const pluginBillingApi = {
 			defaultSerie = 'F001';
 			const ruc = cliente.numDoc?.trim() ?? '';
 			if (ruc.length !== 11) {
-				throw new Error('Para emitir una Factura Electrónica se requiere un RUC válido de 11 dígitos.');
+				throw new Error(
+					'Para emitir una Factura Electrónica se requiere un RUC válido de 11 dígitos.'
+				);
 			}
 			if (!cliente.nombreRazonSocial?.trim()) {
-				throw new Error('Para emitir una Factura Electrónica se requiere la Razón Social del cliente.');
+				throw new Error(
+					'Para emitir una Factura Electrónica se requiere la Razón Social del cliente.'
+				);
 			}
 		} else if (tipo === 'boleta') {
 			tipoDocSunat = '03';
@@ -172,8 +178,7 @@ export const pluginBillingApi = {
 		const serie = params.serie?.trim() || defaultSerie;
 
 		// 4. Obtener correlativo
-		const correlativo =
-			params.correlativo ?? (await this.getCorrelativo(serie));
+		const correlativo = params.correlativo ?? (await this.getCorrelativo(serie));
 		const numeroComprobante = `${serie}-${String(correlativo).padStart(8, '0')}`;
 
 		// 5. Cargar certificado digital PKCS#12 si es comprobante electrónico oficial
@@ -239,4 +244,3 @@ export const pluginBillingApi = {
 		});
 	}
 };
-

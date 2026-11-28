@@ -67,4 +67,3 @@ describe('print feature modular exports and metadata support', () => {
 		expect(invoiceData.metadatos?.[1]).toEqual({ label: 'MOZO', value: 'Mozo 1' });
 	});
 });
-

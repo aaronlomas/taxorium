@@ -20,6 +20,7 @@
 	let distrito = $state('');
 	let direccion = $state('');
 	let telefono = $state('');
+	let telefono2 = $state('');
 	let email = $state('');
 
 	// Campos SUNAT
@@ -49,6 +50,7 @@
 			distrito = $currentTenant?.distrito ?? '';
 			direccion = $currentTenant?.direccion ?? '';
 			telefono = $currentTenant?.telefono ?? '';
+			telefono2 = $currentTenant?.telefono2 ?? '';
 			email = $currentTenant?.email ?? '';
 			ubigeo = $currentTenant?.ubigeo ?? '';
 			usuarioSol = $currentTenant?.usuario_sol ?? '';
@@ -121,6 +123,7 @@
 					provincia: provincia.trim() || null,
 					distrito: distrito.trim() || null,
 					telefono: telefono.trim() || null,
+					telefono2: telefono2.trim() || null,
 					email: email.trim() || null,
 					ubigeo: ubigeo.trim() || null,
 					usuario_sol: usuarioSol.trim() || null,
@@ -142,6 +145,7 @@
 					provincia: provincia.trim() || null,
 					distrito: distrito.trim() || null,
 					telefono: telefono.trim() || null,
+					telefono2: telefono2.trim() || null,
 					email: email.trim() || null,
 					ubigeo: ubigeo.trim() || null,
 					usuario_sol: usuarioSol.trim() || null,
@@ -204,6 +208,7 @@
 				bind:distrito
 				bind:direccion
 				bind:telefono
+				bind:telefono2
 				bind:email
 				bind:ubigeo
 				bind:usuarioSol

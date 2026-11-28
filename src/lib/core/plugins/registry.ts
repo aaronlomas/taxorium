@@ -92,4 +92,3 @@ export const pluginViews = derived(activePlugins, ($active) => {
 	}
 	return vistas;
 });
-

@@ -78,7 +78,6 @@
 	</div>
 {/snippet}
 
-
 <!-- Contenedor -->
 {#snippet tableContent()}
 	<div class="bg-brand-bg-primary {sm ? 'max-h-65' : ''} {containerClass}">
@@ -88,7 +87,7 @@
 			class="table w-full bg-brand-bg-primary text-center {className}"
 		>
 			{#if head}
-				<div role="rowgroup" class="sticky table-header-group top-0 {headClass}">
+				<div role="rowgroup" class="sticky top-0 table-header-group {headClass}">
 					{@render head()}
 				</div>
 			{/if}
@@ -108,7 +107,10 @@
 {/snippet}
 
 {#if scroll}
-	<Scroll orientation="both" class="min-h-0 min-w-0 border border-brand-border rounded overflow-hidden">
+	<Scroll
+		orientation="both"
+		class="min-h-0 min-w-0 overflow-hidden rounded border border-brand-border"
+	>
 		{@render tableContent()}
 	</Scroll>
 {:else}

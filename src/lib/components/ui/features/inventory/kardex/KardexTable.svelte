@@ -95,11 +95,7 @@
 	}
 
 	async function handleExport() {
-		const savedPath = await exportData(
-			movimientosFiltrados,
-			columnasVisibles,
-			'kardex_inventario'
-		);
+		const savedPath = await exportData(movimientosFiltrados, columnasVisibles, 'kardex_inventario');
 		if (savedPath) {
 			taxoLog.info(`Kardex exportado en: ${savedPath}`, 'inventario');
 		}

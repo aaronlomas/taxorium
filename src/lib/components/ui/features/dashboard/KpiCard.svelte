@@ -35,7 +35,7 @@
 
 <Card class={cn('border-brand-border bg-brand-bg-primary', className)}>
 	<CardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
-		<CardTitle class="text-brand-text-secondary text-sm font-medium">{title}</CardTitle>
+		<CardTitle class="text-sm font-medium text-brand-text-secondary">{title}</CardTitle>
 		<div
 			class={cn(
 				'flex h-9 w-9 items-center justify-center rounded-lg border border-brand-border bg-brand-bg-secondary',
@@ -46,9 +46,9 @@
 		</div>
 	</CardHeader>
 	<CardContent class="pb-4">
-		<div class="text-brand-text-primary text-2xl font-bold">{value}</div>
+		<div class="text-2xl font-bold text-brand-text-primary">{value}</div>
 		{#if description}
-			<p class="text-brand-text-secondary mt-1 text-xs">{description}</p>
+			<p class="mt-1 text-xs text-brand-text-secondary">{description}</p>
 		{/if}
 		{#if trendLabel}
 			<p
@@ -64,4 +64,3 @@
 		{@render children?.()}
 	</CardContent>
 </Card>
-

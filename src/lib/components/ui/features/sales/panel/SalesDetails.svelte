@@ -277,7 +277,7 @@
 	});
 </script>
 
-<div class="relative grid h-full grid-cols-[420px_1fr] shadow rounded-md bg-brand-bg-primary p-2">
+<div class="relative grid h-full grid-cols-[420px_1fr] rounded-md bg-brand-bg-primary p-2 shadow">
 	<!-- Controles -->
 
 	<div class="flex flex-col gap-1">

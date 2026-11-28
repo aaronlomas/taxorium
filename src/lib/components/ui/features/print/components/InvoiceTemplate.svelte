@@ -11,7 +11,9 @@
 		LogoSize,
 		PrintTemplateKind,
 		SalesDataLayout,
+		SalesDetailsLayout,
 		TextHeaderLayout,
+		TotalsLayout,
 		VoucherFringeLayout
 	} from '../invoice/invoiceTypes';
 	import InvoiceHeaderView from './InvoiceHeaderView.svelte';
@@ -49,6 +51,10 @@
 		voucherFringeLayout?: VoucherFringeLayout;
 		/** Configuración de los datos de venta. Si se omite, se resuelve del comprobante. */
 		salesDataLayout?: SalesDataLayout;
+		/** Configuración del detalle de venta. Si se omite, se resuelve del comprobante. */
+		salesDetailsLayout?: SalesDetailsLayout;
+		/** Configuración de la tabla de totales. Si se omite, se resuelve del comprobante. */
+		totalsLayout?: TotalsLayout;
 		/** Configuración del pie (solo ticket). Si se omite, se resuelve del comprobante. */
 		footerLayout?: FooterLayout;
 
@@ -76,6 +82,8 @@
 		textHeaderLayout,
 		voucherFringeLayout,
 		salesDataLayout,
+		salesDetailsLayout,
+		totalsLayout,
 		footerLayout,
 		extraInfo,
 		headerSnippet,
@@ -132,7 +140,7 @@
 {#if data.formato === 'TICKET'}
 	<!-- VISTA TICKET 80mm -->
 	<div
-		class="print-container print-container-ticket relative mx-auto bg-white p-2 font-sans text-xs text-black"
+		class="print-container print-container-ticket relative mx-auto bg-white p-3 font-sans text-xs text-black"
 		style="width: 80mm;"
 	>
 		<!-- 1. Encabezado -->
@@ -182,14 +190,14 @@
 		{#if itemsSnippet}
 			{@render itemsSnippet(data)}
 		{:else}
-			<InvoiceItemsTable {data} />
+			<InvoiceItemsTable {data} {salesDetailsLayout} />
 		{/if}
 
 		<!-- 5. Totales -->
 		{#if totalsSnippet}
 			{@render totalsSnippet(data)}
 		{:else}
-			<InvoiceTotals {data} />
+			<InvoiceTotals {data} {totalsLayout} />
 		{/if}
 
 		<!-- 6. Footer (Letras, QR, Hash, Resolucion) -->
@@ -250,7 +258,7 @@
 		{#if itemsSnippet}
 			{@render itemsSnippet(data)}
 		{:else}
-			<InvoiceItemsTable {data} />
+			<InvoiceItemsTable {data} {salesDetailsLayout} />
 		{/if}
 
 		<!-- 5 y 6. Totales y Footer lado a lado -->
@@ -264,7 +272,7 @@
 			{#if totalsSnippet}
 				{@render totalsSnippet(data)}
 			{:else}
-				<InvoiceTotals {data} />
+				<InvoiceTotals {data} {totalsLayout} />
 			{/if}
 		</section>
 	</div>

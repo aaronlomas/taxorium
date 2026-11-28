@@ -12,6 +12,7 @@ export interface TenantRow {
 	provincia: string | null;
 	distrito: string | null;
 	telefono: string | null;
+	telefono2: string | null;
 	email: string | null;
 	correlativo_boleta: number;
 	correlativo_factura: number;

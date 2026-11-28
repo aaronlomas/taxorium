@@ -15,7 +15,11 @@ function createVentasPeriodoStore() {
 
 	return {
 		subscribe,
-		load: async (fechaInicio?: string, fechaFin?: string, agrupacion: AgrupacionPeriodo = 'mes') => {
+		load: async (
+			fechaInicio?: string,
+			fechaFin?: string,
+			agrupacion: AgrupacionPeriodo = 'mes'
+		) => {
 			try {
 				const data = await reportsClient.getVentasPeriodo(fechaInicio, fechaFin, agrupacion);
 				set(data);

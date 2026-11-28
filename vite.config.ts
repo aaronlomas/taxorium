@@ -83,7 +83,11 @@ function escanearPluginsEscritorio(desktopDir: string | null): DiscoveredDesktop
 
 	for (const entrada of entradas) {
 		if (!entrada.isDirectory()) continue;
-		if (entrada.name.startsWith('.') || entrada.name === 'node_modules' || entrada.name === 'taxorium') {
+		if (
+			entrada.name.startsWith('.') ||
+			entrada.name === 'node_modules' ||
+			entrada.name === 'taxorium'
+		) {
 			continue;
 		}
 

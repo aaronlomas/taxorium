@@ -303,9 +303,7 @@ function construirPayload(
 	if (!unidad) {
 		const valor = texto(row.codigo_unidad);
 		errores.push(
-			valor
-				? `Unidad no válida: "${valor}".`
-				: 'No se encontró una unidad válida para el producto.'
+			valor ? `Unidad no válida: "${valor}".` : 'No se encontró una unidad válida para el producto.'
 		);
 	}
 
@@ -454,11 +452,7 @@ export async function exportProductImportTemplate(): Promise<string | null> {
 			['Precio Unitario Venta', 'No', 'Valor numérico. Por defecto 0.'],
 			['Precio Unitario Compra', 'No', 'Valor numérico. Por defecto 0.'],
 			['Stock Mínimo', 'No', 'Valor numérico. Por defecto 1.'],
-			[
-				'Afectación Venta',
-				'No',
-				'Código según la hoja "Afectaciones Venta". Por defecto 20.'
-			],
+			['Afectación Venta', 'No', 'Código según la hoja "Afectaciones Venta". Por defecto 20.'],
 			[
 				'Afectación Compra',
 				'No',

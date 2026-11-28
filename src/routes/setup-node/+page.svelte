@@ -63,7 +63,7 @@
 				<!-- Servidor Principal -->
 				<button
 					onclick={selectServer}
-					class="group flex items-start h-full justify-center gap-2 rounded-2xl border-2 border-brand-border bg-brand-bg-primary p-8 text-left hover:border-blue-500"
+					class="group flex h-full items-start justify-center gap-2 rounded-2xl border-2 border-brand-border bg-brand-bg-primary p-8 text-left hover:border-blue-500"
 				>
 					<div class="flex h-20 items-center justify-center">
 						<div
@@ -73,7 +73,7 @@
 						</div>
 					</div>
 
-					<div class="flex flex-col justify-start items-start h-full">
+					<div class="flex h-full flex-col items-start justify-start">
 						<h3 class="text-xl font-bold">Servidor</h3>
 						<p class="text-sm text-brand-text-secondary">
 							Elija ésta opción si usted será el administrador, todos los datos se almacenarán aquí.
@@ -94,7 +94,7 @@
 						</div>
 					</div>
 
-					<div class="flex flex-col justify-start h-full">
+					<div class="flex h-full flex-col justify-start">
 						<h3 class="text-xl font-bold">Caja / Terminal</h3>
 						<p class="text-sm text-brand-text-secondary">
 							Este dispositivo actuará como CAJA, y se conectará al Servidor Principal para

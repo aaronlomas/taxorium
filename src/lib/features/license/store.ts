@@ -138,7 +138,8 @@ function createLicenseStore() {
 
 						notificationsStore.add({
 							title: 'Licencia Reactivada',
-							message: 'Su cuenta está reactivada estimado cliente, no dude en contactarnos para mas novedades!',
+							message:
+								'Su cuenta está reactivada estimado cliente, no dude en contactarnos para mas novedades!',
 							type: 'success',
 							source: 'Licencia'
 						});
@@ -207,7 +208,11 @@ function createLicenseStore() {
 		if (leaseExpires <= now) {
 			update((s) =>
 				s.valid
-					? { ...s, valid: false, error: 'Se agotó la gracia offline. Conecta a internet para renovar.' }
+					? {
+							...s,
+							valid: false,
+							error: 'Se agotó la gracia offline. Conecta a internet para renovar.'
+						}
 					: s
 			);
 			return false;
@@ -305,9 +310,7 @@ function createLicenseStore() {
 			// Si quedan menos de 24 horas de gracia, reintentar cada 30 min.
 			// Si no, renovar en segundo plano cada 4 horas.
 			const intervaloRequerido =
-				tiempoRestante < URGENT_THRESHOLD_MS
-					? URGENT_RENEWAL_INTERVAL_MS
-					: RENEWAL_INTERVAL_MS;
+				tiempoRestante < URGENT_THRESHOLD_MS ? URGENT_RENEWAL_INTERVAL_MS : RENEWAL_INTERVAL_MS;
 
 			if (now - lastRenewalAttempt >= intervaloRequerido) {
 				ejecutarRenovacion(lease.token);

@@ -279,7 +279,7 @@
 				bind:value={departamento}
 				options={$departamentosOptions}
 				placeholder="Seleccionar"
-        allowEmpty
+				allowEmpty
 			/>
 			<Select
 				id="provincia"
@@ -288,7 +288,7 @@
 				options={provinciasDisponibles}
 				disabled={!departamento}
 				placeholder="Seleccionar"
-        allowEmpty
+				allowEmpty
 			/>
 		</div>
 
@@ -300,7 +300,7 @@
 				options={distritosDisponibles}
 				disabled={!provincia}
 				placeholder="Seleccionar"
-        allowEmpty
+				allowEmpty
 			/>
 			<div class="col-span-2">
 				<Input id="direccion" label="Dirección" variant="simple" bind:value={direccion} />

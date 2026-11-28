@@ -26,19 +26,18 @@
 <div class="flex flex-col gap-1">
 	<div class="flex flex-col text-sm">
 		<h1 class="font-semibold">IMPUESTOS</h1>
-		<p class="text-amber-400 flex items-center gap-1">
+		<p class="flex items-center gap-1 text-amber-400">
 			<IconAlertTriangle size={14} />
-			No se recomienda alterar los valores de esta sección, a menos que se tenga conocimiento de la normativa vigente.</p
-		>
+			No se recomienda alterar los valores de esta sección, a menos que se tenga conocimiento de la normativa
+			vigente.
+		</p>
 	</div>
 	<!-- SECCIÓN ICBPER -->
 	<div class="flex flex-col gap-2">
 		<!-- TITULO -->
 		<!--CARD ICBPER -->
 		<div class="w-full bg-brand-bg-primary p-2">
-			<p class="text-sm">
-				Impuesto a la bolsa plástica (ICBPER), Tributo 7152 - SUNAT
-			</p>
+			<p class="text-sm">Impuesto a la bolsa plástica (ICBPER), Tributo 7152 - SUNAT</p>
 
 			<div class="flex items-end gap-3">
 				<div class="w-40">

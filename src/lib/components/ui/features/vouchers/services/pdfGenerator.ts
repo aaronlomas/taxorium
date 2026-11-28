@@ -22,6 +22,12 @@ import type { PaperFormat, PdfTemplateConfig } from './pdfTemplateConfig';
 import type { PrintableInvoiceData } from '../../print/invoice/invoiceTypes';
 import { getTemplateKindForVoucher, readStoredLogoLayout } from '../../print/invoice/logoLayout';
 import { readStoredTextHeaderLayout } from '../../print/invoice/textHeaderLayout';
+import { readStoredVoucherFringeLayout } from '../../print/invoice/voucherFringeLayout';
+import { readStoredSalesDataLayout } from '../../print/invoice/salesDataLayout';
+import { readStoredSalesDetailsLayout } from '../../print/invoice/salesDetailsLayout';
+import { readStoredTotalsLayout } from '../../print/invoice/totalsLayout';
+import { readStoredFooterLayout } from '../../print/invoice/footerLayout';
+import { resolveSedeDisplay } from '../../print/invoice/sedeLabel';
 import type { CreateVoucherPayload } from '$lib/features/vouchers';
 import { clienteTieneDocumento } from '$lib/features/customers';
 import { resolveCompanyLogoUrl } from '$lib/features/companyLogo';
@@ -73,6 +79,7 @@ export function mapToPrintableData(
 	const conDocumento =
 		data.cliente !== null &&
 		clienteTieneDocumento(data.cliente.tipoDocumento, data.cliente.numeroDocumento);
+	const templateKind = getTemplateKindForVoucher(data.numeroCompleto, format);
 
 	return {
 		formato: format === 'ticket80mm' ? 'TICKET' : 'A4',
@@ -84,14 +91,19 @@ export function mapToPrintableData(
 			ruc: data.empresa.ruc,
 			razon_social: data.empresa.razonSocial,
 			direccion: data.empresa.direccion,
+			sede: resolveSedeDisplay(data.establecimiento),
 			ubigeo: '',
 			telefono: data.empresa.telefono || undefined,
+			telefono2: data.empresa.telefono2 || undefined,
 			email: data.empresa.email || undefined,
 			logo_url: resolveCompanyLogoUrl(data.empresa),
-			logo_layout: readStoredLogoLayout(getTemplateKindForVoucher(data.numeroCompleto, format)),
-			text_header_layout: readStoredTextHeaderLayout(
-				getTemplateKindForVoucher(data.numeroCompleto, format)
-			)
+			logo_layout: readStoredLogoLayout(templateKind),
+			text_header_layout: readStoredTextHeaderLayout(templateKind),
+			voucher_fringe_layout: readStoredVoucherFringeLayout(templateKind),
+			sales_data_layout: readStoredSalesDataLayout(templateKind),
+			sales_details_layout: readStoredSalesDetailsLayout(templateKind),
+			totals_layout: readStoredTotalsLayout(templateKind),
+			footer_layout: readStoredFooterLayout(templateKind)
 		},
 		cliente: data.cliente
 			? {

@@ -4,6 +4,7 @@ import { formatFecha, nextCorrelativo, parseFecha } from '../state/voucherContex
 import type { TenantRow } from '$lib/database.types';
 import { formatearDireccionFiscal } from '$lib/features/company';
 import { clienteTieneDocumento, esClienteVarios, type Customer } from '$lib/features/customers';
+import { formatPhoneLine } from '../../print/invoice/companyContact';
 
 /** Formatos que SUNAT consume: PDF para entregar al cliente y XML (UBL 2.1) para el envío electrónico. */
 export type VoucherFormat = 'pdf' | 'xml' | 'ambos';
@@ -32,6 +33,7 @@ export interface VoucherData {
 		nombreComercial: string | null;
 		direccion: string;
 		telefono: string | null;
+		telefono2: string | null;
 		email: string | null;
 		logo_url?: string | null;
 	};
@@ -236,6 +238,7 @@ export function buildVoucherData(
 			nombreComercial: tenant?.nombre_comercial ?? null,
 			direccion: formatearDireccionFiscal(tenant),
 			telefono: tenant?.telefono ?? null,
+			telefono2: tenant?.telefono2 ?? null,
 			email: tenant?.email ?? null,
 			logo_url: tenant?.logo_url ?? null
 		},
@@ -358,12 +361,9 @@ function layoutVoucher(data: VoucherData): LayoutResult {
 		push(empresa.razonSocial, 8, { align: 'center' });
 	}
 	if (empresa.direccion) push(empresa.direccion, 8, { align: 'center' });
-	if (empresa.telefono || empresa.email) {
-		const line = [empresa.telefono && `Telf: ${empresa.telefono}`, empresa.email]
-			.filter(Boolean)
-			.join('  ');
-		push(line, 7, { align: 'center' });
-	}
+	const phoneLine = formatPhoneLine(empresa.telefono, empresa.telefono2);
+	if (phoneLine) push(phoneLine, 7, { align: 'center' });
+	if (empresa.email) push(empresa.email, 7, { align: 'center' });
 
 	divider();
 	spacer(2);

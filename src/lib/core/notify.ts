@@ -53,4 +53,3 @@ function createNotifyBus() {
  *   taxorNotify.error('Error al conectar con el backend');
  */
 export const taxorNotify = createNotifyBus();
-

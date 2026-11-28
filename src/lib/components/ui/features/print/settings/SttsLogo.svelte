@@ -132,13 +132,28 @@
 
 	const alignYTabs = $derived([
 		{ label: 'Arriba', value: 'top', hint: 'Enfocar parte superior', disabled: logoFit === 'fill' },
-		{ label: 'Centro', value: 'center', hint: 'Enfocar centro vertical', disabled: logoFit === 'fill' },
-		{ label: 'Abajo', value: 'bottom', hint: 'Enfocar parte inferior', disabled: logoFit === 'fill' }
+		{
+			label: 'Centro',
+			value: 'center',
+			hint: 'Enfocar centro vertical',
+			disabled: logoFit === 'fill'
+		},
+		{
+			label: 'Abajo',
+			value: 'bottom',
+			hint: 'Enfocar parte inferior',
+			disabled: logoFit === 'fill'
+		}
 	]);
 
 	const alignXTabs = $derived([
 		{ label: 'Izq.', value: 'left', hint: 'Enfocar lado izquierdo', disabled: logoFit === 'fill' },
-		{ label: 'Centro', value: 'center', hint: 'Enfocar centro horizontal', disabled: logoFit === 'fill' },
+		{
+			label: 'Centro',
+			value: 'center',
+			hint: 'Enfocar centro horizontal',
+			disabled: logoFit === 'fill'
+		},
 		{ label: 'Der.', value: 'right', hint: 'Enfocar lado derecho', disabled: logoFit === 'fill' }
 	]);
 

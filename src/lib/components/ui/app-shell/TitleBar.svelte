@@ -29,12 +29,16 @@
 		showHeaderSettings,
 		showFringeSettings,
 		showSalesDataSettings,
+		showSalesDetailsSettings,
+		showTotalsSettings,
 		showFooterSettings,
 		toggleEditTemplate,
 		toggleLogoSettings,
 		toggleHeaderSettings,
 		toggleFringeSettings,
 		toggleSalesDataSettings,
+		toggleSalesDetailsSettings,
+		toggleTotalsSettings,
 		toggleFooterSettings,
 		setEditTemplate
 	} = templateEditor;
@@ -74,6 +78,16 @@
 								label: 'Datos de Venta',
 								checked: $showSalesDataSettings,
 								onclick: toggleSalesDataSettings
+							},
+							{
+								label: 'Detalle de Venta',
+								checked: $showSalesDetailsSettings,
+								onclick: toggleSalesDetailsSettings
+							},
+							{
+								label: 'Totales',
+								checked: $showTotalsSettings,
+								onclick: toggleTotalsSettings
 							},
 							{
 								label: 'Pie de página',

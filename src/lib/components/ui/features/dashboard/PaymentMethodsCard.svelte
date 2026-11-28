@@ -53,12 +53,14 @@
 
 <Card class="border-brand-border bg-brand-bg-primary">
 	<CardHeader class="pb-3">
-		<CardTitle class="text-brand-text-primary text-sm font-semibold">Métodos de Pago (Mes)</CardTitle>
+		<CardTitle class="text-sm font-semibold text-brand-text-primary"
+			>Métodos de Pago (Mes)</CardTitle
+		>
 	</CardHeader>
 	<CardContent class="pb-4">
 		{#if data.length === 0}
 			<div class="flex h-28 items-center justify-center">
-				<p class="text-brand-text-secondary text-xs">Sin datos en el período</p>
+				<p class="text-xs text-brand-text-secondary">Sin datos en el período</p>
 			</div>
 		{:else}
 			<!-- Barra apilada horizontal -->
@@ -78,26 +80,29 @@
 					{@const Icono = getMetodoIcon(d.metodo)}
 					{@const pct = totalGeneral > 0 ? (d.total / totalGeneral) * 100 : 0}
 					<div class="flex items-center gap-2">
+						<div class="h-2.5 w-2.5 shrink-0 rounded-full {barColors[i % barColors.length]}"></div>
 						<div
-							class="h-2.5 w-2.5 shrink-0 rounded-full {barColors[i % barColors.length]}"
-						></div>
-						<div
-							class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-brand-border bg-brand-bg-secondary {getMetodoColor(d.metodo)}"
+							class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-brand-border bg-brand-bg-secondary {getMetodoColor(
+								d.metodo
+							)}"
 						>
 							<Icono size={13} />
 						</div>
-						<span class="text-brand-text-primary flex-1 truncate text-xs capitalize">{d.metodo}</span>
-						<span class="text-brand-text-secondary font-mono text-[10px]">{pct.toFixed(1)}%</span>
+						<span class="flex-1 truncate text-xs text-brand-text-primary capitalize"
+							>{d.metodo}</span
+						>
+						<span class="font-mono text-[10px] text-brand-text-secondary">{pct.toFixed(1)}%</span>
 						<span class="font-mono text-xs font-semibold text-emerald-400">{soles(d.total)}</span>
 					</div>
 				{/each}
 			</div>
 
 			<div class="mt-3 flex items-center justify-between border-t border-brand-border pt-2">
-				<span class="text-brand-text-secondary text-xs">Total cobrado</span>
-				<span class="font-mono text-sm font-bold text-brand-text-primary">{soles(totalGeneral)}</span>
+				<span class="text-xs text-brand-text-secondary">Total cobrado</span>
+				<span class="font-mono text-sm font-bold text-brand-text-primary"
+					>{soles(totalGeneral)}</span
+				>
 			</div>
 		{/if}
 	</CardContent>
 </Card>
-

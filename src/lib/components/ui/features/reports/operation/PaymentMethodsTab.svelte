@@ -48,11 +48,7 @@
 			...r,
 			porcentaje: totalGeneral > 0 ? ((r.total / totalGeneral) * 100).toFixed(2) + '%' : '0%'
 		}));
-		const path = await exportData(
-			datosConPorcentaje,
-			columnasVisibles,
-			'ventas_metodos_pago'
-		);
+		const path = await exportData(datosConPorcentaje, columnasVisibles, 'ventas_metodos_pago');
 		if (path) taxoLog.info(`Reporte de métodos de pago exportado: ${path}`, 'reportes');
 	}
 

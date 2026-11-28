@@ -112,7 +112,7 @@
 		<div class="col-span-2 flex items-end gap-x-2">
 			<Select
 				label="Producto/Servicio"
-        search
+				search
 				options={productosOptions}
 				bind:value={productoSeleccionado}
 			/>

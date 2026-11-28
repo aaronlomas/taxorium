@@ -10,6 +10,12 @@ import {
 	readStoredLogoLayout
 } from '$lib/components/ui/features/print/invoice/logoLayout';
 import { readStoredTextHeaderLayout } from '$lib/components/ui/features/print/invoice/textHeaderLayout';
+import { readStoredVoucherFringeLayout } from '$lib/components/ui/features/print/invoice/voucherFringeLayout';
+import { readStoredSalesDataLayout } from '$lib/components/ui/features/print/invoice/salesDataLayout';
+import { readStoredSalesDetailsLayout } from '$lib/components/ui/features/print/invoice/salesDetailsLayout';
+import { readStoredTotalsLayout } from '$lib/components/ui/features/print/invoice/totalsLayout';
+import { readStoredFooterLayout } from '$lib/components/ui/features/print/invoice/footerLayout';
+import { resolveSedeDisplay } from '$lib/components/ui/features/print/invoice/sedeLabel';
 import { formatAmountInWords } from '$lib/components/ui/features/print/invoice/amountToText';
 import { formatFecha } from '$lib/components/ui/features/vouchers/state/voucherContext';
 
@@ -76,10 +82,7 @@ export async function borradorToPrintable(
 	}
 
 	const tipoComprobante = obtenerEtiquetaTipoBorrador(currentBorrador.tipo);
-	const templateKind = getTemplateKindForVoucher(
-		currentBorrador.numero ?? '',
-		paperFormat
-	);
+	const templateKind = getTemplateKindForVoucher(currentBorrador.numero ?? '', paperFormat);
 
 	const detalles = currentBorrador.detalles ?? [];
 	const items =
@@ -127,12 +130,19 @@ export async function borradorToPrintable(
 			ruc: tenant?.ruc ?? '',
 			razon_social: tenant?.razon_social ?? 'EMPRESA',
 			direccion: formatearDireccionFiscal(tenant),
+			sede: resolveSedeDisplay(currentBorrador.codigo_sede),
 			ubigeo: tenant?.ubigeo ?? '',
 			telefono: tenant?.telefono ?? undefined,
+			telefono2: tenant?.telefono2 ?? undefined,
 			email: tenant?.email ?? undefined,
 			logo_url: resolveCompanyLogoUrl(tenant ?? undefined),
 			logo_layout: readStoredLogoLayout(templateKind),
-			text_header_layout: readStoredTextHeaderLayout(templateKind)
+			text_header_layout: readStoredTextHeaderLayout(templateKind),
+			voucher_fringe_layout: readStoredVoucherFringeLayout(templateKind),
+			sales_data_layout: readStoredSalesDataLayout(templateKind),
+			sales_details_layout: readStoredSalesDetailsLayout(templateKind),
+			totals_layout: readStoredTotalsLayout(templateKind),
+			footer_layout: readStoredFooterLayout(templateKind)
 		},
 		cliente: {
 			tipo_doc: tipoDocCliente,

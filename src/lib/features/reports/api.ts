@@ -37,13 +37,10 @@ class ReportsClient extends ApiClient {
 	}
 
 	async getEstadoCpe(fechaInicio?: string, fechaFin?: string): Promise<EstadoCpe[]> {
-		return this.request<EstadoCpe[]>(
-			'api/reports/estado_cpe',
-			'get_estado_cpe',
-			{},
-			undefined,
-			{ fechaInicio, fechaFin }
-		);
+		return this.request<EstadoCpe[]>('api/reports/estado_cpe', 'get_estado_cpe', {}, undefined, {
+			fechaInicio,
+			fechaFin
+		});
 	}
 
 	async getRegistroVentasSire(

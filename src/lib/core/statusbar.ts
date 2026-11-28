@@ -175,4 +175,3 @@ function createStatusBarRegistry() {
 }
 
 export const taxorStatusBar = createStatusBarRegistry();
-

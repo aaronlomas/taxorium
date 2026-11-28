@@ -65,7 +65,10 @@ Deno.serve(async (req: Request) => {
 	// Si ya fue activada previamente o tiene dispositivo asignado y activa = false, es un corte.
 	if (!license.activa && (license.device_id !== null || license.activada_at !== null)) {
 		return json(
-			{ error: 'Esta licencia ha sido desactivada o suspendida. Contacta al soporte para reactivarla.' },
+			{
+				error:
+					'Esta licencia ha sido desactivada o suspendida. Contacta al soporte para reactivarla.'
+			},
 			403
 		);
 	}

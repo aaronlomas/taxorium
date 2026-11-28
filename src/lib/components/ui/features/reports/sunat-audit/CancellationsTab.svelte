@@ -51,11 +51,7 @@
 	}
 
 	async function handleExport() {
-		const path = await exportData(
-			filasFiltradas,
-			columnasVisibles,
-			'auditoria_anulaciones_cpe'
-		);
+		const path = await exportData(filasFiltradas, columnasVisibles, 'auditoria_anulaciones_cpe');
 		if (path) taxoLog.info(`Reporte de anulaciones exportado: ${path}`, 'reportes');
 	}
 

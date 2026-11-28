@@ -56,4 +56,3 @@ function createCommandRegistry() {
 }
 
 export const taxorCommands = createCommandRegistry();
-

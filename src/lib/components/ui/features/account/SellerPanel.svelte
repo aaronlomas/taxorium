@@ -151,12 +151,7 @@
 						allowEmpty
 					/>
 				</div>
-				<Button
-					type="button"
-					variant="outline"
-					size="md"
-					onclick={() => (isCajaModalOpen = true)}
-				>
+				<Button type="button" variant="outline" size="md" onclick={() => (isCajaModalOpen = true)}>
 					+ Nueva
 				</Button>
 			</div>

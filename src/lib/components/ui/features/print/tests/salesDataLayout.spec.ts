@@ -32,8 +32,22 @@ describe('salesDataLayout', () => {
 	});
 
 	it('los valores estándar dependen del papel', () => {
-		expect(getSalesDataDefaults('TICKET')).toEqual({ size: 11, bold: false });
-		expect(getSalesDataDefaults('A4')).toEqual({ size: 14, bold: false });
+		expect(getSalesDataDefaults('TICKET')).toEqual({
+			size: 11,
+			bold: false,
+			observacionesTitleSize: 11,
+			observacionesTitleBold: false,
+			observacionesContentSize: 11,
+			observacionesContentBold: false
+		});
+		expect(getSalesDataDefaults('A4')).toEqual({
+			size: 14,
+			bold: false,
+			observacionesTitleSize: 14,
+			observacionesTitleBold: false,
+			observacionesContentSize: 14,
+			observacionesContentBold: false
+		});
 	});
 
 	it('cambiar los datos de una plantilla no afecta a las demás', () => {
@@ -59,7 +73,35 @@ describe('salesDataLayout', () => {
 
 		expect(resolveSalesDataLayout('factura', 'A4', { size: 24, bold: true })).toEqual({
 			size: 24,
-			bold: true
+			bold: true,
+			observacionesTitleSize: 14,
+			observacionesTitleBold: false,
+			observacionesContentSize: 14,
+			observacionesContentBold: false
+		});
+	});
+
+	it('guarda y resuelve por separado el estilo del título y del contenido', () => {
+		saveStoredSalesDataLayout('ticket', {
+			observacionesTitleSize: 16,
+			observacionesTitleBold: true,
+			observacionesContentSize: 9,
+			observacionesContentBold: false
+		});
+
+		expect(readStoredSalesDataLayout('ticket')).toEqual({
+			observacionesTitleSize: 16,
+			observacionesTitleBold: true,
+			observacionesContentSize: 9,
+			observacionesContentBold: false
+		});
+		expect(resolveSalesDataLayout('ticket', 'TICKET')).toEqual({
+			size: 11,
+			bold: false,
+			observacionesTitleSize: 16,
+			observacionesTitleBold: true,
+			observacionesContentSize: 9,
+			observacionesContentBold: false
 		});
 	});
 });

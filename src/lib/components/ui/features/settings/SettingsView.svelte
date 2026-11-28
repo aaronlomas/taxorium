@@ -15,8 +15,8 @@
 </script>
 
 <Scroll orientation="vertical" class="min-h-0 flex-1">
-	<div class="flex flex-col gap-2 text-brand-text-secondary pr-4 bg-brand-bg-primary py-2">
-		<div class="w-140 m-auto">
+	<div class="flex flex-col gap-2 bg-brand-bg-primary py-2 pr-4 text-brand-text-secondary">
+		<div class="m-auto w-140">
 			<Tab
 				items={SECCIONES}
 				value={seccionActiva}

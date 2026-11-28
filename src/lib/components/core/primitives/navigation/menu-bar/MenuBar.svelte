@@ -28,7 +28,7 @@
 	 */
 	import { tick } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
-  import {IconChevronRight} from '@tabler/icons-svelte'
+	import { IconChevronRight } from '@tabler/icons-svelte';
 	interface Props extends HTMLAttributes<HTMLDivElement> {
 		entries: MenuBarEntry[];
 	}
@@ -389,16 +389,14 @@
 					tabindex="-1"
 					data-menu-index={index}
 					aria-label={entry.label}
-					class="menu-bar-popup absolute top-full left-0 z-20 w-max px-1 border border-brand-border bg-brand-bg-primary py-1 text-xs text-brand-text-primary shadow-xl"
+					class="menu-bar-popup absolute top-full left-0 z-20 w-max border border-brand-border bg-brand-bg-primary px-1 py-1 text-xs text-brand-text-primary shadow-xl"
 					onkeydown={(event) => handleMenuKeydown(event, index)}
 				>
 					{#each entry.items as item, itemIndex (getItemKey(item, itemIndex))}
 						{#if item.type === 'divider'}
 							<div role="separator" class="my-1 h-px bg-brand-border"></div>
 						{:else if item.type === 'label'}
-							<div
-								class="px-3 py-1 text-[10px] font-semibold tracking-wide uppercase"
-							>
+							<div class="px-3 py-1 text-[10px] font-semibold tracking-wide uppercase">
 								{item.label}
 							</div>
 						{:else if hasSubmenu(item)}
@@ -442,7 +440,7 @@
 									}}
 									onkeydown={(event) => handleSubmenuTriggerKeydown(event, itemIndex)}
 								>
-									<span class="flex items-center rounded gap-2">
+									<span class="flex items-center gap-2 rounded">
 										{#if item.checked}
 											<span aria-hidden="true" class="w-3 text-brand-text-hover">✓</span>
 										{:else}
@@ -451,27 +449,25 @@
 										<span>{item.label}</span>
 									</span>
 									<div>
-                    <IconChevronRight size={14}/>
-                  </div>
+										<IconChevronRight size={14} />
+									</div>
 								</button>
 
 								{#if openSubmenuIndex === itemIndex}
-									<div aria-hidden="true" class="absolute left-full top-0 h-full w-full"></div>
+									<div aria-hidden="true" class="absolute top-0 left-full h-full w-full"></div>
 									<div
 										role="menu"
 										tabindex="-1"
 										data-submenu-index={`${index}-${itemIndex}`}
 										aria-label={item.label}
-										class="menu-bar-popup absolute top-0 left-full z-20 ml-1 w-max px-1 border border-brand-border bg-brand-bg-primary py-1 text-xs text-brand-text-primary shadow-xl"
+										class="menu-bar-popup absolute top-0 left-full z-20 ml-1 w-max border border-brand-border bg-brand-bg-primary px-1 py-1 text-xs text-brand-text-primary shadow-xl"
 										onkeydown={(event) => handleSubmenuKeydown(event, itemIndex)}
 									>
 										{#each item.items as subItem, subItemIndex (getItemKey(subItem, subItemIndex))}
 											{#if subItem.type === 'divider'}
 												<div role="separator" class="my-1 h-px bg-brand-border"></div>
 											{:else if subItem.type === 'label'}
-												<div
-													class="px-3 py-1 text-[10px] font-semibold tracking-wide uppercase"
-												>
+												<div class="px-3 py-1 text-[10px] font-semibold tracking-wide uppercase">
 													{subItem.label}
 												</div>
 											{:else}
@@ -484,7 +480,7 @@
 													class="flex h-7 w-full cursor-pointer items-center justify-between gap-8 px-3 text-left transition-colors outline-none hover:bg-brand-bg-hover hover:text-brand-text-hover focus:bg-brand-bg-hover focus:text-brand-text-hover disabled:cursor-default disabled:text-brand-text-secondary disabled:opacity-50"
 													onclick={() => runItem(subItem)}
 												>
-													<span class="flex items-center rounded gap-2">
+													<span class="flex items-center gap-2 rounded">
 														{#if subItem.checked}
 															<span aria-hidden="true" class="w-3 text-brand-text-hover">✓</span>
 														{:else}
@@ -493,7 +489,9 @@
 														<span>{subItem.label}</span>
 													</span>
 													{#if subItem.shortcut}
-														<span class="ml-6 text-[11px] text-brand-text-secondary">{subItem.shortcut}</span>
+														<span class="ml-6 text-[11px] text-brand-text-secondary"
+															>{subItem.shortcut}</span
+														>
 													{/if}
 												</button>
 											{/if}
@@ -511,7 +509,7 @@
 								class="flex h-7 w-full cursor-pointer items-center justify-between gap-8 px-3 text-left transition-colors outline-none hover:bg-brand-bg-hover hover:text-brand-text-hover focus:bg-brand-bg-hover focus:text-brand-text-hover disabled:cursor-default disabled:text-brand-text-secondary disabled:opacity-50"
 								onclick={() => runItem(item)}
 							>
-								<span class="flex items-center rounded gap-2">
+								<span class="flex items-center gap-2 rounded">
 									{#if item.checked}
 										<span aria-hidden="true" class="w-3 text-brand-text-hover">✓</span>
 									{:else}

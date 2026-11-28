@@ -63,10 +63,12 @@
 				{@render ticketQr()}
 			{/if}
 
-			<div class="text-[10px] text-neutral-500 {legalTextClass}">
-				{#if data.hash_cpe}<p>Hash: {data.hash_cpe}</p>{/if}
-				<p>Representación impresa del Comprobante Electrónico</p>
-				<p>Consulte en taxorium.app/consultas</p>
+			<div class="text-[10px] text-black {legalTextClass}">
+				<p><strong>Representación impresa del Comprobante Electrónico.</strong></p>
+				<p><strong>"Bienes transferidos en la Amazonía para ser consumidos en la misma"</strong></p>
+				<p>
+					Consulte su validéz en https://e-consulta.sunat.gob.pe/ol-ti-itconsvalicpe/ConsValiCpe.htm
+				</p>
 			</div>
 
 			{#if !ticketQrFirst}
@@ -88,10 +90,8 @@
 			{#if qrValue}
 				<QrCode value={qrValue} size={112} class="bg-white" />
 			{/if}
-			<div class="flex flex-col gap-1 text-xs text-neutral-500">
-				{#if data.hash_cpe}
-					<p><strong>Hash:</strong> {data.hash_cpe}</p>
-				{/if}
+			<div class="flex flex-col gap-1 text-xs text-black">
+				<p>Bienes transferidos en la Amazonía para ser consumidos en la misma</p>
 				{#if data.resolucion_sunat}
 					<p>{data.resolucion_sunat}</p>
 				{:else}

@@ -115,12 +115,7 @@
 			<IconPrinter size={18} class="text-brand-text-secondary" />
 			<h2 class="text-sm font-semibold text-brand-text-primary">Impresoras</h2>
 		</div>
-		<Button
-			variant="outline"
-			size="sm"
-			onclick={cargarImpresoras}
-			disabled={cargando}
-		>
+		<Button variant="outline" size="sm" onclick={cargarImpresoras} disabled={cargando}>
 			{#if cargando}
 				<span
 					class="inline-block size-3.5 animate-spin rounded-full border-2 border-brand-border border-t-brand-text-primary"
@@ -134,9 +129,7 @@
 
 	<!-- Error -->
 	{#if error}
-		<div
-			class="rounded border border-red-500/30 bg-red-950/30 px-3 py-2 text-xs text-red-300"
-		>
+		<div class="rounded border border-red-500/30 bg-red-950/30 px-3 py-2 text-xs text-red-300">
 			{error}
 		</div>
 	{/if}
@@ -185,4 +178,3 @@
 		</div>
 	{/if}
 </div>
-

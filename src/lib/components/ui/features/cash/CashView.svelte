@@ -155,7 +155,7 @@
 	<div class="flex flex-col gap-1 text-brand-text-secondary">
 		<!-- Switch -->
 		<div
-			class="flex flex-wrap items-center justify-end gap-3 border-b border-brand-border bg-brand-bg-primary p-2 shadow rounded-b"
+			class="flex flex-wrap items-center justify-end gap-3 rounded-b border-b border-brand-border bg-brand-bg-primary p-2 shadow"
 		>
 			<div
 				class="flex items-center gap-2 rounded-md border border-brand-border px-3 py-1.5 text-xs"
@@ -189,7 +189,7 @@
 					<span class="col-span-2 text-xs font-bold uppercase">Actualizar Ingreso y Egresos</span>
 					<button
 						type="button"
-						class="flex cursor-pointer items-center justify-center gap-1 rounded bg-emerald-800 py-2 text-xs font-bold text-white hover:bg-emerald-700 hover:gap-2"
+						class="flex cursor-pointer items-center justify-center gap-1 rounded bg-emerald-800 py-2 text-xs font-bold text-white hover:gap-2 hover:bg-emerald-700"
 						onclick={abrirModalIngreso}
 					>
 						<IconPlus size={15} />
@@ -198,7 +198,7 @@
 
 					<button
 						type="button"
-						class="flex cursor-pointer items-center justify-center gap-1 rounded bg-rose-800 py-2 text-xs font-bold text-white hover:bg-rose-700 hover:gap-2"
+						class="flex cursor-pointer items-center justify-center gap-1 rounded bg-rose-800 py-2 text-xs font-bold text-white hover:gap-2 hover:bg-rose-700"
 						onclick={abrirModalEgreso}
 					>
 						<IconMinus size={15} />

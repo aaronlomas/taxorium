@@ -12,7 +12,9 @@
 		LogoSize,
 		PrintTemplateKind,
 		SalesDataLayout,
+		SalesDetailsLayout,
 		TextHeaderLayout,
+		TotalsLayout,
 		VoucherFringeLayout
 	} from '../invoice/invoiceTypes';
 	import { untrack } from 'svelte';
@@ -32,8 +34,10 @@
 			ruc: '20123456789',
 			razon_social: 'MI EMPRESA EJEMPLO S.A.C.',
 			direccion: 'Av. Las Palmas 123, Lima, Perú',
+			sede: '0000 - Oficina Principal',
 			ubigeo: '150101',
 			telefono: '987 654 321',
+			telefono2: '987 654 322',
 			email: 'ventas@miempresa.com'
 		},
 		cliente: {
@@ -60,13 +64,15 @@
 		],
 		totales: {
 			moneda: 'PEN',
-			gravado: 200.0,
+			gravado: 205.0,
 			igv: 36.0,
+			descuento: 5.0,
 			total: 236.0,
 			total_letras: 'DOSCIENTOS TREINTA Y SEIS Y 00/100 SOLES'
 		},
 		forma_pago: 'Efectivo - Contado',
 		estado_pago: 'Pagado',
+		info_adicional: 'Gracias por su compra.\nEntrega en mostrador.',
 		hash_cpe: 'x8+ABcDeFgHiJkLmNoPqRsTuVwXyZ='
 	};
 	let dummyFactura = $state<PrintableInvoiceData>(structuredClone(initialFactura));
@@ -81,8 +87,10 @@
 			ruc: '20123456789',
 			razon_social: 'MI EMPRESA EJEMPLO S.A.C.',
 			direccion: 'Av. Las Palmas 123, Lima, Perú',
+			sede: '0000 - Oficina Principal',
 			ubigeo: '150101',
 			telefono: '987 654 321',
+			telefono2: '987 654 322',
 			email: 'ventas@miempresa.com'
 		},
 		cliente: {
@@ -102,13 +110,15 @@
 		],
 		totales: {
 			moneda: 'PEN',
-			gravado: 21.19,
+			gravado: 22.19,
 			igv: 3.81,
+			descuento: 1.0,
 			total: 25.0,
 			total_letras: 'VEINTICINCO Y 00/100 SOLES'
 		},
 		forma_pago: 'Efectivo - Contado',
 		estado_pago: 'Pagado',
+		info_adicional: 'Gracias por su compra.\nEntrega en mostrador.',
 		hash_cpe: 'y9+BCdEfGhIjKkLmMNoPqRsTuVwXyZ='
 	};
 	let dummyTicket = $state<PrintableInvoiceData>(structuredClone(initialTicket));
@@ -122,8 +132,10 @@
 			ruc: '20123456789',
 			razon_social: 'MI EMPRESA EJEMPLO S.A.C.',
 			direccion: 'Av. Las Palmas 123, Lima, Perú',
+			sede: '0000 - Oficina Principal',
 			ubigeo: '150101',
 			telefono: '987 654 321',
+			telefono2: '987 654 322',
 			email: 'ventas@miempresa.com'
 		},
 		cliente: {
@@ -143,13 +155,15 @@
 		],
 		totales: {
 			moneda: 'PEN',
-			gravado: 21.19,
+			gravado: 22.19,
 			igv: 3.81,
+			descuento: 1.0,
 			total: 25.0,
 			total_letras: 'VEINTICINCO Y 00/100 SOLES'
 		},
 		forma_pago: 'Efectivo - Contado',
 		estado_pago: 'Pagado',
+		info_adicional: 'Gracias por su compra.\nEntrega en mostrador.',
 		hash_cpe: 'y9+BCdEfGhIjKkLmMNoPqRsTuVwXyZ='
 	};
 	let dummyBoleta = $state<PrintableInvoiceData>(structuredClone(initialBoleta));
@@ -195,6 +209,16 @@
 	let textHeaderLayout = $state<TextHeaderLayout>();
 	let voucherFringeLayout = $state<VoucherFringeLayout>();
 	let salesDataLayout = $state<SalesDataLayout>();
+	let salesDetailsLayouts = $state<Record<PrintTemplateKind, SalesDetailsLayout | undefined>>({
+		factura: undefined,
+		boleta: undefined,
+		ticket: undefined
+	});
+	let totalsLayouts = $state<Record<PrintTemplateKind, TotalsLayout | undefined>>({
+		factura: undefined,
+		boleta: undefined,
+		ticket: undefined
+	});
 	let footerLayout = $state<FooterLayout>();
 
 	const PRINT_TAB_ITEMS: readonly TabItem[] = [
@@ -244,6 +268,8 @@
 					{textHeaderLayout}
 					{voucherFringeLayout}
 					{salesDataLayout}
+					salesDetailsLayout={salesDetailsLayouts[tipoPrueba]}
+					totalsLayout={totalsLayouts[tipoPrueba]}
 					{footerLayout}
 				/>
 			</div>
@@ -270,6 +296,8 @@
 					bind:textHeaderLayout
 					bind:voucherFringeLayout
 					bind:salesDataLayout
+					bind:salesDetailsLayout={salesDetailsLayouts[tipoPrueba]}
+					bind:totalsLayout={totalsLayouts[tipoPrueba]}
 					bind:footerLayout
 				/>
 			</div>

@@ -21,7 +21,9 @@
 			<p class="text-xs text-brand-text-secondary">Sistema de Facturación Electrónica</p>
 		</div>
 
-		<div class="w-full overflow-hidden rounded bg-brand-bg-secondary p-2 text-brand-text-primary text-start">
+		<div
+			class="w-full overflow-hidden rounded bg-brand-bg-secondary p-2 text-start text-brand-text-primary"
+		>
 			<div class="grid gap-1 text-xs">
 				<span class="font-mono font-medium">Versión: v{info.version}</span>
 				<span class="font-mono font-medium">Tauri (Rust): v{info.tauriVersion}</span>

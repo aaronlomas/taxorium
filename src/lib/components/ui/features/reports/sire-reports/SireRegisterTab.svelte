@@ -82,7 +82,6 @@
 	</div>
 
 	<Notifier bind:isOpen={showInfo} title="Formato SIRE / RVIE" tone="info">
-		Permite conciliación cruzada inmediata con la propuesta
-		de SUNAT.
+		Permite conciliación cruzada inmediata con la propuesta de SUNAT.
 	</Notifier>
 </div>

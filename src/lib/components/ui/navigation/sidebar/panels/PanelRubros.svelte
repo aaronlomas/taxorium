@@ -139,7 +139,9 @@
 					{:else}
 						{#each pluginsInstalados as plugin (plugin.id)}
 							{@const pluginActivo = $activePlugins.find((p) => p.id === plugin.id)}
-							<div class="grid gap-1 bg-linear-to-br from-olive-500 from-30% via-olive-700 to-amber-500 to-90% bg-size-[160%_160%] bg-center hover:bg-bottom-right transition-[background-position] duration-300 ease-in-out p-2">
+							<div
+								class="grid gap-1 bg-linear-to-br from-olive-500 from-30% via-olive-700 to-amber-500 to-90% bg-size-[160%_160%] bg-center p-2 transition-[background-position] duration-300 ease-in-out hover:bg-bottom-right"
+							>
 								<div class="flex items-center justify-between gap-1">
 									<button
 										type="button"

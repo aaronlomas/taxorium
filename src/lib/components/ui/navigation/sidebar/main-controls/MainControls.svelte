@@ -183,7 +183,9 @@
 				<IconUserCircle
 					size={28}
 					class="pointer-events-none text-brand-text-secondary transition-colors group-hover:text-brand-text-primary {$activeOption?.nombre ===
-						'Mi Cuenta' || $activeOption?.nombre === 'Mis Puntos de Venta' || $activeOption?.nombre === 'Mi Punto de Venta'
+						'Mi Cuenta' ||
+					$activeOption?.nombre === 'Mis Puntos de Venta' ||
+					$activeOption?.nombre === 'Mi Punto de Venta'
 						? 'text-brand-text-primary'
 						: ''}"
 				/>

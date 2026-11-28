@@ -6,6 +6,8 @@ function createTemplateEditorStore() {
 	const showHeaderSettings = writable(false);
 	const showFringeSettings = writable(false);
 	const showSalesDataSettings = writable(false);
+	const showSalesDetailsSettings = writable(false);
+	const showTotalsSettings = writable(false);
 	const showFooterSettings = writable(false);
 
 	function closeAllSettings() {
@@ -13,6 +15,8 @@ function createTemplateEditorStore() {
 		showHeaderSettings.set(false);
 		showFringeSettings.set(false);
 		showSalesDataSettings.set(false);
+		showSalesDetailsSettings.set(false);
+		showTotalsSettings.set(false);
 		showFooterSettings.set(false);
 	}
 
@@ -22,6 +26,8 @@ function createTemplateEditorStore() {
 		showHeaderSettings: { subscribe: showHeaderSettings.subscribe },
 		showFringeSettings: { subscribe: showFringeSettings.subscribe },
 		showSalesDataSettings: { subscribe: showSalesDataSettings.subscribe },
+		showSalesDetailsSettings: { subscribe: showSalesDetailsSettings.subscribe },
+		showTotalsSettings: { subscribe: showTotalsSettings.subscribe },
 		showFooterSettings: { subscribe: showFooterSettings.subscribe },
 		toggleEditTemplate() {
 			editTemplateEnabled.update((value) => {
@@ -46,6 +52,12 @@ function createTemplateEditorStore() {
 		toggleSalesDataSettings() {
 			showSalesDataSettings.update((value) => !value);
 		},
+		toggleSalesDetailsSettings() {
+			showSalesDetailsSettings.update((value) => !value);
+		},
+		toggleTotalsSettings() {
+			showTotalsSettings.update((value) => !value);
+		},
 		toggleFooterSettings() {
 			showFooterSettings.update((value) => !value);
 		},
@@ -60,6 +72,12 @@ function createTemplateEditorStore() {
 		},
 		setSalesDataSettings(value: boolean) {
 			showSalesDataSettings.set(value);
+		},
+		setSalesDetailsSettings(value: boolean) {
+			showSalesDetailsSettings.set(value);
+		},
+		setTotalsSettings(value: boolean) {
+			showTotalsSettings.set(value);
 		},
 		setFooterSettings(value: boolean) {
 			showFooterSettings.set(value);

@@ -24,4 +24,3 @@
 		style="transform: translateX(-{100 - percentage}%)"
 	></div>
 </div>
-

@@ -11,7 +11,7 @@
 		IconCreditCard,
 		IconDeviceMobile,
 		IconBuildingBank,
-    IconX
+		IconX
 	} from '@tabler/icons-svelte';
 
 	interface Props {
@@ -231,8 +231,9 @@
 		</div>
 
 		{#if error}
-			<div class="flex gap-1 items-end px-3 py-2 text-xs text-brand-text-error">
-				<IconX size={14}/> {error}
+			<div class="flex items-end gap-1 px-3 py-2 text-xs text-brand-text-error">
+				<IconX size={14} />
+				{error}
 			</div>
 		{/if}
 

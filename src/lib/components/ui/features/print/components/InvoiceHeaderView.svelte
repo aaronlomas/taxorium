@@ -19,6 +19,7 @@
 	} from '../invoice/logoLayout';
 	import { resolveTextHeaderLayout } from '../invoice/textHeaderLayout';
 	import { resolveVoucherFringeLayout } from '../invoice/voucherFringeLayout';
+	import { formatPhoneLine } from '../invoice/companyContact';
 
 	interface Props {
 		data: PrintableInvoiceData;
@@ -130,6 +131,7 @@
 	const phoneTextStyle = $derived(
 		`font-size: ${resolvedTextHeader.phoneSize}px; font-weight: ${resolvedTextHeader.phoneBold ? 700 : 400};`
 	);
+	const phoneLine = $derived(formatPhoneLine(data.empresa.telefono, data.empresa.telefono2));
 
 	const resolvedFringe = $derived(
 		voucherFringeLayout ??
@@ -187,12 +189,23 @@
 	</div>
 {/snippet}
 
+{#snippet companyAddress()}
+	{#if data.empresa.sede}
+		<p style={addressTextStyle}>{data.empresa.sede}</p>
+	{/if}
+	<p class="uppercase" style={addressTextStyle}>{data.empresa.direccion}</p>
+{/snippet}
+
+{#snippet companyContact()}
+	{#if phoneLine}<p style={phoneTextStyle}>{phoneLine}</p>{/if}
+	{#if data.empresa.email}<p style={addressTextStyle}>Email: {data.empresa.email}</p>{/if}
+{/snippet}
+
 {#snippet companyInfo()}
 	<h1 class="text-xl font-bold uppercase" style={titleTextStyle}>{data.empresa.razon_social}</h1>
 	<div class="leading-tight text-neutral-600">
-		<p style={addressTextStyle}>{data.empresa.direccion}</p>
-		{#if data.empresa.telefono}<p style={phoneTextStyle}>Tel: {data.empresa.telefono}</p>{/if}
-		{#if data.empresa.email}<p style={addressTextStyle}>Email: {data.empresa.email}</p>{/if}
+		{@render companyAddress()}
+		{@render companyContact()}
 	</div>
 {/snippet}
 
@@ -207,11 +220,9 @@
 					<h1 class="text-sm font-bold uppercase" style={titleTextStyle}>
 						{data.empresa.razon_social}
 					</h1>
-					<p style={addressTextStyle}>{data.empresa.direccion}</p>
+					{@render companyAddress()}
 					<p class="font-semibold" style={rucTextStyle}>RUC: {data.empresa.ruc}</p>
-					{#if data.empresa.telefono}<p style={phoneTextStyle}>
-							Tel: {data.empresa.telefono}
-						</p>{/if}
+					{@render companyContact()}
 				</div>
 			</div>
 		{:else if logoPosition === 'left'}
@@ -222,13 +233,9 @@
 					<h1 class="text-xs leading-tight font-bold uppercase" style={titleTextStyle}>
 						{data.empresa.razon_social}
 					</h1>
-					<p class="leading-tight text-neutral-800" style={addressTextStyle}>
-						{data.empresa.direccion}
-					</p>
+					{@render companyAddress()}
 					<p class="leading-tight font-semibold" style={rucTextStyle}>RUC: {data.empresa.ruc}</p>
-					{#if data.empresa.telefono}
-						<p class="leading-tight" style={phoneTextStyle}>Tel: {data.empresa.telefono}</p>
-					{/if}
+					{@render companyContact()}
 				</div>
 			</div>
 		{:else}
@@ -239,17 +246,15 @@
 					<h1 class="text-sm font-bold uppercase" style={titleTextStyle}>
 						{data.empresa.razon_social}
 					</h1>
-					<p style={addressTextStyle}>{data.empresa.direccion}</p>
+					{@render companyAddress()}
 					<p class="font-semibold" style={rucTextStyle}>RUC: {data.empresa.ruc}</p>
-					{#if data.empresa.telefono}<p style={phoneTextStyle}>
-							Tel: {data.empresa.telefono}
-						</p>{/if}
+					{@render companyContact()}
 				</div>
 			</div>
 		{/if}
 
 		<!-- Recuadro de Tipo y Serie del Comprobante -->
-		<p class="mt-2 border-y border-neutral-400 py-1 text-center uppercase" style={tipoFringeStyle}>
+		<p class="mt-2 border-y border-black py-1 text-center uppercase" style={tipoFringeStyle}>
 			{data.tipo_comprobante}<br />
 			<strong style={serieFringeStyle}>
 				{data.serie_correlativo}
@@ -282,7 +287,9 @@
 				</div>
 			{/if}
 
-			<div class="flex flex-col justify-center min-w-62.5 rounded-lg border-2 gap-2 border-neutral-800 p-4 text-center">
+			<div
+				class="flex min-w-62.5 flex-col justify-center gap-2 rounded-lg border-2 border-neutral-800 p-4 text-center"
+			>
 				<p class="font-bold" style={rucTextStyle}>RUC: {data.empresa.ruc}</p>
 				<p class="bg-neutral-100 p-1 uppercase" style={tipoFringeStyle}>
 					{data.tipo_comprobante}

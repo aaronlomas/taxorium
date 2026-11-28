@@ -1,5 +1,10 @@
 import { ApiClient } from '$lib/core/http';
-import type { VentasPeriodo, TopProducto, VentasMetodoPago, EstadoCpe } from '$lib/features/reports/types';
+import type {
+	VentasPeriodo,
+	TopProducto,
+	VentasMetodoPago,
+	EstadoCpe
+} from '$lib/features/reports/types';
 
 interface DashboardKPIs {
 	ventas_hoy: number;
@@ -37,30 +42,60 @@ class DashboardClient extends ApiClient {
 
 		const [ventasMes, ventasHoy, ventasSemana, topProductos, metodosPago, estadoCpe] =
 			await Promise.allSettled([
-				this.request<VentasPeriodo[]>('api/reports/ventas_periodo', 'get_ventas_periodo', {}, undefined, {
-					fechaInicio: fechaMesInicio,
-					fechaFin: fechaHoy,
-					agrupacion: 'mes'
-				}),
-				this.request<VentasPeriodo[]>('api/reports/ventas_periodo', 'get_ventas_periodo', {}, undefined, {
-					fechaInicio: fechaHoy,
-					fechaFin: fechaHoy,
-					agrupacion: 'dia'
-				}),
-				this.request<VentasPeriodo[]>('api/reports/ventas_periodo', 'get_ventas_periodo', {}, undefined, {
-					fechaInicio: fechaSemanaInicio,
-					fechaFin: fechaHoy,
-					agrupacion: 'dia'
-				}),
-				this.request<TopProducto[]>('api/reports/top_productos', 'get_top_productos', {}, undefined, {
-					fechaInicio: fechaMesInicio,
-					fechaFin: fechaHoy,
-					limite: 5
-				}),
-				this.request<VentasMetodoPago[]>('api/reports/ventas_metodo_pago', 'get_ventas_metodo_pago', {}, undefined, {
-					fechaInicio: fechaMesInicio,
-					fechaFin: fechaHoy
-				}),
+				this.request<VentasPeriodo[]>(
+					'api/reports/ventas_periodo',
+					'get_ventas_periodo',
+					{},
+					undefined,
+					{
+						fechaInicio: fechaMesInicio,
+						fechaFin: fechaHoy,
+						agrupacion: 'mes'
+					}
+				),
+				this.request<VentasPeriodo[]>(
+					'api/reports/ventas_periodo',
+					'get_ventas_periodo',
+					{},
+					undefined,
+					{
+						fechaInicio: fechaHoy,
+						fechaFin: fechaHoy,
+						agrupacion: 'dia'
+					}
+				),
+				this.request<VentasPeriodo[]>(
+					'api/reports/ventas_periodo',
+					'get_ventas_periodo',
+					{},
+					undefined,
+					{
+						fechaInicio: fechaSemanaInicio,
+						fechaFin: fechaHoy,
+						agrupacion: 'dia'
+					}
+				),
+				this.request<TopProducto[]>(
+					'api/reports/top_productos',
+					'get_top_productos',
+					{},
+					undefined,
+					{
+						fechaInicio: fechaMesInicio,
+						fechaFin: fechaHoy,
+						limite: 5
+					}
+				),
+				this.request<VentasMetodoPago[]>(
+					'api/reports/ventas_metodo_pago',
+					'get_ventas_metodo_pago',
+					{},
+					undefined,
+					{
+						fechaInicio: fechaMesInicio,
+						fechaFin: fechaHoy
+					}
+				),
 				this.request<EstadoCpe[]>('api/reports/estado_cpe', 'get_estado_cpe', {}, undefined, {
 					fechaInicio: fechaMesInicio,
 					fechaFin: fechaHoy
@@ -77,7 +112,9 @@ class DashboardClient extends ApiClient {
 		const documentosMes = mesData.reduce((s, r) => s + r.documentos, 0);
 		const ventasHoyTotal = hoyData.reduce((s, r) => s + r.total, 0);
 
-		const cpePendientes = cpeData.filter((c) => c.estado_sunat === 0 || c.estado_sunat === 1).length;
+		const cpePendientes = cpeData.filter(
+			(c) => c.estado_sunat === 0 || c.estado_sunat === 1
+		).length;
 		const cpeRechazados = cpeData.filter((c) => c.estado_sunat === 3).length;
 
 		return {
@@ -98,4 +135,3 @@ class DashboardClient extends ApiClient {
 }
 
 export const dashboardClient = new DashboardClient();
-

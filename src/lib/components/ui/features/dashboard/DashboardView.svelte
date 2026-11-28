@@ -6,7 +6,7 @@
 		IconTrendingUp,
 		IconFileInvoice,
 		IconRefresh,
-		IconAlertTriangle,
+		IconAlertTriangle
 	} from '@tabler/icons-svelte';
 
 	import { dashboardStore } from '$lib/features/dashboard';

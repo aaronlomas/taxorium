@@ -6,11 +6,7 @@
 	import NumberInput from '$lib/components/core/primitives/forms/Number.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import { productsStore } from '$lib/features/products';
-	import {
-		inventoryClient,
-		stockStore,
-		movementsStore
-	} from '$lib/features/inventory';
+	import { inventoryClient, stockStore, movementsStore } from '$lib/features/inventory';
 	import { taxoLog } from '$lib/features/taxoLog';
 
 	interface Props {
@@ -132,11 +128,15 @@
 <Modal bind:isOpen {onClose} title="Registrar Salida de Mercadería (Kardex SUNAT)">
 	<form onsubmit={handleSubmit} class="flex flex-col gap-4 p-4 text-brand-text-primary">
 		<p class="text-xs text-brand-text-secondary">
-			Registra mermas, desmedros, consumos de cocina o traslados alineados con la <strong class="text-brand-text-primary">Tabla 12 SUNAT</strong>.
+			Registra mermas, desmedros, consumos de cocina o traslados alineados con la <strong
+				class="text-brand-text-primary">Tabla 12 SUNAT</strong
+			>.
 		</p>
 
 		{#if error}
-			<div class="rounded-md border border-rose-500/30 bg-rose-950/20 px-3 py-2 text-xs text-rose-300">
+			<div
+				class="rounded-md border border-rose-500/30 bg-rose-950/20 px-3 py-2 text-xs text-rose-300"
+			>
 				{error}
 			</div>
 		{/if}
@@ -144,7 +144,10 @@
 		<div class="flex flex-col gap-3">
 			<!-- Producto -->
 			<div>
-				<label for="select-prod-outbound" class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase">
+				<label
+					for="select-prod-outbound"
+					class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase"
+				>
 					Producto *
 				</label>
 				<Select
@@ -159,9 +162,15 @@
 
 			<!-- Visualización de stock actual -->
 			{#if stockActualProducto !== null}
-				<div class="flex items-center justify-between rounded-lg border border-brand-border bg-brand-bg-secondary px-3 py-2 text-xs">
+				<div
+					class="flex items-center justify-between rounded-lg border border-brand-border bg-brand-bg-secondary px-3 py-2 text-xs"
+				>
 					<span class="text-brand-text-secondary">Stock actual en sistema:</span>
-					<span class="font-mono font-semibold {stockActualProducto <= 0 ? 'text-rose-400' : 'text-emerald-400'}">
+					<span
+						class="font-mono font-semibold {stockActualProducto <= 0
+							? 'text-rose-400'
+							: 'text-emerald-400'}"
+					>
 						{stockActualProducto.toFixed(2)}
 					</span>
 				</div>
@@ -170,7 +179,10 @@
 			<!-- Cantidad a dar de baja -->
 			<div class="grid grid-cols-2 gap-3">
 				<div>
-					<label for="num-cant-outbound" class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase">
+					<label
+						for="num-cant-outbound"
+						class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase"
+					>
 						Cantidad a retirar *
 					</label>
 					<NumberInput
@@ -183,7 +195,10 @@
 					/>
 				</div>
 				<div>
-					<label for="select-operacion-outbound" class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase">
+					<label
+						for="select-operacion-outbound"
+						class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase"
+					>
 						Tipo Operación SUNAT *
 					</label>
 					<Select
@@ -201,7 +216,10 @@
 				</p>
 				<div class="grid grid-cols-3 gap-2">
 					<div>
-						<label for="select-cpe-outbound" class="mb-1 block text-[11px] text-brand-text-secondary">Tipo Doc.</label>
+						<label
+							for="select-cpe-outbound"
+							class="mb-1 block text-[11px] text-brand-text-secondary">Tipo Doc.</label
+						>
 						<Select
 							id="select-cpe-outbound"
 							bind:value={tipoComprobante}

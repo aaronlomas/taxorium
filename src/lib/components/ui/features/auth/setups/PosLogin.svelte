@@ -126,7 +126,9 @@
 							</div>
 							<div class="text-center">
 								<p class="font-medium text-brand-text-primary">{getName(seller)}</p>
-								<p class="text-xs text-brand-text-secondary">{seller.dominio || 'Sin caja asignada'}</p>
+								<p class="text-xs text-brand-text-secondary">
+									{seller.dominio || 'Sin caja asignada'}
+								</p>
 							</div>
 						</button>
 					{/each}

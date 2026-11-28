@@ -19,18 +19,18 @@
 	--bkg-h: theme(colors.neutral.700);
 	--bkg-blue: theme(colors.blue.400);
 	--bkg-emerald: theme(colors.emerald.600);
-  --bkg-scroll: theme(colors.neutral.500);
-  --txt-icon: theme(colors.white);
+	--bkg-scroll: theme(colors.neutral.500);
+	--txt-icon: theme(colors.white);
 	/* TEXT */
 	--txt-p: theme(colors.neutral.300);
 	--txt-s: theme(colors.neutral.400);
 	--txt-sky: theme(colors.blue.400);
 	--txt-h: #ffffff;
 	--txt-white: #ffffff;
-  /* TEXT EVENTS */
-  --txt-error: theme(colors.red.300);
-  --txt-warning: theme(colors.yellow.300);
-  --txt-info: theme(colors.blue.300);
+	/* TEXT EVENTS */
+	--txt-error: theme(colors.red.300);
+	--txt-warning: theme(colors.yellow.300);
+	--txt-info: theme(colors.blue.300);
 	/* BORDER */
 	--bordr-p: theme(colors.neutral.800);
 	--bordr-sky-p: theme(colors.blue.400);
@@ -43,19 +43,19 @@
 	--bkg-s: #e6ebec;
 	--bkg-h: #cedde7;
 	--bkg-blue: theme(colors.blue.400);
-  --bkg-emerald: theme(colors.emerald.600);
-  --bkg-scroll: theme(colors.neutral.400);
-  --txt-icon: theme(colors.black);
+	--bkg-emerald: theme(colors.emerald.600);
+	--bkg-scroll: theme(colors.neutral.400);
+	--txt-icon: theme(colors.black);
 	/* TEXT */
 	--txt-p: #1a1a1a;
 	--txt-s: #666666;
 	--txt-h: #303030;
 	--txt-white: #ffffff;
 	--txt-sky: theme(colors.blue.400);
-    /* TEXT EVENTS */
-  --txt-error: theme(colors.red.600);
-  --txt-warning: theme(colors.yellow.500);
-  --txt-info: theme(colors.blue.500);
+	/* TEXT EVENTS */
+	--txt-error: theme(colors.red.600);
+	--txt-warning: theme(colors.yellow.500);
+	--txt-info: theme(colors.blue.500);
 	/* BORDER */
 	--bordr-p: #dddddd;
 	--bordr-sky-p: theme(colors.blue.400);
@@ -85,10 +85,10 @@ html.window-transparent body {
 	--color-brand-text-hover: var(--txt-h);
 	--color-brand-text-sky: var(--txt-sky);
 	--color-brand-text-white: var(--txt-white);
-  /* TEXT EVENTS */
-  --color-brand-text-error: var(--txt-error);
-  --color-brand-text-warning: var(--txt-warning);
-  --color-brand-text-info: var(--txt-info);
+	/* TEXT EVENTS */
+	--color-brand-text-error: var(--txt-error);
+	--color-brand-text-warning: var(--txt-warning);
+	--color-brand-text-info: var(--txt-info);
 	/* BORDER */
 	--color-brand-border: var(--bordr-p);
 	--color-brand-border-sky: var(--bordr-sky-p);

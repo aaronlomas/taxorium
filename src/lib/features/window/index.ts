@@ -1,6 +1,1 @@
-export {
-	isMaximized,
-	initWindowState,
-	destroyWindowState,
-	refreshWindowState
-} from './store';
+export { isMaximized, initWindowState, destroyWindowState, refreshWindowState } from './store';

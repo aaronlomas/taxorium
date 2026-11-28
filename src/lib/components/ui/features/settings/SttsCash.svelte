@@ -31,7 +31,7 @@
 			<h1 class="font-bold text-brand-text-secondary">CONTROL DE CAJA</h1>
 			<button
 				type="button"
-				class="text-brand-text-secondary hover:text-brand-text-primary transition-colors cursor-pointer"
+				class="cursor-pointer text-brand-text-secondary transition-colors hover:text-brand-text-primary"
 				onclick={() => (showInfo = !showInfo)}
 				title="Ver información del modo de caja"
 			>
@@ -40,10 +40,12 @@
 		</div>
 	</div>
 
-	<div class="w-full bg-brand-bg-primary p-3 flex flex-col gap-3">
+	<div class="flex w-full flex-col gap-3 bg-brand-bg-primary p-3">
 		<div class="flex items-start justify-between gap-4">
 			<div class="flex items-center gap-3">
-				<div class="flex size-9 items-center justify-center rounded bg-emerald-500/10 text-emerald-500">
+				<div
+					class="flex size-9 items-center justify-center rounded bg-emerald-500/10 text-emerald-500"
+				>
 					<IconCashRegister size={20} />
 				</div>
 				<div>
@@ -51,7 +53,8 @@
 						Exigir Apertura de Turno y Arqueo Diario
 					</p>
 					<p class="text-xs text-brand-text-secondary">
-						Al habilitarse, el punto de venta valida que exista una caja abierta antes de emitir comprobantes.
+						Al habilitarse, el punto de venta valida que exista una caja abierta antes de emitir
+						comprobantes.
 					</p>
 				</div>
 			</div>
@@ -72,10 +75,14 @@
 		</div>
 
 		{#if cajas.length > 0}
-			<div class="flex flex-wrap items-center gap-2 pt-1 border-t border-brand-border/40">
-				<span class="text-xs text-brand-text-secondary font-medium">Cajas / Puestos configurados:</span>
+			<div class="flex flex-wrap items-center gap-2 border-t border-brand-border/40 pt-1">
+				<span class="text-xs font-medium text-brand-text-secondary"
+					>Cajas / Puestos configurados:</span
+				>
 				{#each cajas as caja (caja.id)}
-					<span class="rounded bg-brand-bg-secondary px-2 py-0.5 text-xs text-brand-text-primary border border-brand-border">
+					<span
+						class="rounded border border-brand-border bg-brand-bg-secondary px-2 py-0.5 text-xs text-brand-text-primary"
+					>
 						{caja.nombre}
 					</span>
 				{/each}
@@ -83,4 +90,3 @@
 		{/if}
 	</div>
 </div>
-

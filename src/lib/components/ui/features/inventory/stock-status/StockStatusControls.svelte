@@ -44,15 +44,15 @@
 
 <TableToolbar>
 	{#snippet actions()}
-  <!-- Exportar reporte -->
-  <button
-    type="button"
-    class="group flex cursor-pointer items-center gap-1.5 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary hover:bg-brand-bg-hover hover:text-brand-text-primary"
-    onclick={onExport}
-  >
-    <IconDatabaseExport size={16} />
-    <span>Exportar</span>
-  </button>
+		<!-- Exportar reporte -->
+		<button
+			type="button"
+			class="group flex cursor-pointer items-center gap-1.5 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary hover:bg-brand-bg-hover hover:text-brand-text-primary"
+			onclick={onExport}
+		>
+			<IconDatabaseExport size={16} />
+			<span>Exportar</span>
+		</button>
 		<!-- Botón para registrar Entrada -->
 		<Hint text="Registrar Entrada de Mercadería" side="bottom" align="start">
 			<button

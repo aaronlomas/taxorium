@@ -8,11 +8,7 @@
 		rutaLocal?: string;
 	}
 
-	let {
-		pluginId = 'tx-comensal',
-		pluginNombre = 'Comensal',
-		rutaLocal = ''
-	}: Props = $props();
+	let { pluginId = 'tx-comensal', pluginNombre = 'Comensal', rutaLocal = '' }: Props = $props();
 
 	let sdkStatus = $state({
 		vouchersReady: true,

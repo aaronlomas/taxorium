@@ -79,8 +79,7 @@ export async function descubrirPluginsGithub(): Promise<GithubDiscoveryResult> {
 
 		const entries: GithubPluginEntry[] = repos
 			.filter(
-				(repo) =>
-					typeof repo.name === 'string' && repo.name.startsWith('tx-') && !repo.archived
+				(repo) => typeof repo.name === 'string' && repo.name.startsWith('tx-') && !repo.archived
 			)
 			.map((repo) => {
 				const name = repo.name as string;

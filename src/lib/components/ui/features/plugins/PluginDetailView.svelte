@@ -10,10 +10,7 @@
 		IconBrandGithub
 	} from '@tabler/icons-svelte';
 	import { pluginCatalog, type CatalogPlugin } from '$lib/core/plugins/catalog';
-	import {
-		extraerTablasSchemaSql,
-		leerArchivoPluginTexto
-	} from '$lib/core/plugins/details';
+	import { extraerTablasSchemaSql, leerArchivoPluginTexto } from '$lib/core/plugins/details';
 	import { idVistaPlugin } from '$lib/core/plugins/ids';
 	import { activeOption, solicitudNavegacion } from '$lib/features/navigation';
 	import { activePlugins } from '$lib/core/plugins';
@@ -148,36 +145,24 @@
 							href={plugin.repository}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="inline-flex items-center gap-1.5 rounded-md border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary transition-colors hover:border-brand-border-active hover:text-brand-text-primary"
+							class="hover:border-brand-border-active inline-flex items-center gap-1.5 rounded-md border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary transition-colors hover:text-brand-text-primary"
 						>
 							<IconBrandGithub class="size-4" />
 							Ver en GitHub
 						</a>
 					{/if}
 					{#if !estaInstalado}
-						<Button
-							variant="primary"
-							size="sm"
-							onclick={handleInstalar}
-						>
+						<Button variant="primary" size="sm" onclick={handleInstalar}>
 							<IconDownload class="size-4" />
 							Instalar
 						</Button>
 					{:else}
-						<Button
-							variant="outline"
-							size="sm"
-							onclick={handleAbrirVistaPrincipal}
-						>
+						<Button variant="outline" size="sm" onclick={handleAbrirVistaPrincipal}>
 							<IconLayoutDashboard class="size-4" />
 							<span>Abrir Rubro</span>
 						</Button>
 
-						<Button
-							variant="danger"
-							size="sm"
-							onclick={handleDesinstalar}
-						>
+						<Button variant="danger" size="sm" onclick={handleDesinstalar}>
 							<IconTrash class="size-4" />
 							<span>Desinstalar</span>
 						</Button>
@@ -246,8 +231,9 @@
 							<div
 								class="rounded-xl border border-brand-border bg-brand-bg-primary p-5 text-xs text-brand-text-secondary"
 							>
-								Esta extensión no incluye un archivo <code class="font-mono text-brand-text-primary">{plugin.detailsFile}</code>.
-								El desarrollador puede agregarlo en la raíz del paquete para personalizar su
+								Esta extensión no incluye un archivo <code class="font-mono text-brand-text-primary"
+									>{plugin.detailsFile}</code
+								>. El desarrollador puede agregarlo en la raíz del paquete para personalizar su
 								presentación, imágenes, stickers y colores.
 							</div>
 						{/if}
@@ -267,7 +253,12 @@
 									class="mt-2 flex items-center gap-2 rounded-lg border border-brand-border bg-brand-bg-secondary p-3 font-mono text-xs text-brand-text-primary"
 								>
 									<IconBrandGithub class="size-4 text-brand-text-secondary" />
-									<a href={plugin.repository} target="_blank" rel="noopener noreferrer" class="hover:underline">{plugin.repository}</a>
+									<a
+										href={plugin.repository}
+										target="_blank"
+										rel="noopener noreferrer"
+										class="hover:underline">{plugin.repository}</a
+									>
 								</div>
 							{/if}
 							<p class="mt-2 text-xs text-brand-text-secondary">

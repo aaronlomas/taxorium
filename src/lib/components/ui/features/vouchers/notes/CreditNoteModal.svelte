@@ -249,13 +249,7 @@
 			</div>
 
 			<div class="flex justify-end">
-				<Button
-					type="button"
-          variant="outline"
-					onclick={onClose}
-				>
-					Cerrar
-				</Button>
+				<Button type="button" variant="outline" onclick={onClose}>Cerrar</Button>
 			</div>
 		{/if}
 	</div>

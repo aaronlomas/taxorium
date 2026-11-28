@@ -6,11 +6,7 @@
 	import NumberInput from '$lib/components/core/primitives/forms/Number.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import { productsStore } from '$lib/features/products';
-	import {
-		inventoryClient,
-		stockStore,
-		movementsStore
-	} from '$lib/features/inventory';
+	import { inventoryClient, stockStore, movementsStore } from '$lib/features/inventory';
 	import { taxoLog } from '$lib/features/taxoLog';
 
 	interface Props {
@@ -137,11 +133,15 @@
 <Modal bind:isOpen {onClose} title="Registrar Entrada de Mercadería (Kardex SUNAT)">
 	<form onsubmit={handleSubmit} class="flex flex-col gap-4 p-4 text-brand-text-primary">
 		<p class="text-xs text-brand-text-secondary">
-			Registra el ingreso de existencias alineado con la <strong class="text-brand-text-primary">Tabla 12 SUNAT</strong> y sustentado en comprobante de pago o Guía de Remisión (GRE).
+			Registra el ingreso de existencias alineado con la <strong class="text-brand-text-primary"
+				>Tabla 12 SUNAT</strong
+			> y sustentado en comprobante de pago o Guía de Remisión (GRE).
 		</p>
 
 		{#if error}
-			<div class="rounded-md border border-rose-500/30 bg-rose-950/20 px-3 py-2 text-xs text-rose-300">
+			<div
+				class="rounded-md border border-rose-500/30 bg-rose-950/20 px-3 py-2 text-xs text-rose-300"
+			>
 				{error}
 			</div>
 		{/if}
@@ -149,7 +149,10 @@
 		<div class="flex flex-col gap-3">
 			<!-- Producto -->
 			<div>
-				<label for="select-prod-inbound" class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase">
+				<label
+					for="select-prod-inbound"
+					class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase"
+				>
 					Producto *
 				</label>
 				<Select
@@ -165,7 +168,10 @@
 			<!-- Cantidad y Costo -->
 			<div class="grid grid-cols-2 gap-3">
 				<div>
-					<label for="num-cant-inbound" class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase">
+					<label
+						for="num-cant-inbound"
+						class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase"
+					>
 						Cantidad *
 					</label>
 					<NumberInput
@@ -178,7 +184,10 @@
 					/>
 				</div>
 				<div>
-					<label for="num-cost-inbound" class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase">
+					<label
+						for="num-cost-inbound"
+						class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase"
+					>
 						Costo Unit. Base (S/)
 					</label>
 					<NumberInput
@@ -194,7 +203,10 @@
 
 			<!-- Tipo de Operación SUNAT (Tabla 12) -->
 			<div>
-				<label for="select-operacion-inbound" class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase">
+				<label
+					for="select-operacion-inbound"
+					class="mb-1 block text-xs font-semibold text-brand-text-secondary uppercase"
+				>
 					Tipo de Operación (Tabla 12 SUNAT) *
 				</label>
 				<Select
@@ -211,7 +223,9 @@
 				</p>
 				<div class="grid grid-cols-3 gap-2">
 					<div>
-						<label for="select-cpe-inbound" class="mb-1 block text-[11px] text-brand-text-secondary">Tipo Doc.</label>
+						<label for="select-cpe-inbound" class="mb-1 block text-[11px] text-brand-text-secondary"
+							>Tipo Doc.</label
+						>
 						<Select
 							id="select-cpe-inbound"
 							bind:value={tipoComprobante}

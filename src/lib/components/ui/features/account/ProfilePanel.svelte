@@ -194,7 +194,7 @@
 			</div>
 		</div>
 		<button
-			class="flex mt-2 justify-center cursor-pointer hover:text-brand-text-white"
+			class="mt-2 flex cursor-pointer justify-center hover:text-brand-text-white"
 			onclick={() => (modalCompanyOpen = true)}
 		>
 			<IconEdit size={18} />

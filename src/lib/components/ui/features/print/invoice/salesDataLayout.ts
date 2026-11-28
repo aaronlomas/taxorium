@@ -11,11 +11,19 @@ const STORAGE_KEYS: Record<PrintTemplateKind, string> = {
 const DEFAULT_LAYOUTS: Record<PaperKind, SalesDataLayout> = {
 	TICKET: {
 		size: 11,
-		bold: false
+		bold: false,
+		observacionesTitleSize: 11,
+		observacionesTitleBold: false,
+		observacionesContentSize: 11,
+		observacionesContentBold: false
 	},
 	A4: {
 		size: 14,
-		bold: false
+		bold: false,
+		observacionesTitleSize: 14,
+		observacionesTitleBold: false,
+		observacionesContentSize: 14,
+		observacionesContentBold: false
 	}
 };
 
@@ -46,11 +54,30 @@ function normalizeLayout(value: unknown): CompanySalesDataLayout | undefined {
 	if (size !== undefined) layout.size = size;
 	if (typeof raw.bold === 'boolean') layout.bold = raw.bold;
 
+	const titleSize = positiveNumber(raw.observacionesTitleSize);
+	if (titleSize !== undefined) layout.observacionesTitleSize = titleSize;
+	if (typeof raw.observacionesTitleBold === 'boolean') {
+		layout.observacionesTitleBold = raw.observacionesTitleBold;
+	}
+
+	const contentSize = positiveNumber(raw.observacionesContentSize);
+	if (contentSize !== undefined) layout.observacionesContentSize = contentSize;
+	if (typeof raw.observacionesContentBold === 'boolean') {
+		layout.observacionesContentBold = raw.observacionesContentBold;
+	}
+
 	return Object.keys(layout).length > 0 ? layout : undefined;
 }
 
 function hasLayoutValues(layout?: CompanySalesDataLayout): boolean {
-	return Boolean(layout?.size || layout?.bold !== undefined);
+	return Boolean(
+		layout?.size ||
+		layout?.bold !== undefined ||
+		layout?.observacionesTitleSize ||
+		layout?.observacionesTitleBold !== undefined ||
+		layout?.observacionesContentSize ||
+		layout?.observacionesContentBold !== undefined
+	);
 }
 
 export function readStoredSalesDataLayout(
@@ -93,6 +120,12 @@ export function resolveSalesDataLayout(
 
 	return {
 		size: positiveNumber(source?.size) ?? base.size,
-		bold: source?.bold ?? base.bold
+		bold: source?.bold ?? base.bold,
+		observacionesTitleSize:
+			positiveNumber(source?.observacionesTitleSize) ?? base.observacionesTitleSize,
+		observacionesTitleBold: source?.observacionesTitleBold ?? base.observacionesTitleBold,
+		observacionesContentSize:
+			positiveNumber(source?.observacionesContentSize) ?? base.observacionesContentSize,
+		observacionesContentBold: source?.observacionesContentBold ?? base.observacionesContentBold
 	};
 }

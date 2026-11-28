@@ -144,7 +144,7 @@
 			onclick={() => taxorStatusBar.trigger(item.id)}
 			title={item.tooltip}
 			aria-label={item.tooltip || item.text}
-			class="flex h-5 items-center gap-1 rounded px-1.5 transition-colors cursor-pointer {toneClass}"
+			class="flex h-5 cursor-pointer items-center gap-1 rounded px-1.5 transition-colors {toneClass}"
 		>
 			{#if Icon}
 				<Icon size={13} stroke={1.6} class="shrink-0" />
@@ -172,7 +172,7 @@
 	class="col-span-2 flex h-6 shrink-0 items-center justify-between border-t border-brand-border bg-brand-bg-primary px-2 font-mono text-[11px] leading-none text-brand-text-primary select-none"
 >
 	<!-- Lado Izquierdo: Items de status bar + Separador + Log animado -->
-	<div class="flex items-center gap-1.5 min-w-0 flex-1 mr-2">
+	<div class="mr-2 flex min-w-0 flex-1 items-center gap-1.5">
 		{#each $taxorStatusBar.left as item (item.id)}
 			{@render renderStatusItem(item)}
 		{/each}
@@ -181,8 +181,8 @@
 			<span class="text-neutral-700">|</span>
 		{/if}
 
-		<div class="flex items-center gap-1.5 min-w-0 flex-1 truncate">
-			<span class="text-brand-text-secondary shrink-0 font-medium">Log:</span>
+		<div class="flex min-w-0 flex-1 items-center gap-1.5 truncate">
+			<span class="shrink-0 font-medium text-brand-text-secondary">Log:</span>
 			{#if $animatedLog.entry}
 				<span class="truncate {$animatedLog.entry ? levelClass[$animatedLog.entry.level] : ''}">
 					[{fmt($animatedLog.entry.timestamp)}] [{levelLabel[$animatedLog.entry.level]}] [{layerLabel[
@@ -190,13 +190,13 @@
 					]}] [{$animatedLog.entry.source}] {$animatedLog.text}
 				</span>
 			{:else}
-				<span class="text-brand-text-secondary truncate">Sin eventos</span>
+				<span class="truncate text-brand-text-secondary">Sin eventos</span>
 			{/if}
 		</div>
 	</div>
 
 	<!-- Lado Derecho: Items de status bar + Controles de Log / Tema / Notificaciones -->
-	<div class="flex h-full items-center gap-x-1.5 shrink-0">
+	<div class="flex h-full shrink-0 items-center gap-x-1.5">
 		{#each $taxorStatusBar.right as item (item.id)}
 			{@render renderStatusItem(item)}
 		{/each}
@@ -394,7 +394,9 @@
 			<p class="p-2 text-neutral-600">Sin eventos</p>
 		{:else}
 			{#each $taxoLog as entry (entry.id)}
-				<div class="flex flex-wrap gap-x-2 text-brand-text-secondary border-b border-brand-border px-2 py-1.5">
+				<div
+					class="flex flex-wrap gap-x-2 border-b border-brand-border px-2 py-1.5 text-brand-text-secondary"
+				>
 					<span>[{fmt(entry.timestamp)}]</span>
 					<span class={levelClass[entry.level]}>[{levelLabel[entry.level]}]</span>
 					<span>[{layerLabel[entry.layer]}]</span>

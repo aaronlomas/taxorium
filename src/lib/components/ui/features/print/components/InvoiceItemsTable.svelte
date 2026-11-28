@@ -1,11 +1,35 @@
 <script lang="ts">
-	import type { PrintableInvoiceData } from '../invoice/invoiceTypes';
+	import type { PrintableInvoiceData, SalesDetailsLayout } from '../invoice/invoiceTypes';
+	import { getPaperKindForTemplate, getTemplateKindFromPrintable } from '../invoice/logoLayout';
+	import { resolveSalesDetailsLayout } from '../invoice/salesDetailsLayout';
 
 	interface Props {
 		data: PrintableInvoiceData;
+		/** Configuración del detalle. Si se omite, se resuelve del comprobante. */
+		salesDetailsLayout?: SalesDetailsLayout;
 	}
 
-	let { data }: Props = $props();
+	let { data, salesDetailsLayout }: Props = $props();
+
+	const activeTemplate = $derived(getTemplateKindFromPrintable(data));
+	const resolvedDetails = $derived(
+		salesDetailsLayout ??
+			resolveSalesDetailsLayout(
+				activeTemplate,
+				getPaperKindForTemplate(activeTemplate),
+				data.empresa.sales_details_layout
+			)
+	);
+
+	const columnsStyle = $derived(
+		`font-size: ${resolvedDetails.columnsSize}px; font-weight: ${resolvedDetails.columnsBold ? 700 : 400};`
+	);
+	const contentStyle = $derived(
+		`font-size: ${resolvedDetails.contentSize}px; font-weight: ${resolvedDetails.contentBold ? 700 : 400};`
+	);
+	const contentTotalStyle = $derived(
+		`font-size: ${resolvedDetails.contentSize}px; font-weight: ${resolvedDetails.contentBold ? 700 : activeTemplate === 'ticket' ? 400 : 600};`
+	);
 
 	const getCurrencySymbol = (currency: string | undefined | null) => {
 		const normalized = (currency ?? '').trim().toUpperCase();
@@ -39,10 +63,10 @@
 
 {#if data.formato === 'TICKET'}
 	<!-- DETALLE ITEMS (TICKET 80mm) -->
-	<section class="border-b border-neutral-400">
+	<section class="black border-b">
 		<table class="w-full text-left">
 			<thead>
-				<tr class="border-y border-neutral-500 text-[11px]">
+				<tr class="border-y border-black" style={columnsStyle}>
 					<th class="text-center">CANT.</th>
 					<th class="text-center">UND.</th>
 					<th class="text-center">DESCRIPCIÓN</th>
@@ -52,12 +76,12 @@
 			</thead>
 			<tbody>
 				{#each data.items as item}
-					<tr class="text-[11px]">
+					<tr style={contentStyle}>
 						<td class="py-1 align-top">{item.cantidad}</td>
 						<td class="py-1 align-top">{item.unidad}</td>
 						<td class="py-1 align-top">{item.descripcion}</td>
 						<td class="py-1 align-top">{(item.precio_unitario ?? 0).toFixed(2)}</td>
-						<td class="py-1 text-right align-top"
+						<td class="py-1 text-right align-top" style={contentTotalStyle}
 							>{formatCurrency(item.total, data.totales.moneda)}</td
 						>
 					</tr>
@@ -70,7 +94,7 @@
 	<section class="mb-6">
 		<table class="w-full border-collapse text-left">
 			<thead>
-				<tr class="bg-neutral-800 text-white">
+				<tr class="bg-neutral-800 text-white" style={columnsStyle}>
 					<th class="w-16 px-3 py-2 text-center">Cant.</th>
 					<th class="w-16 px-3 py-2 text-center">Und.</th>
 					<th class="px-3 py-2">Descripción</th>
@@ -80,14 +104,14 @@
 			</thead>
 			<tbody>
 				{#each data.items as item}
-					<tr class="border-b border-neutral-200">
+					<tr class="border-b border-neutral-200" style={contentStyle}>
 						<td class="px-3 py-2 text-center">{item.cantidad}</td>
-						<td class="px-3 py-2 text-center text-xs text-neutral-500">{item.unidad}</td>
+						<td class="px-3 py-2 text-center text-neutral-500">{item.unidad}</td>
 						<td class="px-3 py-2">{item.descripcion}</td>
 						<td class="px-3 py-2 text-right"
 							>{formatCurrency(item.precio_unitario, data.totales.moneda)}</td
 						>
-						<td class="px-3 py-2 text-right font-medium"
+						<td class="px-3 py-2 text-right" style={contentTotalStyle}
 							>{formatCurrency(item.total, data.totales.moneda)}</td
 						>
 					</tr>
@@ -96,4 +120,3 @@
 		</table>
 	</section>
 {/if}
-

@@ -496,7 +496,7 @@
 
 			<!-- ── Footer con acciones de comprobante (oculto en impresión) ─── -->
 			<div
-				class="voucher-preview-chrome flex gap-2 shrink-0 items-center justify-between border-t border-brand-border bg-brand-bg-primary p-2"
+				class="voucher-preview-chrome flex shrink-0 items-center justify-between gap-2 border-t border-brand-border bg-brand-bg-primary p-2"
 			>
 				<div class="flex items-center gap-2">
 					<div

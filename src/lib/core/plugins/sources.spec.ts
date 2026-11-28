@@ -21,8 +21,7 @@ describe('sources.ts', () => {
 						id: 'tx-comensal',
 						name: 'Comensal',
 						repository: 'https://github.com/aaronlomas/tx-comensal',
-						manifest:
-							'https://raw.githubusercontent.com/aaronlomas/tx-comensal/main/manifest.json',
+						manifest: 'https://raw.githubusercontent.com/aaronlomas/tx-comensal/main/manifest.json',
 						version: '0.1.0',
 						category: 'Rubro'
 					}
@@ -92,4 +91,3 @@ describe('sources.ts', () => {
 		expect(res.error).toBe('Network down');
 	});
 });
-

@@ -143,7 +143,9 @@ export function parsearFrontmatterDetails(raw: string): {
 
 function sanitizarEstiloInline(styleValue: string): string {
 	const sinComentarios = styleValue.replace(/\/\*[\s\S]*?\*\//g, '');
-	if (/expression\s*\(|javascript:|vbscript:|-moz-binding|behavior\s*:|@import/i.test(sinComentarios)) {
+	if (
+		/expression\s*\(|javascript:|vbscript:|-moz-binding|behavior\s*:|@import/i.test(sinComentarios)
+	) {
 		return '';
 	}
 	return sinComentarios;
@@ -247,7 +249,10 @@ function sanitizarHtmlFallback(html: string): string {
 		limpio = limpio.replace(regex, '');
 	}
 	limpio = limpio.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-	limpio = limpio.replace(/(href|src)\s*=\s*(["'])\s*(javascript:|vbscript:)[\s\S]*?\2/gi, '$1="#"');
+	limpio = limpio.replace(
+		/(href|src)\s*=\s*(["'])\s*(javascript:|vbscript:)[\s\S]*?\2/gi,
+		'$1="#"'
+	);
 	return limpio;
 }
 
@@ -371,4 +376,3 @@ export function extraerTablasSchemaSql(sql: string): string[] {
 	}
 	return tablas;
 }
-

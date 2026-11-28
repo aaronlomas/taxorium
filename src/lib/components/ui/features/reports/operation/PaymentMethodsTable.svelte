@@ -75,8 +75,7 @@
 					{#if columnas.find((c) => c.id === 'metodo')?.checked}
 						{#snippet cMet()}
 							<div class="flex items-center gap-2">
-								<div
-								>
+								<div>
 									<Icono size={16} />
 								</div>
 								<span class="text-xs font-semibold text-brand-text-primary capitalize"

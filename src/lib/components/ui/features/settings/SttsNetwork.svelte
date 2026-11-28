@@ -348,11 +348,7 @@
 	</Table>
 </div>
 
-<Modal
-	bind:isOpen={formOpen}
-	onClose={cerrarForm}
-	title={editing ? 'Editar caja' : 'Nueva caja'}
->
+<Modal bind:isOpen={formOpen} onClose={cerrarForm} title={editing ? 'Editar caja' : 'Nueva caja'}>
 	<div class="grid w-100 gap-3 p-3">
 		<Input
 			id="cajaNombre"
@@ -372,8 +368,9 @@
 				maxlength={120}
 			/>
 			<span class="text-xs text-brand-text-secondary">
-				Dirección de red del equipo que usará este puesto. Puede incluir puerto
-				(<span class="font-mono">192.168.1.50:3000</span>). Déjelo vacío si aún no se asigna.
+				Dirección de red del equipo que usará este puesto. Puede incluir puerto (<span
+					class="font-mono">192.168.1.50:3000</span
+				>). Déjelo vacío si aún no se asigna.
 			</span>
 		</div>
 	</div>

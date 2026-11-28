@@ -56,3 +56,5 @@ export {
 	saveStoredFooterLayout,
 	resolveFooterLayout
 } from './invoice/footerLayout';
+export { resolveSedeDisplay, DEFAULT_SEDE_CODIGO, DEFAULT_SEDE_LABEL } from './invoice/sedeLabel';
+export { formatPhoneLine } from './invoice/companyContact';

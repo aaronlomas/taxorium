@@ -161,9 +161,9 @@
 			<div
 				class="mb-4 rounded-sm border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-300"
 			>
-				<strong>Normativa SUNAT (UBL 2.1 - Catálogo 10):</strong> La Nota de Débito se emite para
-				recuperar costos, penalidades o intereses por mora respecto a una Factura o Boleta de Venta
-				previamente aceptada por SUNAT.
+				<strong>Normativa SUNAT (UBL 2.1 - Catálogo 10):</strong> La Nota de Débito se emite para recuperar
+				costos, penalidades o intereses por mora respecto a una Factura o Boleta de Venta previamente
+				aceptada por SUNAT.
 			</div>
 
 			{#if voucher}
@@ -265,9 +265,7 @@
 			</div>
 
 			<div class="flex justify-end">
-				<Button type="button" onclick={onClose} variant="outline">
-					Cerrar
-				</Button>
+				<Button type="button" onclick={onClose} variant="outline">Cerrar</Button>
 			</div>
 		{/if}
 	</div>

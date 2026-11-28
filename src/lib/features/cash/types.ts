@@ -87,4 +87,3 @@ export interface ResumenCaja {
 	cantidad_ventas: number;
 	cantidad_movimientos: number;
 }
-

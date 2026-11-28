@@ -9,11 +9,7 @@
 	 * un click con mouse no lo deja pegado.
 	 */
 	import type { Snippet } from 'svelte';
-	import {
-		computeHintPosition,
-		type HintAlign,
-		type HintSide
-	} from './hintPosition';
+	import { computeHintPosition, type HintAlign, type HintSide } from './hintPosition';
 
 	interface Props {
 		/** Texto a mostrar dentro del hint. */
