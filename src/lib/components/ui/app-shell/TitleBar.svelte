@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { IconMinus, IconArrowBadgeUp, IconX, IconArrowBadgeDown } from '@tabler/icons-svelte';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
+	import { confirm as tauriConfirm, message as tauriMessage } from '@tauri-apps/plugin-dialog';
 	import IconoTx from '$lib/components/core/primitives/icon/IconoTx.svelte';
 	import { isMaximized, refreshWindowState } from '$lib/features/window';
-	import { isAuthenticated } from '$lib/features/auth';
+	import { isAuthenticated, currentUser } from '$lib/features/auth';
 	import { sellerAuth } from '$lib/features/sellerAuth';
 	import { templateEditor } from '$lib/features/print';
 	import { info } from '$lib/features/info';
@@ -13,11 +14,15 @@
 		type MenuBarEntry,
 		type MenuBarItem
 	} from '$lib/components/core/primitives/navigation/menu-bar/MenuBar.svelte';
+	import { exportarCopiaSeguridad, importarCopiaSeguridad } from '$lib/features/backup';
+	import { taxorNotify } from '$lib/core/notify';
 
 	const ventanaApp = getCurrentWindow();
 
 	// El menú superior solo existe cuando hay una sesión iniciada (dueño o vendedor).
 	let haySesion = $derived($isAuthenticated || !!$sellerAuth);
+	let esDueno = $derived($isAuthenticated && !!$currentUser?.id);
+	let backupBusy = $state(false);
 
 	$effect(() => {
 		void info.init();
@@ -105,20 +110,27 @@
 			onclick: toggleShowRubrosSection
 		});
 
-		return [
-			{
+		const entries: MenuBarEntry[] = [];
+
+		if (esDueno) {
+			entries.push({
 				label: 'Archivo',
 				items: [
 					{
 						label: 'Generar Copia de Seguridad',
-						onclick: () => {}
+						disabled: backupBusy,
+						onclick: () => void generarCopiaSeguridad()
 					},
 					{
 						label: 'Importar Copia de Seguridad',
-						onclick: () => {}
+						disabled: backupBusy,
+						onclick: () => void importarCopia()
 					}
 				]
-			},
+			});
+		}
+
+		entries.push(
 			{
 				label: 'Vista',
 				items: vistaItems
@@ -132,7 +144,9 @@
 					}
 				]
 			}
-		];
+		);
+
+		return entries;
 	});
 
 	async function minimizar() {
@@ -157,6 +171,70 @@
 			await ventanaApp.close();
 		} catch (e) {
 			console.error(e);
+		}
+	}
+
+	async function generarCopiaSeguridad() {
+		if (backupBusy) return;
+		const owner = $currentUser;
+		if (!$isAuthenticated || !owner?.id) {
+			taxorNotify.error(
+				'Solo el propietario autenticado puede generar copias de seguridad.',
+				'Acceso restringido'
+			);
+			return;
+		}
+		backupBusy = true;
+		try {
+			const ruta = await exportarCopiaSeguridad(owner.id, owner.email ?? null);
+			taxorNotify.success(`Copia guardada en: ${ruta}`, 'Copia de seguridad');
+		} catch (e) {
+			if (String(e) !== 'Cancelado') {
+				taxorNotify.error(String(e), 'Error al generar copia');
+			}
+		} finally {
+			backupBusy = false;
+		}
+	}
+
+	async function importarCopia() {
+		if (backupBusy) return;
+		const owner = $currentUser;
+		if (!$isAuthenticated || !owner?.id) {
+			taxorNotify.error(
+				'Solo el propietario autenticado puede importar copias de seguridad.',
+				'Acceso restringido'
+			);
+			return;
+		}
+		backupBusy = true;
+		try {
+			const confirmado = await tauriConfirm(
+				'Importar una copia de seguridad reemplazará los datos locales actuales (comprobantes, clientes, productos, caja y configuración). ¿Deseas continuar?',
+				{
+					title: 'Importar copia de seguridad',
+					kind: 'warning',
+					okLabel: 'Sí, importar',
+					cancelLabel: 'Cancelar'
+				}
+			);
+			if (!confirmado) return;
+
+			const ruta = await importarCopiaSeguridad(owner.id);
+			await tauriMessage(
+				`Copia de seguridad restaurada desde:\n${ruta}\n\nLa aplicación se recargará para mostrar los datos restaurados.`,
+				{
+					title: 'Copia de seguridad restaurada',
+					kind: 'info'
+				}
+			);
+			window.location.reload();
+		} catch (e) {
+			if (String(e) !== 'Cancelado') {
+				taxorNotify.error(String(e), 'Error al importar copia');
+			}
+		} finally {
+			backupBusy = false;
 		}
 	}
 </script>

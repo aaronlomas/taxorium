@@ -1,4 +1,5 @@
 mod api;
+mod backup;
 pub mod c14n;
 mod config;
 mod db;
@@ -172,7 +173,9 @@ pub fn run() {
             models::cash::delete_sesion_caja,
             printing::listar_impresoras,
             printing::imprimir_pdf,
-            printing::imprimir_raw
+            printing::imprimir_raw,
+            backup::exportar_copia_seguridad,
+            backup::importar_copia_seguridad
         ])
         .setup(|app| {
             let node_config = config::load_config(app.handle());
