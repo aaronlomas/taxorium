@@ -1,1 +1,6 @@
-export { icbperStore, ICBPER_TASA_DEFAULT } from './store';
+export {
+	icbperStore,
+	ICBPER_TASA_DEFAULT,
+	barraLateralDerecha,
+	barraLateralVisible
+} from './store';

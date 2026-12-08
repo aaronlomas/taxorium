@@ -41,3 +41,79 @@ function createIcbperStore() {
 }
 
 export const icbperStore = createIcbperStore();
+
+/**
+ * Posición de la barra lateral. Es una preferencia por equipo: se guarda en
+ * localStorage para no depender de la sesión ni de la red.
+ */
+const CLAVE_BARRA_LATERAL = 'barra_lateral_derecha';
+
+function leerBarraLateralDerecha(): boolean {
+	try {
+		return localStorage.getItem(CLAVE_BARRA_LATERAL) === 'true';
+	} catch {
+		return false;
+	}
+}
+
+function createBarraLateralStore() {
+	const { subscribe, set } = writable<boolean>(leerBarraLateralDerecha());
+
+	return {
+		subscribe,
+
+		setDerecha(derecha: boolean) {
+			set(derecha);
+			try {
+				localStorage.setItem(CLAVE_BARRA_LATERAL, String(derecha));
+			} catch {
+				// localStorage no disponible: la preferencia dura solo la sesión.
+			}
+		}
+	};
+}
+
+export const barraLateralDerecha = createBarraLateralStore();
+
+/** Visibilidad de la barra lateral. Por defecto visible. */
+const CLAVE_BARRA_LATERAL_VISIBLE = 'barra_lateral_visible';
+
+function leerBarraLateralVisible(): boolean {
+	try {
+		const guardado = localStorage.getItem(CLAVE_BARRA_LATERAL_VISIBLE);
+		return guardado === null ? true : guardado === 'true';
+	} catch {
+		return true;
+	}
+}
+
+function createBarraLateralVisibleStore() {
+	const { subscribe, set, update } = writable<boolean>(leerBarraLateralVisible());
+
+	return {
+		subscribe,
+
+		setVisible(visible: boolean) {
+			set(visible);
+			try {
+				localStorage.setItem(CLAVE_BARRA_LATERAL_VISIBLE, String(visible));
+			} catch {
+				// localStorage no disponible: la preferencia dura solo la sesión.
+			}
+		},
+
+		alternar() {
+			update((visible) => {
+				const nuevo = !visible;
+				try {
+					localStorage.setItem(CLAVE_BARRA_LATERAL_VISIBLE, String(nuevo));
+				} catch {
+					// localStorage no disponible: la preferencia dura solo la sesión.
+				}
+				return nuevo;
+			});
+		}
+	};
+}
+
+export const barraLateralVisible = createBarraLateralVisibleStore();

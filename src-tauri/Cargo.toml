@@ -16,8 +16,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.6.3", features = [] }
 
 [dependencies]
-rusqlite_migration = "1.2"
-criptor = { git = "https://github.com/aaronlomas/criptor" }
+rusqlite_migration = "2.8.0"
+criptor = { git = "https://github.com/aaronlomas/criptor", tag = "v0.1.0" }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
@@ -25,7 +25,7 @@ tauri = { version = "2.11.3", features = [] }
 tauri-plugin-log = "2"
 
 # SQLCipher — base de datos encriptada
-rusqlite = { version = "0.32", features = ["bundled-sqlcipher"] }
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher"] }
 
 # Para manejo de errores y utilidades
 thiserror = "2.0"

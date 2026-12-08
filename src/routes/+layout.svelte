@@ -13,7 +13,7 @@
 	import { taxoLog, initGlobalLogHandlers } from '$lib/features/taxoLog';
 	import TitleBar from '$lib/components/ui/app-shell/TitleBar.svelte';
 	import ResizeBorder from '$lib/components/ui/app-shell/ResizeBorder.svelte';
-	import Log from '$lib/components/log/TaxoLog.svelte';
+	import EventBar from '$lib/components/event-bar/EventBar.svelte';
 	import { pluginCatalog } from '$lib/core/plugins';
 
 	let { children } = $props();
@@ -115,6 +115,6 @@
 		<div class="relative min-h-0 w-full flex-1 overflow-hidden">
 			{@render children()}
 		</div>
-		<Log />
+		<EventBar />
 	</div>
 {/if}

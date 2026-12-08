@@ -12,7 +12,7 @@
 		IconNote
 	} from '@tabler/icons-svelte';
 	// PRIMITIVAS
-	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 	import TableFilter, {
 		type CheckItem
 	} from '$lib/components/core/primitives/data/TableFilter.svelte';

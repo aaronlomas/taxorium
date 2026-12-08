@@ -15,6 +15,7 @@
 	import { pluginCatalog } from '$lib/core/plugins';
 	import { pluginIdDelDetalle } from '$lib/core/plugins/ids';
 	import { taxorStatusBar } from '$lib/core/statusbar';
+	import { barraLateralDerecha, barraLateralVisible } from '$lib/features/settings';
 	import { IconServer, IconDeviceDesktop } from '@tabler/icons-svelte';
 
 	$effect(() => {
@@ -177,15 +178,24 @@
 	// Show PosLogin ONLY on client (caja) nodes when no seller is logged in.
 	// Server nodes go directly to the full app (admin already authenticated via Supabase).
 	let showPosLogin = $derived($configStore.role === 'client' && !$sellerAuth);
+
+	// Sin sesión la barra lateral siempre se muestra: contiene el acceso para iniciar sesión.
+	let mostrarBarraLateral = $derived($barraLateralVisible || (!$isAuthenticated && !$sellerAuth));
 </script>
 
 {#if showPosLogin}
 	<PosLogin />
 {:else}
 	<div
-		class="grid h-full w-full grid-cols-[auto_1fr] bg-brand-bg-primary font-sans text-neutral-300"
+		class="grid h-full w-full {mostrarBarraLateral
+			? $barraLateralDerecha
+				? 'grid-cols-[1fr_auto]'
+				: 'grid-cols-[auto_1fr]'
+			: 'grid-cols-[1fr]'} bg-brand-bg-primary font-sans text-neutral-300"
 	>
-		<Sidebar onSeleccionarOpcion={manejarSeleccionSidebar} />
+		{#if mostrarBarraLateral}
+			<Sidebar onSeleccionarOpcion={manejarSeleccionSidebar} />
+		{/if}
 
 		<div class="flex h-full min-h-0 min-w-0 flex-col">
 			<TabBar>

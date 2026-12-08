@@ -6,7 +6,7 @@
 	} from '$lib/components/core/primitives/data/TableFilter.svelte';
 	import Search from '$lib/components/core/primitives/data/Search.svelte';
 	import Select from '$lib/components/core/primitives/forms/Select.svelte';
-	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 
 	interface ColumnConfig extends CheckItem {
 		key: string;

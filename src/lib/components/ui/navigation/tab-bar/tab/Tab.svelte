@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { IconX } from '@tabler/icons-svelte';
-	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 
 	interface Props {
 		label: string;

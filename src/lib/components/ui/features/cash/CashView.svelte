@@ -8,7 +8,7 @@
 	import Select from '$lib/components/core/primitives/forms/Select.svelte';
 	import NumberInput from '$lib/components/core/primitives/forms/Number.svelte';
 	import Switch from '$lib/components/core/primitives/actions/Switch.svelte';
-	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
 	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
 	import Notifier from '$lib/components/core/primitives/feedback/Notifier.svelte';

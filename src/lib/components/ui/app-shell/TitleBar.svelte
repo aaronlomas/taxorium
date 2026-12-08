@@ -10,6 +10,7 @@
 	import { info } from '$lib/features/info';
 	import AboutModal from '$lib/components/ui/features/info/AboutModal.svelte';
 	import { showRubrosSection, toggleShowRubrosSection } from '$lib/features/navigation';
+	import { barraLateralVisible } from '$lib/features/settings';
 	import MenuBar, {
 		type MenuBarEntry,
 		type MenuBarItem
@@ -103,6 +104,12 @@
 					: undefined
 			});
 		}
+
+		vistaItems.push({
+			label: 'Mostrar Barra Lateral',
+			checked: $barraLateralVisible,
+			onclick: () => barraLateralVisible.alternar()
+		});
 
 		vistaItems.push({
 			label: 'Mostrar Categorías',

@@ -18,18 +18,22 @@
 	import Dropdown from '$lib/components/core/primitives/navigation/dropdown/Dropdown.svelte';
 	import DropdownItem from '$lib/components/core/primitives/navigation/dropdown/DropdownItem.svelte';
 	import DropdownDivider from '$lib/components/core/primitives/navigation/dropdown/DropdownDivider.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 	import PanelLogin from '$lib/components/ui/features/auth/setups/PanelLogin.svelte';
 	import type { ElementoNavegacion } from '../navigation';
 	import { activeOption, showRubrosSection } from '$lib/features/navigation';
+	import { barraLateralDerecha } from '$lib/features/settings';
 
 	let {
 		seccionActiva,
 		onCambiarSeccion,
-		onSeleccionarOpcion
+		onSeleccionarOpcion,
+		class: className = ''
 	}: {
 		seccionActiva: 'registros' | 'rubros' | null;
 		onCambiarSeccion?: (seccion: 'registros' | 'rubros') => void;
 		onSeleccionarOpcion?: (opcion: ElementoNavegacion) => void;
+		class?: string;
 	} = $props();
 
 	// Estado de configuración de la cuenta
@@ -119,54 +123,68 @@
 </script>
 
 <div
-	class="row-span-3 flex flex-col justify-between border-r border-brand-border {seccionActiva
-		? ''
-		: 'border-r-0'}"
+	class="row-span-3 flex flex-col justify-between border-brand-border {className} {seccionActiva
+		? $barraLateralDerecha
+			? 'border-l'
+			: 'border-r'
+		: ''}"
 >
 	<!-- TRABAJO -->
 	<div class="grid justify-center">
 		<!-- SECCIÓN DE REGISTROS GENERALES -->
-		<button
-			type="button"
-			disabled={cuentaPendiente || licenciaBloqueada}
-			class="flex justify-center p-2 text-brand-text-secondary transition-colors {cuentaPendiente ||
-			licenciaBloqueada
-				? 'cursor-not-allowed opacity-30'
-				: 'cursor-pointer hover:text-brand-text-hover'} {seccionActiva === 'registros'
-				? 'border-l-2 border-l-blue-500'
-				: ''}"
-			aria-label="Toggle Panel Registros"
-			onclick={() => {
-				if (!cuentaPendiente && !licenciaBloqueada) cambiarSeccion('registros');
-			}}
-		>
-			<IconBuildingStore
-				size={28}
-				class="pointer-events-none {seccionActiva === 'registros' ? 'text-brand-text-primary' : ''}"
-			/>
-		</button>
-		<!-- SECCIÓN DE categorías -->
-		{#if $showRubrosSection}
+		<Hint text="Tienda" side="right">
 			<button
 				type="button"
 				disabled={cuentaPendiente || licenciaBloqueada}
 				class="flex justify-center p-2 text-brand-text-secondary transition-colors {cuentaPendiente ||
 				licenciaBloqueada
 					? 'cursor-not-allowed opacity-30'
-					: 'cursor-pointer hover:text-brand-text-hover'} {seccionActiva === 'rubros'
-					? 'border-l-2 border-l-blue-500'
+					: 'cursor-pointer hover:text-brand-text-hover'} {seccionActiva === 'registros'
+					? $barraLateralDerecha
+						? 'border-r-2 border-r-blue-500'
+						: 'border-l-2 border-l-blue-500'
 					: ''}"
-				aria-label="Toggle Panel Rubros"
+				aria-label="Toggle Panel Registros"
 				onclick={() => {
-					if (!cuentaPendiente && !licenciaBloqueada) cambiarSeccion('rubros');
+					if (!cuentaPendiente && !licenciaBloqueada) cambiarSeccion('registros');
 				}}
 			>
-				<IconTag
-					size={28}
-					class="pointer-events-none {seccionActiva === 'rubros' ? 'text-brand-text-primary' : ''}"
+				<IconBuildingStore
+					size={24}
+					class="pointer-events-none {seccionActiva === 'registros'
+						? 'text-brand-text-primary'
+						: ''}"
 				/>
 			</button>
-		{/if}
+		</Hint>
+		<!-- SECCIÓN DE categorías -->
+		<Hint text="Extensiones / Categorías" side="right">
+			{#if $showRubrosSection}
+				<button
+					type="button"
+					disabled={cuentaPendiente || licenciaBloqueada}
+					class="flex justify-center p-2 text-brand-text-secondary transition-colors {cuentaPendiente ||
+					licenciaBloqueada
+						? 'cursor-not-allowed opacity-30'
+						: 'cursor-pointer hover:text-brand-text-hover'} {seccionActiva === 'rubros'
+						? $barraLateralDerecha
+							? 'border-r-2 border-r-blue-500'
+							: 'border-l-2 border-l-blue-500'
+						: ''}"
+					aria-label="Toggle Panel Rubros"
+					onclick={() => {
+						if (!cuentaPendiente && !licenciaBloqueada) cambiarSeccion('rubros');
+					}}
+				>
+					<IconTag
+						size={24}
+						class="pointer-events-none {seccionActiva === 'rubros'
+							? 'text-brand-text-primary'
+							: ''}"
+					/>
+				</button>
+			{/if}
+		</Hint>
 	</div>
 
 	<!-- ACCESO Y CONFIGURACIONES -->
@@ -174,14 +192,14 @@
 		<!-- CUENTA DE USUARIO con dropdown -->
 		<Dropdown
 			id="mc-btn-cuenta"
-			side="right"
+			side={$barraLateralDerecha ? 'left' : 'right'}
 			align="end"
 			aria-label="Panel de cuenta"
 			class="group flex w-full cursor-pointer items-center justify-center p-2 text-sm text-brand-text-secondary hover:text-brand-text-primary"
 		>
 			{#snippet trigger()}
 				<IconUserCircle
-					size={28}
+					size={24}
 					class="pointer-events-none text-brand-text-secondary transition-colors group-hover:text-brand-text-primary {$activeOption?.nombre ===
 						'Mi Cuenta' ||
 					$activeOption?.nombre === 'Mis Puntos de Venta' ||
@@ -239,13 +257,13 @@
 
 		{#if $isAuthenticated && !$sellerAuth && $currentTenant && $licenseValid}
 			<Dropdown
-				side="right"
+				side={$barraLateralDerecha ? 'left' : 'right'}
 				align="end"
 				class="group flex w-full cursor-pointer items-center justify-center p-2 text-sm text-brand-text-secondary hover:text-brand-text-primary"
 			>
 				{#snippet trigger()}
 					<IconSettings
-						size={28}
+						size={24}
 						class="text-brand-text-secondary transition-colors group-hover:text-brand-text-primary {$activeOption?.nombre ===
 							'Configuración' || $activeOption?.nombre === 'Preferencias'
 							? 'text-brand-text-primary'

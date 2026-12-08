@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { IconEye, IconPrinter, IconTrash } from '@tabler/icons-svelte';
-	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 	import Table, { cell, headCell, row } from '$lib/components/core/primitives/data/Table.svelte';
 	import type { CheckItem } from '$lib/components/core/primitives/data/TableFilter.svelte';
 	import Badge from '$lib/components/core/primitives/feedback/Badge.svelte';

@@ -102,6 +102,12 @@
 		syncVisibility();
 	}
 
+	function handlePointerDown() {
+		hoverActive = false;
+		focusActive = false;
+		syncVisibility();
+	}
+
 	function handleFocusIn(event: FocusEvent) {
 		const target = event.target;
 		if (target instanceof Element) {
@@ -158,12 +164,14 @@
 		triggerEl = node;
 		node.addEventListener('pointerenter', handlePointerEnter);
 		node.addEventListener('pointerleave', handlePointerLeave);
+		node.addEventListener('pointerdown', handlePointerDown);
 		node.addEventListener('focusin', handleFocusIn);
 		node.addEventListener('focusout', handleFocusOut);
 
 		return () => {
 			node.removeEventListener('pointerenter', handlePointerEnter);
 			node.removeEventListener('pointerleave', handlePointerLeave);
+			node.removeEventListener('pointerdown', handlePointerDown);
 			node.removeEventListener('focusin', handleFocusIn);
 			node.removeEventListener('focusout', handleFocusOut);
 			if (triggerEl === node) triggerEl = null;

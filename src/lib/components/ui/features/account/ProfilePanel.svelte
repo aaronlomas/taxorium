@@ -22,7 +22,7 @@
 	import { IconKey, IconMail, IconBuilding, IconEdit, IconUpload } from '@tabler/icons-svelte';
 	import ModalCompany from '$lib/components/ui/features/account/company/ModalCompany.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
-	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 	import Notifier from '$lib/components/core/primitives/feedback/Notifier.svelte';
 
 	type LogoNotice = {

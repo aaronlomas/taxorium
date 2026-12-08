@@ -13,7 +13,7 @@
 	} from '@tabler/icons-svelte';
 
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
-	import { Hint } from '$lib/components/core/primitives/data';
+	import { Hint } from '$lib/components/core/primitives/feedback';
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import Input from '$lib/components/core/primitives/forms/Input.svelte';

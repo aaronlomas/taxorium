@@ -3,7 +3,7 @@
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import Check from '$lib/components/core/primitives/actions/Check.svelte';
 	import Switch from '$lib/components/core/primitives/actions/Switch.svelte';
-	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 	import Badge from '$lib/components/core/primitives/feedback/Badge.svelte';
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import Notifier from '$lib/components/core/primitives/feedback/Notifier.svelte';

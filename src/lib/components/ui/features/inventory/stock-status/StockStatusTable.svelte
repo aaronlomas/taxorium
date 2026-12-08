@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { IconAdjustments, IconHistory } from '@tabler/icons-svelte';
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
-	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 	import Badge from '$lib/components/core/primitives/feedback/Badge.svelte';
 	import StockStatusControls from './StockStatusControls.svelte';
 	import { stockStore, type StockStatus } from '$lib/features/inventory';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 
 	export interface TabItem {
 		label: string;

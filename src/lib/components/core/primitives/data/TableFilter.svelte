@@ -6,7 +6,7 @@
 		IconCheck,
 		IconSquare
 	} from '@tabler/icons-svelte';
-	import Hint from './Hint.svelte';
+	import Hint from '../feedback/Hint.svelte';
 
 	export interface CheckItem {
 		id: string;

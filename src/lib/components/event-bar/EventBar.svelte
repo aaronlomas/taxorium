@@ -1,12 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { createTypewriterLog } from './utilities/typewriter.ts';
-	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import Toast from '$lib/components/core/primitives/feedback/Toast.svelte';
-	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 	import {
-		IconWindowMaximize,
-		IconWindowMinimize,
 		IconMoon,
 		IconSun,
 		IconBell,
@@ -17,46 +13,22 @@
 		IconCheck,
 		IconTrash
 	} from '@tabler/icons-svelte';
-	import { taxoLog, type LogEntry } from '$lib/features/taxoLog';
 	import {
 		notificationsStore,
 		unreadNotificationsCount,
 		type AppNotification
 	} from '$lib/features/notifications';
 	import { taxorStatusBar, type StatusBarItemOptions } from '$lib/core/statusbar';
+	import { LogTicker, LogButton, LogModal } from '$lib/components/ui/features/log';
 
-	// Instanciamos el log animado con velocidad opcional (por defecto 25ms por carácter)
-	const animatedLog = createTypewriterLog(20);
-
-	let isOpen = $state(false);
-	let listaLog: HTMLDivElement | undefined = $state();
 	let isDark = $state(true);
+	let isLogOpen = $state(false);
 
-	// Estado para el centro de notificaciones estilo VS Code
 	let isNotifOpen = $state(false);
 	let toastNotif = $state<AppNotification | null>(null);
 	let lastNotifId = $state<string | null>(null);
 
-	let totalEntradas = $derived($taxoLog.length);
 	let unreadCount = $derived($unreadNotificationsCount);
-
-	const levelClass: Record<LogEntry['level'], string> = {
-		error: 'text-brand-text-error',
-		warn: 'text-brand-text-warning',
-		info: 'text-brand-text-info'
-	};
-
-	const levelLabel: Record<LogEntry['level'], string> = {
-		error: 'ERR',
-		warn: 'WARN',
-		info: 'INFO'
-	};
-
-	const layerLabel: Record<LogEntry['layer'], string> = {
-		rust_core: 'core',
-		svelte_ui: 'ui',
-		tauri_ipc: 'ipc'
-	};
 
 	const statusToneClasses: Record<string, string> = {
 		default: 'text-brand-text-secondary hover:text-brand-text-primary hover:bg-brand-bg-secondary',
@@ -105,14 +77,6 @@
 		applyTheme(nextMode);
 	});
 
-	// Mantiene la vista del log siempre al final (mensajes más recientes)
-	$effect(() => {
-		if (totalEntradas >= 0 && isOpen && listaLog) {
-			listaLog.scrollTop = listaLog.scrollHeight;
-		}
-	});
-
-	// Monitorea la llegada de nuevas notificaciones para activar el popup toast
 	$effect(() => {
 		const items = $notificationsStore;
 		if (items.length > 0) {
@@ -121,7 +85,6 @@
 				lastNotifId = latest.id;
 				if (!latest.read) {
 					toastNotif = latest;
-					// Auto-cierra el toast flotante tras 9 segundos si no fue interactuado
 					setTimeout(() => {
 						if (toastNotif?.id === latest.id) {
 							toastNotif = null;
@@ -171,7 +134,6 @@
 <footer
 	class="col-span-2 flex h-6 shrink-0 items-center justify-between border-t border-brand-border bg-brand-bg-primary px-2 font-mono text-[11px] leading-none text-brand-text-primary select-none"
 >
-	<!-- Lado Izquierdo: Items de status bar + Separador + Log animado -->
 	<div class="mr-2 flex min-w-0 flex-1 items-center gap-1.5">
 		{#each $taxorStatusBar.left as item (item.id)}
 			{@render renderStatusItem(item)}
@@ -181,45 +143,19 @@
 			<span class="text-neutral-700">|</span>
 		{/if}
 
-		<div class="flex min-w-0 flex-1 items-center gap-1.5 truncate">
-			<span class="shrink-0 font-medium text-brand-text-secondary">Log:</span>
-			{#if $animatedLog.entry}
-				<span class="truncate {$animatedLog.entry ? levelClass[$animatedLog.entry.level] : ''}">
-					[{fmt($animatedLog.entry.timestamp)}] [{levelLabel[$animatedLog.entry.level]}] [{layerLabel[
-						$animatedLog.entry.layer
-					]}] [{$animatedLog.entry.source}] {$animatedLog.text}
-				</span>
-			{:else}
-				<span class="truncate text-brand-text-secondary">Sin eventos</span>
-			{/if}
-		</div>
+		<LogTicker />
 	</div>
 
-	<!-- Lado Derecho: Items de status bar + Controles de Log / Tema / Notificaciones -->
 	<div class="flex h-full shrink-0 items-center gap-x-1.5">
 		{#each $taxorStatusBar.right as item (item.id)}
 			{@render renderStatusItem(item)}
 		{/each}
 
 		<div class="flex items-center border-l border-brand-border pl-1.5">
-			<Hint text={isOpen ? 'Minimizar log' : 'Ver log completo'} side="top" align="center">
-				<button
-					type="button"
-					onclick={() => (isOpen = !isOpen)}
-					aria-label={isOpen ? 'Minimizar log' : 'Ver log completo'}
-					class="flex cursor-pointer items-center text-brand-text-secondary hover:text-brand-text-primary"
-				>
-					{#if isOpen}
-						<IconWindowMinimize size={16} />
-					{:else}
-						<IconWindowMaximize size={16} />
-					{/if}
-				</button>
-			</Hint>
+			<LogButton bind:isOpen={isLogOpen} />
 		</div>
 
 		<div class="flex items-center gap-x-1.5 border-l border-brand-border pl-1.5">
-			<!-- Alternar Tema -->
 			<Hint text={isDark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'} side="top" align="end">
 				<button
 					type="button"
@@ -234,7 +170,6 @@
 				</button>
 			</Hint>
 
-			<!-- Botón de Notificaciones estilo VS Code -->
 			<div class="relative flex items-center">
 				<Hint
 					text={isNotifOpen ? 'Ocultar notificaciones' : 'Notificaciones'}
@@ -251,7 +186,6 @@
 					>
 						{#if unreadCount > 0}
 							<IconBellRinging size={16} class="animate-pulse text-blue-400" />
-							<!-- Badge contador estilo VS Code -->
 							<span
 								class="absolute -top-1.5 -right-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-blue-500 px-1 text-[9px] font-bold text-white shadow-xs"
 							>
@@ -267,9 +201,6 @@
 	</div>
 </footer>
 
-<!-- ============================================================ -->
-<!-- POPUP EMERGENTE TOAST (reutilizable como primitiva) -->
-<!-- ============================================================ -->
 {#if toastNotif && !isNotifOpen}
 	<Toast
 		title={toastNotif.title}
@@ -289,11 +220,7 @@
 	/>
 {/if}
 
-<!-- ============================================================ -->
-<!-- CENTRO DE NOTIFICACIONES COMPLETO (Al hacer clic en el botón) -->
-<!-- ============================================================ -->
 {#if isNotifOpen}
-	<!-- Backdrop transparente para cerrar al pulsar fuera -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="fixed inset-0 z-40" onclick={() => (isNotifOpen = false)}></div>
@@ -301,7 +228,6 @@
 	<div
 		class="fixed right-2 bottom-8 z-50 flex w-88 max-w-[92vw] flex-col overflow-hidden rounded-lg border border-brand-border bg-brand-bg-primary/98 font-sans shadow-2xl backdrop-blur-md sm:w-96"
 	>
-		<!-- Header del Centro de Notificaciones -->
 		<div
 			class="flex items-center justify-between border-b border-brand-border bg-brand-bg-primary px-3 py-1"
 		>
@@ -336,7 +262,6 @@
 			</div>
 		</div>
 
-		<!-- Lista de Notificaciones -->
 		<div class="max-h-72 divide-y divide-brand-border/60 overflow-y-auto">
 			{#if $notificationsStore.length === 0}
 				<div class="p-6 text-center text-xs text-brand-text-secondary">
@@ -384,28 +309,4 @@
 	</div>
 {/if}
 
-<!-- VENTANA SECUNDARIA DEL LOG -->
-<Modal bind:isOpen onClose={() => (isOpen = false)} title="Log del Sistema">
-	<div
-		bind:this={listaLog}
-		class="h-[60vh] w-208 max-w-[80vw] overflow-auto bg-brand-bg-primary font-mono text-xs text-brand-text-primary"
-	>
-		{#if $taxoLog.length === 0}
-			<p class="p-2 text-neutral-600">Sin eventos</p>
-		{:else}
-			{#each $taxoLog as entry (entry.id)}
-				<div
-					class="flex flex-wrap gap-x-2 border-b border-brand-border px-2 py-1.5 text-brand-text-secondary"
-				>
-					<span>[{fmt(entry.timestamp)}]</span>
-					<span class={levelClass[entry.level]}>[{levelLabel[entry.level]}]</span>
-					<span>[{layerLabel[entry.layer]}]</span>
-					<span>[{entry.source}]</span>
-					<span class="wrap-break flex-1 whitespace-pre-wrap {levelClass[entry.level]}">
-						{entry.message}
-					</span>
-				</div>
-			{/each}
-		{/if}
-	</div>
-</Modal>
+<LogModal bind:isOpen={isLogOpen} />

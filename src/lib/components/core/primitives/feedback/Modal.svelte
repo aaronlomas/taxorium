@@ -1,10 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	interface Props {
+	type Props = {
 		isOpen: boolean;
 		onClose: () => void;
-		title?: string;
 		/**
 		 * `default` — modal centrado sobre un backdrop oscuro semitransparente.
 		 * `fullscreen` — backdrop opaco con blur, para pantallas de acceso
@@ -17,16 +16,30 @@
 		 */
 		closable?: boolean;
 		children?: Snippet;
-	}
+	} & (
+		| {
+				title: string;
+				/** Botones o contenido de acciones para el header. */
+				btn?: Snippet;
+		  }
+		| {
+				title?: string;
+				/** Botones o contenido de acciones para el header (alternativa al título). */
+				btn: Snippet;
+		  }
+	);
 
 	let {
 		isOpen = $bindable(),
 		onClose,
-		title = 'Modal',
+		title,
+		btn,
 		variant = 'default',
 		closable = true,
 		children
 	}: Props = $props();
+
+	const hasHeaderContent = $derived(Boolean(title?.trim()) || !!btn);
 
 	// Estado para las coordenadas de arrastre
 	let position = $state({ x: 0, y: 0 });
@@ -43,6 +56,11 @@
 	function handlePointerDown(event: PointerEvent) {
 		// Solo permitir arrastre con el botón principal (clic izquierdo / toque)
 		if (event.button !== 0) return;
+
+		const target = event.target;
+		if (target instanceof HTMLElement && target.closest('button, a, input, select, textarea, [role="button"]')) {
+			return;
+		}
 
 		isDragging = true;
 		startCoords = {
@@ -77,6 +95,12 @@
 			position = { x: 0, y: 0 };
 		}
 	});
+
+	$effect(() => {
+		if (isOpen && !hasHeaderContent) {
+			console.warn('[Modal] Se requiere al menos `title` o `btn`.');
+		}
+	});
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
@@ -84,7 +108,7 @@
 {#if isOpen}
 	<!-- Backdrop -->
 	<div
-		class="modal fixed inset-0 z-50 flex items-center justify-center transition-opacity"
+		class="modal fixed inset-0 z-50 flex items-center justify-center font-sans text-sm leading-normal transition-opacity"
 		role="dialog"
 		aria-modal="true"
 	>
@@ -104,13 +128,20 @@
 				onpointermove={handlePointerMove}
 				onpointerup={handlePointerUp}
 			>
-				<span class="text-sm font-medium text-brand-text-sky">{title}</span>
+				<div class="flex min-w-0 items-center gap-2">
+					{#if title?.trim()}
+						<span class="text-sm font-medium text-brand-text-sky">{title}</span>
+					{/if}
+					{#if btn}
+						{@render btn()}
+					{/if}
+				</div>
 				{#if closable}
 					<button
 						type="button"
 						onclick={onClose}
 						onpointerdown={(e) => e.stopPropagation()}
-						class="cursor-pointer rounded text-brand-text-primary hover:text-red-700"
+						class="cursor-pointer rounded px-1 text-sm leading-none text-brand-text-primary hover:text-red-700"
 						aria-label="Cerrar modal"
 					>
 						✕

@@ -2,11 +2,12 @@ export { default as Button } from './actions/Button.svelte';
 export { default as Check } from './actions/Check.svelte';
 export { default as Input } from './forms/Input.svelte';
 export { default as InputDate } from './forms/InputDate.svelte';
+export { default as LineInput } from './forms/LineInput.svelte';
 export { default as Number } from './forms/Number.svelte';
 export { default as Select } from './forms/Select.svelte';
 export { default as Switch } from './actions/Switch.svelte';
 
-export { default as Hint } from './data/Hint.svelte';
+export { default as Hint } from './feedback/Hint.svelte';
 export { default as Search } from './data/Search.svelte';
 export { default as Tab, type TabItem } from './data/Tab.svelte';
 export {

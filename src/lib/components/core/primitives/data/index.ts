@@ -1,4 +1,3 @@
-export { default as Hint } from './Hint.svelte';
 export { default as Search } from './Search.svelte';
 export {
 	default as Table,

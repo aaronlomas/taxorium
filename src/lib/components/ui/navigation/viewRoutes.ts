@@ -1,6 +1,7 @@
 import type { Component } from 'svelte';
 
 import SettingsView from '../features/settings/SettingsView.svelte';
+import PreferencesView from '../features/settings/PreferencesView.svelte';
 import ProfileView from '../features/account/ProfileView.svelte';
 import SellerView from '../features/account/SellerView.svelte';
 import SellerPosView from '../features/account/SellerPosView.svelte';
@@ -24,6 +25,7 @@ export interface VistaResuelta {
  */
 const rutasDeAplicacion: Record<string, VistaResuelta> = {
 	Configuración: { componente: SettingsView, props: {} },
+	Preferencias: { componente: PreferencesView, props: {} },
 	'Mi Cuenta': { componente: ProfileView, props: {} },
 	'Mis Puntos de Venta': { componente: SellerView, props: {} },
 	'Mi Punto de Venta': { componente: SellerPosView, props: {} }

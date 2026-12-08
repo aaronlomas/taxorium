@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { IconPlus, IconRefresh } from '@tabler/icons-svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
-	import Hint from '$lib/components/core/primitives/data/Hint.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 	import Search from '$lib/components/core/primitives/data/Search.svelte';
 	import TableFilter, {
 		type CheckItem

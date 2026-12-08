@@ -14,6 +14,7 @@
 	import { IconDotsVertical } from '@tabler/icons-svelte';
 	import { activePlugins } from '$lib/core/plugins';
 	import { idVistaPlugin } from '$lib/core/plugins/ids';
+	import { barraLateralDerecha } from '$lib/features/settings';
 
 	type Seccion = 'registros' | 'rubros';
 
@@ -61,7 +62,7 @@
 	function redimensionar(e: MouseEvent) {
 		if (!estaRedimensionando) return;
 
-		let nuevoAncho = e.clientX;
+		let nuevoAncho = $barraLateralDerecha ? window.innerWidth - e.clientX : e.clientX;
 
 		if (nuevoAncho < 100) {
 			seccionActiva = null;
@@ -100,13 +101,22 @@
 </script>
 
 <aside
-	class="relative grid h-full grid-rows-[1fr_auto_auto] border-r border-brand-border text-brand-text-primary select-none {seccionActiva
-		? 'grid-cols-[auto_1fr]'
+	class="relative grid h-full grid-rows-[1fr_auto_auto] text-brand-text-primary select-none {$barraLateralDerecha
+		? 'order-last border-l'
+		: 'border-r'} border-brand-border {seccionActiva
+		? $barraLateralDerecha
+			? 'grid-cols-[1fr_auto]'
+			: 'grid-cols-[auto_1fr]'
 		: 'grid-cols-[auto]'}"
 	style={seccionActiva ? `width: ${anchoBarraLateral}px;` : 'width: max-content;'}
 >
-	<!-- BARRA DE ACCIONES IZQUIERDA (FIJA) -->
-	<MainControls {seccionActiva} onCambiarSeccion={cambiarSeccion} {onSeleccionarOpcion} />
+	<!-- BARRA DE ACCIONES (FIJA) -->
+	<MainControls
+		class={$barraLateralDerecha ? 'order-last' : ''}
+		{seccionActiva}
+		onCambiarSeccion={cambiarSeccion}
+		{onSeleccionarOpcion}
+	/>
 
 	<!-- PANEL DESPLEGABLE DINÁMICO -->
 	{#if seccionActiva === 'rubros'}
@@ -133,7 +143,9 @@
 		<div
 			role="separator"
 			aria-orientation="vertical"
-			class="absolute top-0 -right-1 z-9 flex h-full w-1 cursor-ew-resize flex-col items-center justify-center leading-none text-brand-text-secondary hover:bg-brand-bg-blue hover:opacity-100"
+			class="absolute top-0 {$barraLateralDerecha
+				? '-left-1'
+				: '-right-1'} z-9 flex h-full w-1 cursor-ew-resize flex-col items-center justify-center leading-none text-brand-text-secondary hover:bg-brand-bg-blue hover:opacity-100"
 			class:bg-blue-500={estaRedimensionando}
 			onmousedown={iniciarRedimension}
 		>

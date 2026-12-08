@@ -9,3 +9,4 @@ export * from './sales';
 export * from './purchase';
 export * from './settings';
 export * from './inventory';
+export * from './log';
