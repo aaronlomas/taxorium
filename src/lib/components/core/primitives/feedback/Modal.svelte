@@ -58,7 +58,10 @@
 		if (event.button !== 0) return;
 
 		const target = event.target;
-		if (target instanceof HTMLElement && target.closest('button, a, input, select, textarea, [role="button"]')) {
+		if (
+			target instanceof HTMLElement &&
+			target.closest('button, a, input, select, textarea, [role="button"]')
+		) {
 			return;
 		}
 

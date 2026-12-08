@@ -286,4 +286,3 @@
 		animation: vscode-caret-blink 1.06s step-end infinite;
 	}
 </style>
-
