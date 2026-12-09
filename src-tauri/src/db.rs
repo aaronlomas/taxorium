@@ -509,15 +509,19 @@ fn run_migrations(conn: &mut Connection, app: &AppHandle) -> Result<(), String> 
     // rechazar y 3 al anular (local o por baja confirmada). El esquema vigente
     // es 2=Aceptado, 3=Rechazado, 4=Anulado. Se normalizan los comprobantes
     // existentes usando `codigo_cdr` como discriminador ('0' = SUNAT lo
-    // procesó sin error). Es idempotente: el código nuevo nunca vuelve a
-    // escribir los valores antiguos.
+    // procesó sin error). Además, toda anulación local (incluidas las que
+    // procedían de una Nota de Crédito y dejaban `estado_sunat = 2`) se marca
+    // como 4 para no contarla como aceptada. Es idempotente: el código nuevo
+    // nunca vuelve a escribir los valores antiguos.
     conn.execute_batch(
         "UPDATE comprobantes SET estado_sunat = 2
           WHERE estado_sunat = 1 AND codigo_cdr = '0';
          UPDATE comprobantes SET estado_sunat = 3
           WHERE estado_sunat = 2 AND codigo_cdr IS NOT NULL AND codigo_cdr <> '0';
          UPDATE comprobantes SET estado_sunat = 4
-          WHERE estado_sunat = 3 AND estado_validez = 'anulado';",
+          WHERE estado_sunat = 3 AND estado_validez = 'anulado';
+         UPDATE comprobantes SET estado_sunat = 4
+          WHERE estado_validez = 'anulado' AND estado_sunat <> 4;",
     )
     .map_err(|e| e.to_string())?;
 

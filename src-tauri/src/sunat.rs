@@ -1960,7 +1960,7 @@ pub async fn emitir_nota_credito_anulacion(
 
         tx.execute(
             "UPDATE comprobantes
-             SET estado_validez = 'anulado'
+             SET estado_validez = 'anulado', estado_sunat = 4
              WHERE id = ?1",
             rusqlite::params![payload.voucher_id],
         )

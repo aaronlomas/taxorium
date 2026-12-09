@@ -105,7 +105,11 @@ class DashboardClient extends ApiClient {
 		const mesData = ventasMes.status === 'fulfilled' ? ventasMes.value : [];
 		const hoyData = ventasHoy.status === 'fulfilled' ? ventasHoy.value : [];
 		const semanaData = ventasSemana.status === 'fulfilled' ? ventasSemana.value : [];
-		const cpeData = estadoCpe.status === 'fulfilled' ? estadoCpe.value : [];
+		// Las notas de crédito/débito (07/08) no son ventas ni CPE de venta:
+		// ajustan a un comprobante y no deben inflar los contadores del panel.
+		const cpeData = (estadoCpe.status === 'fulfilled' ? estadoCpe.value : []).filter(
+			(c) => c.tipo_documento !== '07' && c.tipo_documento !== '08'
+		);
 
 		const ventasMesTotal = mesData.reduce((s, r) => s + r.total, 0);
 		const igvMes = mesData.reduce((s, r) => s + r.igv, 0);
@@ -113,9 +117,11 @@ class DashboardClient extends ApiClient {
 		const ventasHoyTotal = hoyData.reduce((s, r) => s + r.total, 0);
 
 		const cpePendientes = cpeData.filter(
-			(c) => c.estado_sunat === 0 || c.estado_sunat === 1
+			(c) => c.estado_validez !== 'anulado' && (c.estado_sunat === 0 || c.estado_sunat === 1)
 		).length;
-		const cpeRechazados = cpeData.filter((c) => c.estado_sunat === 3).length;
+		const cpeRechazados = cpeData.filter(
+			(c) => c.estado_validez !== 'anulado' && c.estado_sunat === 3
+		).length;
 
 		return {
 			kpis: {
@@ -129,7 +135,7 @@ class DashboardClient extends ApiClient {
 			ventas_semana: semanaData,
 			top_productos: topProductos.status === 'fulfilled' ? topProductos.value : [],
 			metodos_pago: metodosPago.status === 'fulfilled' ? metodosPago.value : [],
-			estado_cpe_resumen: cpeData.slice(0, 8)
+			estado_cpe_resumen: cpeData
 		};
 	}
 }

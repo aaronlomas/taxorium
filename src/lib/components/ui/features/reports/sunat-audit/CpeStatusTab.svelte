@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { IconShieldCheck, IconAlertTriangle, IconClock, IconX } from '@tabler/icons-svelte';
 	import { estadoCpeStore } from '$lib/features/reports';
+	import type { EstadoCpe } from '$lib/features/reports/types';
 	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import type { CheckItem } from '$lib/components/core/primitives/data/TableFilter.svelte';
@@ -33,14 +34,29 @@
 	let searchTerm = $state('');
 	let filtroEstadoSunat = $state('');
 
-	let contAceptados = $derived($estadoCpeStore.filter((c) => c.estado_sunat === 2).length);
-	let contPendientes = $derived($estadoCpeStore.filter((c) => c.estado_sunat === 0).length);
-	let contRechazados = $derived($estadoCpeStore.filter((c) => c.estado_sunat === 3).length);
-	let contAnulados = $derived($estadoCpeStore.filter((c) => c.estado_sunat === 4).length);
+	/** La validez manda: una anulación local no debe contarse como aceptada. */
+	function esAnulado(cpe: EstadoCpe): boolean {
+		return cpe.estado_validez === 'anulado' || cpe.estado_sunat === 4;
+	}
+
+	function estadoVisual(cpe: EstadoCpe): number {
+		return esAnulado(cpe) ? 4 : cpe.estado_sunat;
+	}
+
+	let contAceptados = $derived(
+		$estadoCpeStore.filter((c) => !esAnulado(c) && c.estado_sunat === 2).length
+	);
+	let contPendientes = $derived(
+		$estadoCpeStore.filter((c) => !esAnulado(c) && c.estado_sunat === 0).length
+	);
+	let contRechazados = $derived(
+		$estadoCpeStore.filter((c) => !esAnulado(c) && c.estado_sunat === 3).length
+	);
+	let contAnulados = $derived($estadoCpeStore.filter((c) => esAnulado(c)).length);
 
 	let filasFiltradas = $derived(
 		$estadoCpeStore.filter((c) => {
-			if (filtroEstadoSunat !== '' && c.estado_sunat !== Number(filtroEstadoSunat)) return false;
+			if (filtroEstadoSunat !== '' && estadoVisual(c) !== Number(filtroEstadoSunat)) return false;
 			if (!searchTerm.trim()) return true;
 			const t = searchTerm.toLowerCase();
 			return (

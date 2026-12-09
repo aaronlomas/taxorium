@@ -24,82 +24,57 @@
 	}: Props = $props();
 
 	let inputEl = $state<HTMLInputElement>();
-	let stageEl = $state<HTMLDivElement>();
-	let visualEl = $state<HTMLSpanElement>();
 	let mirrorEl = $state<HTMLSpanElement>();
 
 	let focused = $state(false);
 	let cursorX = $state(0);
 	let scrollLeft = $state(0);
-	let opticalOffsetY = $state(0);
-	let isTyping = $state(false);
+	let typing = $state(false);
 
 	let typingTimer: number | undefined;
-	let rafId: number | undefined;
+	let frame: number | undefined;
 
-	function pulseTyping() {
-		isTyping = true;
-		if (typingTimer !== undefined) window.clearTimeout(typingTimer);
+	// Posición del caret: en una selección "backward" el foco está al inicio.
+	function caretIndex(input: HTMLInputElement) {
+		return input.selectionDirection === 'backward'
+			? (input.selectionStart ?? input.value.length)
+			: (input.selectionEnd ?? input.value.length);
+	}
+
+	// Mide el ancho del texto previo al caret con un espejo que comparte la
+	// tipografía de la capa visible. Así el cursor cae sobre el texto real.
+	function syncCursor() {
+		if (!inputEl || !mirrorEl) return;
+
+		mirrorEl.textContent = inputEl.value.slice(0, caretIndex(inputEl));
+		scrollLeft = Math.round(inputEl.scrollLeft);
+
+		const caretX = mirrorEl.getBoundingClientRect().width - scrollLeft;
+		const maxX = Math.max(0, inputEl.clientWidth - 2);
+		cursorX = Math.min(Math.max(caretX, 0), maxX);
+	}
+
+	// Un solo frame por cambio evita mediciones intermedias inconsistentes.
+	function scheduleSync() {
+		if (frame !== undefined) return;
+		frame = window.requestAnimationFrame(() => {
+			frame = undefined;
+			syncCursor();
+		});
+	}
+
+	// Mientras se escribe se pausa el parpadeo para que el cursor sea visible.
+	function markTyping() {
+		typing = true;
+		window.clearTimeout(typingTimer);
 		typingTimer = window.setTimeout(() => {
-			isTyping = false;
+			typing = false;
 			typingTimer = undefined;
 		}, 500);
 	}
 
-	function computeOpticalOffsetY(el: HTMLElement): number {
-		const cs = window.getComputedStyle(el);
-		const canvas = document.createElement('canvas');
-		const ctx = canvas.getContext('2d');
-		if (!ctx) return 0;
-
-		ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-		const metrics = ctx.measureText('H');
-
-		if (
-			typeof metrics.fontBoundingBoxAscent === 'number' &&
-			typeof metrics.fontBoundingBoxDescent === 'number' &&
-			typeof metrics.actualBoundingBoxAscent === 'number'
-		) {
-			const topHeadroom = metrics.fontBoundingBoxAscent - metrics.actualBoundingBoxAscent;
-			const bottomHeadroom = metrics.fontBoundingBoxDescent;
-			const shift = (bottomHeadroom - topHeadroom) / 2;
-			const clamped = Math.max(-4, Math.min(4, shift));
-			return Math.round(clamped);
-		}
-
-		return 0;
-	}
-
-	function measureLayout() {
-		if (!inputEl || !mirrorEl || !stageEl) return;
-
-		const liveValue = inputEl.value;
-		const caretIndex =
-			inputEl.selectionDirection === 'backward'
-				? (inputEl.selectionStart ?? liveValue.length)
-				: (inputEl.selectionEnd ?? liveValue.length);
-
-		mirrorEl.textContent = liveValue.slice(0, caretIndex);
-		const textWidth = mirrorEl.getBoundingClientRect().width;
-		const currentScroll = inputEl.scrollLeft;
-		scrollLeft = currentScroll;
-
-		const rawX = textWidth - currentScroll;
-		const maxX = Math.max(0, stageEl.clientWidth - 2);
-		cursorX = Math.max(0, Math.min(rawX, maxX));
-	}
-
-	function scheduleSync() {
-		if (rafId !== undefined) window.cancelAnimationFrame(rafId);
-		rafId = window.requestAnimationFrame(() => {
-			rafId = undefined;
-			measureLayout();
-		});
-	}
-
 	function handleInput() {
-		pulseTyping();
-		measureLayout();
+		markTyping();
 		scheduleSync();
 	}
 
@@ -111,12 +86,12 @@
 			}
 			return;
 		}
-		pulseTyping();
+		markTyping();
 		scheduleSync();
 	}
 
-	function handlePointerOrSelection() {
-		pulseTyping();
+	function handleInteraction() {
+		markTyping();
 		scheduleSync();
 	}
 
@@ -126,39 +101,18 @@
 			return;
 		}
 		focused = true;
-		pulseTyping();
+		markTyping();
 		scheduleSync();
 	}
 
 	function handleBlur() {
 		focused = false;
-		isTyping = false;
-		if (typingTimer !== undefined) {
-			window.clearTimeout(typingTimer);
-			typingTimer = undefined;
-		}
+		typing = false;
+		window.clearTimeout(typingTimer);
+		typingTimer = undefined;
 	}
 
-	// Calcula la compensación óptica respecto a la altura real de las letras (cap-height)
-	$effect(() => {
-		if (!visualEl) return;
-		const target = visualEl;
-		opticalOffsetY = computeOpticalOffsetY(target);
-
-		let cancelled = false;
-		void document.fonts?.ready.then(() => {
-			if (!cancelled) {
-				opticalOffsetY = computeOpticalOffsetY(target);
-				measureLayout();
-			}
-		});
-
-		return () => {
-			cancelled = true;
-		};
-	});
-
-	// Si `value` cambia desde el componente padre, sincroniza scroll y cursor
+	// Sincroniza el cursor cuando el valor cambia desde el componente padre.
 	$effect(() => {
 		void value;
 		if (!focused && inputEl && inputEl.scrollLeft !== 0) {
@@ -167,9 +121,15 @@
 		scheduleSync();
 	});
 
+	// Al terminar de cargar las fuentes cambian las métricas: se remide el caret.
+	$effect(() => {
+		if (!inputEl) return;
+		void document.fonts?.ready.then(scheduleSync);
+	});
+
 	onDestroy(() => {
-		if (typingTimer !== undefined) window.clearTimeout(typingTimer);
-		if (rafId !== undefined) window.cancelAnimationFrame(rafId);
+		window.clearTimeout(typingTimer);
+		if (frame !== undefined) window.cancelAnimationFrame(frame);
 	});
 </script>
 
@@ -184,7 +144,7 @@
 			? 'cursor-default'
 			: 'cursor-text'} {textClass} {className}"
 >
-	<div bind:this={stageEl} class="relative flex h-full w-full items-center overflow-hidden">
+	<div class="relative flex h-full w-full items-center overflow-hidden">
 		<!-- Espejo invisible para medir la posición exacta del caret en px -->
 		<span
 			bind:this={mirrorEl}
@@ -207,27 +167,24 @@
 			autocapitalize="off"
 			oninput={handleInput}
 			onkeydown={handleKeydown}
-			onkeyup={handlePointerOrSelection}
-			onpointerdown={handlePointerOrSelection}
-			onpointerup={handlePointerOrSelection}
-			onselect={measureLayout}
-			onscroll={measureLayout}
+			onkeyup={handleInteraction}
+			onpointerdown={handleInteraction}
+			onpointerup={handleInteraction}
+			onselect={scheduleSync}
+			onscroll={scheduleSync}
 			onfocus={handleFocus}
 			onblur={handleBlur}
-			style="font: inherit; letter-spacing: inherit; line-height: 18px; color: transparent; background: transparent; border: 0; margin: 0; box-shadow: none;"
-			class="line-input relative z-0 m-0 h-full w-full appearance-none border-0 bg-transparent p-0 pr-0.5 text-transparent caret-transparent shadow-none outline-none focus:ring-0 focus:outline-none"
+			class="line-input relative z-0 h-full w-full outline-none focus:ring-0 focus:outline-none"
 		/>
 
-		<!-- Capa 2 (z-10): texto visible centrado ópticamente sobre la selección -->
+		<!-- Capa 2 (z-10): texto visible alineado por el mismo line-height que el input -->
 		<div
 			aria-hidden="true"
 			class="pointer-events-none absolute inset-0 z-10 flex items-center overflow-hidden"
 		>
 			<span
-				bind:this={visualEl}
 				class="line-visual relative whitespace-pre {value ? '' : 'text-neutral-600'}"
-				style:left="{-Math.round(scrollLeft)}px"
-				style:top="{opticalOffsetY}px"
+				style:left="{-scrollLeft}px"
 			>
 				{value || placeholder}
 			</span>
@@ -238,7 +195,7 @@
 			<span
 				aria-hidden="true"
 				class="pointer-events-none absolute inset-y-0 z-20 w-0.5 bg-current"
-				class:vscode-cursor-blink={!isTyping}
+				class:vscode-cursor-blink={!typing}
 				style:left="{cursorX}px"
 			></span>
 		{/if}
@@ -246,10 +203,12 @@
 </div>
 
 <style>
+	/* El input, el texto visible y el espejo comparten tipografía y line-height
+	   para que caret, selección y texto caigan exactamente en el mismo lugar. */
 	.line-input[type='text'],
 	.line-visual,
 	.line-mirror {
-		font-family: inherit;
+		font-family: sans-serif;
 		font-size: inherit;
 		font-weight: inherit;
 		font-style: inherit;
@@ -271,6 +230,9 @@
 		background: transparent;
 		box-shadow: none;
 		color: transparent;
+		caret-color: transparent;
+		appearance: none;
+		outline: none;
 	}
 
 	.line-input[type='text']::selection {

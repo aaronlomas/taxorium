@@ -30,6 +30,8 @@ export interface EstadoCpe {
 	estado_sunat: number;
 	codigo_cdr: string | null;
 	descripcion_cdr: string | null;
+	/** Tipo de documento según la serie: '01', '03', '07', '08', 'NV', ... */
+	tipo_documento: string;
 }
 
 export interface RegistroVentasSire {

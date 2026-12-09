@@ -41,6 +41,8 @@ pub struct EstadoCpe {
     pub estado_sunat: i64,
     pub codigo_cdr: Option<String>,
     pub descripcion_cdr: Option<String>,
+    /// Tipo de documento según la serie (`01`, `03`, `07`, `08`, `NV`, ...).
+    pub tipo_documento: String,
 }
 
 /// Fila del Registro de Ventas en formato SIRE/PLE para el contador.
@@ -140,7 +142,9 @@ fn fecha_iso_sql(campo: &str) -> String {
 // ============================================================================
 
 /// Ventas por período: agrupa comprobantes aceptados/registrados por la
-/// granularidad solicitada. Solo cuenta comprobantes válidos (no anulados).
+/// granularidad solicitada. Solo cuenta comprobantes válidos (no anulados) y
+/// excluye notas de crédito/débito (07/08), que ajustan ventas pero no son
+/// ventas por sí mismas.
 pub fn core_get_ventas_periodo(
     db: &Connection,
     filtro: &FiltroFechas,
@@ -156,16 +160,18 @@ pub fn core_get_ventas_periodo(
         _ => "%Y-%m",
     };
 
-    let fecha_iso = fecha_iso_sql("fecha_de_emision");
+    let fecha_iso = fecha_iso_sql("c.fecha_de_emision");
     let sql = format!(
         "SELECT
             strftime('{strftime}', {fecha}) AS periodo,
             COUNT(*) AS documentos,
-            SUM(gravado) AS gravado,
-            SUM(igv) AS igv,
-            SUM(total) AS total
-         FROM comprobantes
-         WHERE estado_validez != 'anulado'
+            SUM(c.gravado) AS gravado,
+            SUM(c.igv) AS igv,
+            SUM(c.total) AS total
+         FROM comprobantes c
+         LEFT JOIN series s ON s.codigo = substr(c.numero_comprobante, 1, 4)
+         WHERE c.estado_validez != 'anulado'
+           AND COALESCE(s.tipo_documento, '') NOT IN ('07', '08')
            AND (?1 IS NULL OR {fecha} >= ?1)
            AND (?2 IS NULL OR {fecha} <= ?2)
          GROUP BY periodo
@@ -196,7 +202,8 @@ pub fn core_get_ventas_periodo(
 }
 
 /// Top productos: cruza comprobantes_detalles con productos para obtener
-/// los artículos más vendidos por cantidad e ingresos generados.
+/// los artículos más vendidos por cantidad e ingresos generados. Excluye los
+/// comprobantes anulados y las notas de crédito/débito.
 pub fn core_get_top_productos(
     db: &Connection,
     filtro: &FiltroFechas,
@@ -215,7 +222,9 @@ pub fn core_get_top_productos(
          FROM comprobantes_detalles cd
          INNER JOIN productos p ON p.id = cd.producto_id
          INNER JOIN comprobantes c ON c.id = cd.comprobante_id
+         LEFT JOIN series s ON s.codigo = substr(c.numero_comprobante, 1, 4)
          WHERE c.estado_validez != 'anulado'
+           AND COALESCE(s.tipo_documento, '') NOT IN ('07', '08')
            AND (?1 IS NULL OR {fecha} >= ?1)
            AND (?2 IS NULL OR {fecha} <= ?2)
          GROUP BY p.id
@@ -250,25 +259,28 @@ pub fn core_get_top_productos(
 }
 
 /// Estado CPE: lista todos los comprobantes con su estado SUNAT para
-/// detectar los pendientes, rechazados o sin enviar.
+/// detectar los pendientes, rechazados o sin enviar. Incluye el tipo de
+/// documento para que las vistas puedan separar notas de crédito/débito.
 pub fn core_get_estado_cpe(
     db: &Connection,
     filtro: &FiltroFechas,
 ) -> Result<Vec<EstadoCpe>, String> {
-    let fecha_iso = fecha_iso_sql("fecha_de_emision");
+    let fecha_iso = fecha_iso_sql("c.fecha_de_emision");
     let sql = format!(
         "SELECT
-            id,
+            c.id,
             {fecha} AS fecha_de_emision,
-            numero_comprobante,
-            cliente,
-            total,
-            moneda,
-            estado_validez,
-            estado_sunat,
-            codigo_cdr,
-            descripcion_cdr
-         FROM comprobantes
+            c.numero_comprobante,
+            c.cliente,
+            c.total,
+            c.moneda,
+            c.estado_validez,
+            c.estado_sunat,
+            c.codigo_cdr,
+            c.descripcion_cdr,
+            COALESCE(s.tipo_documento, '') AS tipo_documento
+         FROM comprobantes c
+         LEFT JOIN series s ON s.codigo = substr(c.numero_comprobante, 1, 4)
          WHERE (?1 IS NULL OR {fecha} >= ?1)
            AND (?2 IS NULL OR {fecha} <= ?2)
          ORDER BY {fecha} DESC",
@@ -290,6 +302,7 @@ pub fn core_get_estado_cpe(
                 estado_sunat: row.get(7)?,
                 codigo_cdr: row.get(8)?,
                 descripcion_cdr: row.get(9)?,
+                tipo_documento: row.get(10)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -350,35 +363,62 @@ pub fn core_get_registro_ventas_sire(
     Ok(lista)
 }
 
-/// Ventas por método de pago: consolida lo cobrado vía pagos registrados y comprobantes al contado.
+/// Ventas por método de pago: consolida lo realmente cobrado.
+///
+/// Los pagos registrados (`pagos`) son la fuente principal. Si un comprobante
+/// no tiene pagos pero su venta quedó vinculada a una caja, se usa el
+/// movimiento de caja (`cajas_movimientos`, ingreso por venta) como método.
+/// Un comprobante al contado sin ninguna de esas fuentes cae en
+/// "Sin método registrado"; una venta al crédito sin pagos no se cuenta.
+///
+/// `forma_pago` (Contado/Crédito) es una condición de pago, no un método, por
+/// lo que nunca se usa como método. También se excluyen las notas de
+/// crédito/débito (07/08), que no representan cobros.
 pub fn core_get_ventas_metodo_pago(
     db: &Connection,
     filtro: &FiltroFechas,
 ) -> Result<Vec<VentasMetodoPago>, String> {
     let fecha_iso = fecha_iso_sql("c.fecha_de_emision");
     let sql = format!(
-        "SELECT
+        "WITH ventas AS (
+            SELECT c.id, c.forma_pago, c.total
+            FROM comprobantes c
+            LEFT JOIN series s ON s.codigo = substr(c.numero_comprobante, 1, 4)
+            WHERE c.estado_validez != 'anulado'
+              AND COALESCE(s.tipo_documento, '') NOT IN ('07', '08')
+              AND (?1 IS NULL OR {fecha} >= ?1)
+              AND (?2 IS NULL OR {fecha} <= ?2)
+         )
+         SELECT
             metodo,
             COUNT(*) AS transacciones,
             ROUND(SUM(monto), 2) AS total
          FROM (
-            SELECT
-                p.metodo_pago AS metodo,
-                p.monto
+            SELECT p.metodo_pago AS metodo, p.monto AS monto
             FROM pagos p
-            JOIN comprobantes c ON c.id = p.comprobante_id
-            WHERE c.estado_validez != 'anulado'
-              AND (?1 IS NULL OR {fecha} >= ?1)
-              AND (?2 IS NULL OR {fecha} <= ?2)
+            INNER JOIN ventas v ON v.id = p.comprobante_id
             UNION ALL
-            SELECT
-                c.forma_pago AS metodo,
-                c.total AS monto
-            FROM comprobantes c
-            WHERE c.estado_validez != 'anulado'
-              AND c.id NOT IN (SELECT comprobante_id FROM pagos)
-              AND (?1 IS NULL OR {fecha} >= ?1)
-              AND (?2 IS NULL OR {fecha} <= ?2)
+            SELECT cm.metodo_pago AS metodo, cm.monto AS monto
+            FROM cajas_movimientos cm
+            INNER JOIN ventas v ON v.id = cm.comprobante_id
+            WHERE cm.tipo = 'ingreso'
+              AND cm.origen = 'venta'
+              AND NOT EXISTS (
+                  SELECT 1 FROM pagos p WHERE p.comprobante_id = v.id
+              )
+            UNION ALL
+            SELECT 'Sin método registrado' AS metodo, v.total AS monto
+            FROM ventas v
+            WHERE v.forma_pago <> 'Credito'
+              AND NOT EXISTS (
+                  SELECT 1 FROM pagos p WHERE p.comprobante_id = v.id
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM cajas_movimientos cm
+                  WHERE cm.comprobante_id = v.id
+                    AND cm.tipo = 'ingreso'
+                    AND cm.origen = 'venta'
+              )
          )
          GROUP BY metodo
          ORDER BY total DESC",
@@ -715,19 +755,30 @@ mod tests {
     fn db_con_comprobantes() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
-            "CREATE TABLE comprobantes (
+            "CREATE TABLE series (
+                codigo TEXT PRIMARY KEY,
+                tipo_documento TEXT NOT NULL
+            );
+            INSERT INTO series (codigo, tipo_documento) VALUES
+                ('F001', '01'),
+                ('B001', '03'),
+                ('FC01', '07'),
+                ('BC01', '07');
+            CREATE TABLE comprobantes (
                 id INTEGER PRIMARY KEY,
                 fecha_de_emision TEXT NOT NULL,
+                numero_comprobante TEXT NOT NULL,
                 estado_validez TEXT NOT NULL DEFAULT 'registrado',
                 gravado REAL NOT NULL,
                 igv REAL NOT NULL,
                 total REAL NOT NULL
             );
-            INSERT INTO comprobantes (fecha_de_emision, estado_validez, gravado, igv, total) VALUES
-                ('03/11/2026 14:30', 'registrado', 100, 18, 118),
-                ('01/11/2026 00:00', 'registrado', 50, 9, 59),
-                ('31/10/2026 23:59', 'registrado', 20, 3.6, 23.6),
-                ('03/11/2026 09:00', 'anulado', 999, 0, 999);",
+            INSERT INTO comprobantes (fecha_de_emision, numero_comprobante, estado_validez, gravado, igv, total) VALUES
+                ('03/11/2026 14:30', 'F001-00000001', 'registrado', 100, 18, 118),
+                ('01/11/2026 00:00', 'B001-00000001', 'registrado', 50, 9, 59),
+                ('31/10/2026 23:59', 'F001-00000002', 'registrado', 20, 3.6, 23.6),
+                ('02/11/2026 10:00', 'FC01-00000001', 'aceptado', 50, 9, 59),
+                ('03/11/2026 09:00', 'F001-00000003', 'anulado', 999, 0, 999);",
         )
         .unwrap();
         conn
@@ -750,5 +801,128 @@ mod tests {
         assert_eq!(filas[0].documentos, 1);
         assert_eq!(filas[0].total, 118.0);
         assert_eq!(filas[1].periodo, "2026-11-01");
+    }
+
+    #[test]
+    fn ventas_periodo_excluye_notas_de_credito() {
+        let conn = db_con_comprobantes();
+        let filtro = FiltroFechas {
+            fecha_inicio: Some("2026-11-02".into()),
+            fecha_fin: Some("2026-11-02".into()),
+            agrupacion: Some("dia".into()),
+            limite: None,
+        };
+
+        let filas = core_get_ventas_periodo(&conn, &filtro).unwrap();
+
+        assert!(filas.is_empty(), "la nota de crédito 07 no es una venta");
+    }
+
+    fn db_con_ventas_y_pagos() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE series (
+                codigo TEXT PRIMARY KEY,
+                tipo_documento TEXT NOT NULL
+            );
+            INSERT INTO series (codigo, tipo_documento) VALUES
+                ('F001', '01'),
+                ('FC01', '07');
+            CREATE TABLE comprobantes (
+                id INTEGER PRIMARY KEY,
+                fecha_de_emision TEXT NOT NULL,
+                numero_comprobante TEXT NOT NULL,
+                cliente TEXT NOT NULL DEFAULT 'Cliente',
+                moneda TEXT NOT NULL DEFAULT 'PEN',
+                estado_validez TEXT NOT NULL,
+                estado_sunat INTEGER NOT NULL DEFAULT 2,
+                forma_pago TEXT NOT NULL,
+                total REAL NOT NULL,
+                codigo_cdr TEXT,
+                descripcion_cdr TEXT
+            );
+            CREATE TABLE pagos (
+                id INTEGER PRIMARY KEY,
+                comprobante_id INTEGER NOT NULL,
+                monto REAL NOT NULL,
+                metodo_pago TEXT NOT NULL
+            );
+            CREATE TABLE cajas_movimientos (
+                id INTEGER PRIMARY KEY,
+                comprobante_id INTEGER,
+                tipo TEXT NOT NULL,
+                origen TEXT NOT NULL,
+                metodo_pago TEXT NOT NULL,
+                monto REAL NOT NULL
+            );
+            INSERT INTO comprobantes
+                (id, fecha_de_emision, numero_comprobante, estado_validez, forma_pago, total)
+            VALUES
+                (1, '2026-11-02 10:00', 'F001-00000001', 'aceptado', 'Contado', 118),
+                (2, '2026-11-02 11:00', 'F001-00000002', 'aceptado', 'Contado', 59),
+                (3, '2026-11-02 12:00', 'F001-00000003', 'aceptado', 'Contado', 200),
+                (4, '2026-11-02 13:00', 'F001-00000004', 'aceptado', 'Credito', 500),
+                (5, '2026-11-02 14:00', 'FC01-00000001', 'aceptado', 'Contado', 118),
+                (6, '2026-11-02 15:00', 'F001-00000005', 'anulado', 'Contado', 300);
+            INSERT INTO pagos (comprobante_id, monto, metodo_pago) VALUES
+                (1, 118, 'Yape');
+            INSERT INTO cajas_movimientos
+                (comprobante_id, tipo, origen, metodo_pago, monto)
+            VALUES
+                (1, 'ingreso', 'venta', 'Efectivo', 118),
+                (3, 'ingreso', 'venta', 'Efectivo', 200);",
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn metodo_pago_prioriza_pagos_y_caja_y_nunca_forma_pago() {
+        let conn = db_con_ventas_y_pagos();
+        let filtro = FiltroFechas {
+            fecha_inicio: None,
+            fecha_fin: None,
+            agrupacion: None,
+            limite: None,
+        };
+
+        let filas = core_get_ventas_metodo_pago(&conn, &filtro).unwrap();
+
+        // Efectivo (caja) + Yape (pago) + contado sin fuente. La venta al
+        // crédito sin pagos, la nota de crédito y la anulada no se cuentan.
+        assert_eq!(filas.len(), 3);
+        assert_eq!(filas[0].metodo, "Efectivo");
+        assert_eq!(filas[0].total, 200.0);
+        assert_eq!(filas[0].transacciones, 1);
+        assert_eq!(filas[1].metodo, "Yape");
+        assert_eq!(filas[1].total, 118.0);
+        assert_eq!(filas[2].metodo, "Sin método registrado");
+        assert_eq!(filas[2].total, 59.0);
+        assert!(!filas.iter().any(|f| f.metodo == "Contado"));
+    }
+
+    #[test]
+    fn estado_cpe_expone_el_tipo_documento_de_la_serie() {
+        let conn = db_con_ventas_y_pagos();
+        let filtro = FiltroFechas {
+            fecha_inicio: None,
+            fecha_fin: None,
+            agrupacion: None,
+            limite: None,
+        };
+
+        let filas = core_get_estado_cpe(&conn, &filtro).unwrap();
+
+        let factura = filas
+            .iter()
+            .find(|f| f.numero_comprobante == "F001-00000001")
+            .unwrap();
+        assert_eq!(factura.tipo_documento, "01");
+
+        let nota = filas
+            .iter()
+            .find(|f| f.numero_comprobante == "FC01-00000001")
+            .unwrap();
+        assert_eq!(nota.tipo_documento, "07");
     }
 }

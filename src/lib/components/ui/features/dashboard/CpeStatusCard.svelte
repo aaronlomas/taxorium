@@ -9,11 +9,26 @@
 
 	let { data }: Props = $props();
 
+	/**
+	 * Un comprobante está anulado si su validez lo dice o si SUNAT lo marca con
+	 * 4. La validez manda: las anulaciones antiguas por Nota de Crédito podían
+	 * quedar con `estado_sunat = 2` y no deben contarse como aceptadas.
+	 */
+	function esAnulado(cpe: EstadoCpe): boolean {
+		return cpe.estado_validez === 'anulado' || cpe.estado_sunat === 4;
+	}
+
+	/** Estado efectivo para pintar la etiqueta de un comprobante. */
+	function estadoVisual(cpe: EstadoCpe): number {
+		return esAnulado(cpe) ? 4 : cpe.estado_sunat;
+	}
+
 	const resumen = $derived({
-		aceptado: data.filter((c) => c.estado_sunat === 2).length,
-		pendiente: data.filter((c) => c.estado_sunat === 0 || c.estado_sunat === 1).length,
-		rechazado: data.filter((c) => c.estado_sunat === 3).length,
-		anulado: data.filter((c) => c.estado_sunat === 4).length
+		aceptado: data.filter((c) => !esAnulado(c) && c.estado_sunat === 2).length,
+		pendiente: data.filter((c) => !esAnulado(c) && (c.estado_sunat === 0 || c.estado_sunat === 1))
+			.length,
+		rechazado: data.filter((c) => !esAnulado(c) && c.estado_sunat === 3).length,
+		anulado: data.filter((c) => esAnulado(c)).length
 	});
 
 	function getEstadoLabel(estado: number): string {
@@ -95,7 +110,7 @@
 			</div>
 		{:else}
 			<div class="max-h-44 space-y-1.5 overflow-y-auto pr-1">
-				{#each data as cpe (cpe.id)}
+				{#each data.slice(0, 8) as cpe (cpe.id)}
 					<div
 						class="flex items-center gap-2 rounded-md border border-brand-border bg-brand-bg-secondary px-2.5 py-1.5"
 					>
@@ -111,9 +126,9 @@
 							</p>
 						</div>
 						<span
-							class={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${getEstadoClass(cpe.estado_sunat)}`}
+							class={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${getEstadoClass(estadoVisual(cpe))}`}
 						>
-							{getEstadoLabel(cpe.estado_sunat)}
+							{getEstadoLabel(estadoVisual(cpe))}
 						</span>
 					</div>
 				{/each}
