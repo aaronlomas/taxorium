@@ -1,4 +1,21 @@
 import { describe, it, expect, vi } from 'vitest';
+
+// Aísla el test de Supabase: `borradorToPrintable` carga el tenant cuando el
+// store está vacío. Sin este mock la petición HTTP se cuelga en CI y agota el
+// timeout de 5 s.
+vi.mock('$lib/features/tenant', () => {
+	const state = { tenant: null, loading: false, error: null };
+	return {
+		tenantStore: {
+			subscribe(run: (value: typeof state) => void) {
+				run(state);
+				return () => {};
+			},
+			load: vi.fn(async () => null)
+		}
+	};
+});
+
 import {
 	borradorToPrintable,
 	obtenerEtiquetaTipoBorrador,
