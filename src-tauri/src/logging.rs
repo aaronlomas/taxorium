@@ -3,12 +3,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 /// Registro estructurado de telemetría. Se escribe como una línea JSON en el
 /// archivo de log y se envía con la misma forma a la interfaz.
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct LogRecord {
     pub timestamp: String,
     pub level: String,
@@ -19,9 +19,11 @@ pub struct LogRecord {
     pub trace_id: String,
     pub event: String,
     pub message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<serde_json::Value>,
 }
 
@@ -66,6 +68,7 @@ pub fn build_record(
         trace_id: new_trace_id(),
         event: event.to_string(),
         message: message.into(),
+        source: None,
         context: None,
         error: None,
     }
@@ -189,6 +192,72 @@ pub fn export_diagnostics(app: AppHandle, target_path: String) -> Result<String,
     Ok(target.to_string_lossy().to_string())
 }
 
+/// Extrae registros `LogRecord` válidos desde el contenido de un archivo `.log`.
+/// Tolera prefijos de fecha/nivel que agrega `tauri_plugin_log` antes del JSON.
+pub fn parse_log_records_from_str(content: &str) -> Vec<LogRecord> {
+    let mut records = Vec::new();
+    for line in content.lines() {
+        let Some(start) = line.find('{') else {
+            continue;
+        };
+        if let Ok(record) = serde_json::from_str::<LogRecord>(&line[start..]) {
+            records.push(record);
+        }
+    }
+    records
+}
+
+/// Lee los registros históricos persistidos en `app_log_dir` ordenados cronológicamente
+/// para auditoría en el Sandbox sin poblar el historial en vivo al arrancar.
+#[tauri::command]
+pub fn read_audit_logs(app: AppHandle) -> Result<Vec<LogRecord>, String> {
+    let log_dir = app
+        .path()
+        .app_log_dir()
+        .map_err(|e| format!("No se pudo resolver el directorio de logs: {e}"))?;
+
+    if !log_dir.exists() {
+        return Ok(Vec::new());
+    }
+
+    let entries = std::fs::read_dir(&log_dir)
+        .map_err(|e| format!("No se pudo leer el directorio de logs: {e}"))?;
+
+    let mut records = Vec::new();
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_file() {
+            continue;
+        }
+        let Ok(raw) = std::fs::read(entry.path()) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&raw);
+        records.extend(parse_log_records_from_str(&text));
+    }
+
+    records.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+    Ok(records)
+}
+
+/// Persiste un evento originado en el frontend (`svelte_ui`) en `tauri_plugin_log`
+/// sin re-emitirlo por `taxo://log` para evitar duplicación en memoria.
+#[tauri::command]
+pub fn write_ui_log(record: LogRecord) -> Result<(), String> {
+    let line = serde_json::to_string(&record)
+        .map_err(|e| format!("No se pudo serializar el evento de log: {e}"))?;
+
+    match record.level.to_lowercase().as_str() {
+        "error" => log::error!("{line}"),
+        "warn" => log::warn!("{line}"),
+        _ => log::info!("{line}"),
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,5 +283,18 @@ mod tests {
 
         assert!(clean.contains("<jwt>"));
         assert!(!clean.contains("eyJhbGciOiJIUzI1NiJ9"));
+    }
+
+    #[test]
+    fn parses_prefixed_log_records_and_ignores_plain_lines() {
+        let sample = "\
+[2026-12-01][10:00:00][app_lib::emit][INFO] {\"timestamp\":\"2026-12-01T10:00:00.000-05:00\",\"level\":\"info\",\"layer\":\"rust_core\",\"app_version\":\"0.1.0\",\"os_info\":\"linux x86_64\",\"device_id\":\"dev-1\",\"trace_id\":\"tr-1\",\"event\":\"db\",\"message\":\"Base lista\"}
+[2026-12-01][10:00:01][info] linea sin json que debe ignorarse
+{\"timestamp\":\"2026-12-08T11:30:00.000-05:00\",\"level\":\"warn\",\"layer\":\"svelte_ui\",\"app_version\":\"0.1.0\",\"os_info\":\"linux x86_64\",\"device_id\":\"dev-1\",\"trace_id\":\"tr-2\",\"event\":\"ui\",\"source\":\"caja\",\"message\":\"Caja abierta\"}
+";
+        let records = parse_log_records_from_str(sample);
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0].trace_id, "tr-1");
+        assert_eq!(records[1].source.as_deref(), Some("caja"));
     }
 }

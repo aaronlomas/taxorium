@@ -4,6 +4,7 @@
 	import Select from '$lib/components/core/primitives/forms/Select.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import { onMount } from 'svelte';
+	import { get } from 'svelte/store';
 
 	import { customerClient, type CreateCustomerPayload } from '$lib/features/customers';
 	import { customersStore, editingCustomer } from '$lib/features/customers';
@@ -16,6 +17,11 @@
 	import { validateField, type ValidationName } from '$lib/components/core/validation';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import { IconSearch } from '@tabler/icons-svelte';
+	import {
+		factilizaTypeForDocument,
+		lookupDocument,
+		validateDocumentNumber
+	} from '$lib/integrations/factiliza';
 
 	let { isOpen = $bindable(false), onClose }: { isOpen: boolean; onClose: () => void } = $props();
 
@@ -34,6 +40,7 @@
 
 	let error = $state('');
 	let loading = $state(false);
+	let lookupLoading = $state(false);
 
 	const tiposDoc = [
 		{ value: 'RUC', label: 'RUC' },
@@ -204,14 +211,120 @@
 		resetForm();
 		onClose();
 	}
+
+	function resolveOptionValue(
+		options: { value: string | number; label: string }[],
+		value?: string
+	): string {
+		const raw = value?.trim();
+		if (!raw) return '';
+		const found = options.find(
+			(option) => String(option.value).localeCompare(raw, 'es', { sensitivity: 'base' }) === 0
+		);
+		return found ? String(found.value) : raw;
+	}
+
+	function fillFromLookup(data: {
+		nombre?: string;
+		nombre_comercial?: string;
+		direccion?: string;
+		departamento?: string;
+		provincia?: string;
+		distrito?: string;
+	}) {
+		if (data.nombre) nombre = data.nombre;
+		if (data.nombre_comercial) nombre_comercial = data.nombre_comercial;
+		if (data.direccion) direccion = data.direccion;
+
+		const deps = get(departamentosOptions);
+		if (data.departamento) {
+			departamento = resolveOptionValue(deps, data.departamento);
+		}
+		if (data.provincia) {
+			const provs = get(provinciasOptions)(departamento);
+			provincia = resolveOptionValue(provs, data.provincia);
+		}
+		if (data.distrito) {
+			const dists = get(distritosOptions)(departamento, provincia);
+			distrito = resolveOptionValue(dists, data.distrito);
+		}
+	}
+
+	async function handleSunatLookup() {
+		if (lookupLoading) return;
+
+		const docType = tipo_documento.trim();
+		const docNumber = numero_documento.trim();
+
+		const validationError = validateDocumentNumber(docType, docNumber);
+		if (validationError) {
+			error = validationError;
+			return;
+		}
+
+		if (!factilizaTypeForDocument(docType)) {
+			error = 'Consulta disponible solo para DNI, RUC o CE.';
+			return;
+		}
+
+		error = '';
+		lookupLoading = true;
+
+		try {
+			const catalogState = get(catalogoStore);
+			if (!catalogState.loaded) {
+				await catalogoStore.load();
+			}
+
+			let list = get(customersStore);
+			if (list.length === 0) {
+				await customersStore.load();
+				list = get(customersStore);
+			}
+
+			const existing = list.find(
+				(customer) =>
+					customer.tipo_documento.trim().toUpperCase() === docType.toUpperCase() &&
+					customer.numero_documento.trim() === docNumber
+			);
+
+			if (existing) {
+				fillFromLookup({
+					nombre: existing.nombre,
+					nombre_comercial: existing.nombre_comercial,
+					direccion: existing.direccion,
+					departamento: existing.departamento,
+					provincia: existing.provincia,
+					distrito: existing.distrito
+				});
+				if (existing.telefono) telefono = existing.telefono;
+				if (existing.correo) correo = existing.correo;
+				if (existing.pais) pais = existing.pais;
+				taxoLog.info(`Cliente ${docNumber} encontrado en base de datos local`, 'clientes');
+				return;
+			}
+
+			const result = await lookupDocument(docType, docNumber);
+			fillFromLookup(result);
+			taxoLog.info(`Datos de ${docNumber} obtenidos desde Factiliza`, 'clientes');
+		} catch (err: any) {
+			const msg = typeof err === 'string' ? err : (err?.message ?? 'Error al consultar documento');
+			error = msg;
+			taxoLog.warn(msg, 'clientes');
+		} finally {
+			lookupLoading = false;
+		}
+	}
 </script>
 
 {#snippet sunatButton()}
 	<button
 		type="button"
-		class="flex h-full cursor-pointer items-center justify-center text-xs font-medium text-brand-text-secondary hover:text-brand-text-primary"
+		onclick={handleSunatLookup}
+		disabled={lookupLoading}
+		class="flex h-full cursor-pointer items-center justify-center text-xs font-medium text-brand-text-secondary hover:text-brand-text-primary disabled:cursor-not-allowed disabled:opacity-50"
 	>
-		<IconSearch size={14} />
+		<IconSearch size={14} class={lookupLoading ? 'animate-pulse' : ''} />
 	</button>
 {/snippet}
 

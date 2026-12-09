@@ -6,6 +6,7 @@
 		placeholder?: string;
 		readonly?: boolean;
 		disabled?: boolean;
+		noEdit?: boolean;
 		onenter?: () => void;
 		textClass?: string;
 		class?: string;
@@ -16,6 +17,7 @@
 		placeholder = '',
 		readonly = false,
 		disabled = false,
+		noEdit = false,
 		onenter,
 		textClass = 'text-brand-text-primary',
 		class: className = ''
@@ -119,6 +121,10 @@
 	}
 
 	function handleFocus() {
+		if (noEdit) {
+			inputEl?.blur();
+			return;
+		}
 		focused = true;
 		pulseTyping();
 		scheduleSync();
@@ -169,10 +175,14 @@
 
 <div
 	role="presentation"
-	onclick={() => !disabled && inputEl?.focus()}
-	class="relative flex h-[18px] min-w-0 flex-1 items-center rounded px-1.5 ring-brand-border select-text focus-within:ring-2 {disabled
+	onclick={() => !disabled && !noEdit && inputEl?.focus()}
+	class="relative flex h-4.5 min-w-0 flex-1 items-center ring-brand-border select-text {noEdit
+		? 'cursor-default'
+		: 'focus-within:ring-2'} {disabled
 		? 'cursor-not-allowed opacity-50'
-		: 'cursor-text'} {textClass} {className}"
+		: noEdit
+			? 'cursor-default'
+			: 'cursor-text'} {textClass} {className}"
 >
 	<div bind:this={stageEl} class="relative flex h-full w-full items-center overflow-hidden">
 		<!-- Espejo invisible para medir la posición exacta del caret en px -->
@@ -187,8 +197,9 @@
 			bind:this={inputEl}
 			bind:value
 			type="text"
-			{readonly}
+			readonly={readonly || noEdit}
 			{disabled}
+			tabindex={noEdit ? -1 : 0}
 			aria-label={placeholder || 'Comando'}
 			aria-placeholder={placeholder}
 			spellcheck="false"
@@ -203,7 +214,8 @@
 			onscroll={measureLayout}
 			onfocus={handleFocus}
 			onblur={handleBlur}
-			class="line-input relative z-0 h-full w-full appearance-none caret-transparent outline-none focus:ring-0 focus:outline-none"
+			style="font: inherit; letter-spacing: inherit; line-height: 18px; color: transparent; background: transparent; border: 0; margin: 0; box-shadow: none;"
+			class="line-input relative z-0 m-0 h-full w-full appearance-none border-0 bg-transparent p-0 pr-0.5 text-transparent caret-transparent shadow-none outline-none focus:ring-0 focus:outline-none"
 		/>
 
 		<!-- Capa 2 (z-10): texto visible centrado ópticamente sobre la selección -->
@@ -222,12 +234,11 @@
 		</div>
 
 		<!-- Capa 3 (z-20): cursor virtual estilo VS Code del mismo alto que el casillero -->
-		{#if focused && !disabled}
+		{#if focused && !disabled && !noEdit}
 			<span
 				aria-hidden="true"
-				class="pointer-events-none absolute inset-y-0 z-20 w-0.5 bg-current {isTyping
-					? ''
-					: 'vscode-cursor-blink'}"
+				class="pointer-events-none absolute inset-y-0 z-20 w-0.5 bg-current"
+				class:vscode-cursor-blink={!isTyping}
 				style:left="{cursorX}px"
 			></span>
 		{/if}
@@ -273,16 +284,19 @@
 
 	@keyframes vscode-caret-blink {
 		0%,
-		49.9% {
+		49% {
 			opacity: 1;
 		}
 		50%,
-		100% {
+		99% {
 			opacity: 0;
+		}
+		100% {
+			opacity: 1;
 		}
 	}
 
 	.vscode-cursor-blink {
-		animation: vscode-caret-blink 1.06s step-end infinite;
+		animation: vscode-caret-blink 1.06s linear infinite;
 	}
 </style>

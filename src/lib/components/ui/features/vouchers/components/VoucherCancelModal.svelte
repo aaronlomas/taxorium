@@ -8,6 +8,7 @@
 	import { tenantStore } from '$lib/features/tenant';
 	import { readFile } from '@tauri-apps/plugin-fs';
 	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
+	import { taxoLog } from '$lib/features/taxoLog';
 	import type { Voucher } from '$lib/features/vouchers';
 
 	type AnulacionStep = 'motivo' | 'resultado';
@@ -158,6 +159,7 @@
 					ok: true,
 					mensaje: 'Nota de Venta anulada exitosamente en el sistema.'
 				};
+				taxoLog.info(`Nota de venta ${voucher.numero_comprobante} anulada`, 'ventas');
 				onSuccess?.();
 				return;
 			}
@@ -206,6 +208,10 @@
 					pendiente: true,
 					mensaje: `SUNAT recibió la baja ${res.id_baja} (ticket ${res.ticket}), pero todavía no la confirma. No la reenvíes: consulta el estado del ticket en unos minutos. ${res.descripcion}`
 				};
+				taxoLog.warn(
+					`Baja ${voucher.numero_comprobante} pendiente en SUNAT (ticket ${res.ticket})`,
+					'ventas'
+				);
 			} else {
 				bajaPendiente = null;
 				const aceptado = res.codigo === '0';
@@ -215,6 +221,17 @@
 						? `SUNAT aceptó la Comunicación de Baja ${res.id_baja}. Ticket: ${res.ticket}. ${res.descripcion}`
 						: `SUNAT procesó la baja (código ${res.codigo}): ${res.descripcion}`
 				};
+				if (aceptado) {
+					taxoLog.info(
+						`Comprobante ${voucher.numero_comprobante} anulado (SUNAT aceptó baja)`,
+						'ventas'
+					);
+				} else {
+					taxoLog.warn(
+						`Baja de ${voucher.numero_comprobante} procesada con código ${res.codigo}`,
+						'ventas'
+					);
+				}
 				onSuccess?.();
 			}
 		} catch (e) {
@@ -228,6 +245,10 @@
 					? 'SUNAT no pudo recibir la solicitud (código 0135: servicio no disponible). El comprobante sigue aceptado y no perdió su número. Espera unos minutos y reintenta; no emitas otro comprobante.'
 					: `Error al anular ante SUNAT: ${msg}`
 			};
+			taxoLog.error(
+				`Error al anular ${voucher.numero_comprobante}: ${transitorio ? 'SUNAT no disponible (0135)' : msg}`,
+				'ventas'
+			);
 		} finally {
 			cargando = false;
 			step = 'resultado';
@@ -269,6 +290,10 @@
 					pendiente: true,
 					mensaje: `SUNAT todavía está procesando la baja ${res.id_baja} (ticket ${res.ticket}). ${res.descripcion}`
 				};
+				taxoLog.warn(
+					`Baja ${voucher.numero_comprobante} sigue pendiente en SUNAT (ticket ${res.ticket})`,
+					'ventas'
+				);
 			} else {
 				bajaPendiente = null;
 				const aceptado = res.codigo === '0';
@@ -278,11 +303,20 @@
 						? `SUNAT confirmó la baja. ${res.descripcion}`
 						: `SUNAT rechazó la baja (código ${res.codigo}): ${res.descripcion}`
 				};
+				if (aceptado) {
+					taxoLog.info(`Baja confirmada por SUNAT: ${voucher.numero_comprobante}`, 'ventas');
+				} else {
+					taxoLog.error(
+						`SUNAT rechazó la baja de ${voucher.numero_comprobante} (código ${res.codigo})`,
+						'ventas'
+					);
+				}
 				onSuccess?.();
 			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : typeof e === 'string' ? e : JSON.stringify(e);
 			resultado = { ok: false, mensaje: `No se pudo consultar la baja: ${msg}` };
+			taxoLog.error(`No se pudo consultar baja de ${voucher.numero_comprobante}: ${msg}`, 'ventas');
 		} finally {
 			consultando = false;
 			step = 'resultado';
@@ -302,9 +336,11 @@
 		try {
 			await invoke('descartar_baja_pendiente', { voucherId: voucher.id });
 			bajaPendiente = null;
+			taxoLog.warn(`Baja pendiente descartada para ${voucher.numero_comprobante}`, 'ventas');
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : typeof e === 'string' ? e : JSON.stringify(e);
 			resultado = { ok: false, mensaje: `No se pudo descartar la baja: ${msg}` };
+			taxoLog.error(`No se pudo descartar baja de ${voucher.numero_comprobante}: ${msg}`, 'ventas');
 			step = 'resultado';
 		}
 	}

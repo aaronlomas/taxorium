@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import { listen } from '@tauri-apps/api/event';
 
 export type LogLevel = 'error' | 'warn' | 'info';
@@ -47,6 +47,7 @@ interface PersistedLog {
 	device_id: string;
 	trace_id: string;
 	event: string;
+	source?: string;
 	message: string;
 	context?: Record<string, unknown>;
 	error?: LogErrorInfo;
@@ -162,13 +163,26 @@ async function loadMetadata() {
 async function persistEntry(entry: LogEntry) {
 	if (!isTauri()) return;
 
-	/*
-	 * No reenviamos cada entrada del frontend al plugin de Tauri porque ello
-	 * duplica el mismo evento en la consola del sistema y en la UI de log
-	 * interna. La app ya mantiene un historial central (taxoLog) y los eventos
-	 * del backend se sincronizan con el listener de `taxo://log`.
-	 */
-	void entry;
+	try {
+		const { invoke } = await import('@tauri-apps/api/core');
+		const record: PersistedLog = {
+			timestamp: entry.timestamp.toISOString(),
+			level: entry.level,
+			layer: entry.layer,
+			app_version: entry.app_version,
+			os_info: entry.os_info,
+			device_id: entry.device_id,
+			trace_id: entry.trace_id,
+			event: entry.event,
+			source: entry.source,
+			message: entry.message,
+			context: entry.context,
+			error: entry.error
+		};
+		await invoke('write_ui_log', { record });
+	} catch {
+		// No propagar errores de persistencia de log para evitar bucles infinitos.
+	}
 }
 
 function createTaxoLogStore() {
@@ -238,3 +252,68 @@ function createTaxoLogStore() {
 }
 
 export const taxoLog = createTaxoLogStore();
+
+function normalizeLevel(raw?: string): LogLevel {
+	const value = raw?.toLowerCase();
+	if (value === 'error' || value === 'warn' || value === 'info') return value;
+	return 'info';
+}
+
+function normalizeLayer(raw?: string): LogLayer {
+	if (raw === 'rust_core' || raw === 'svelte_ui' || raw === 'tauri_ipc') return raw;
+	return 'rust_core';
+}
+
+/**
+ * Carga el historial completo de logs persistidos en disco y lo combina con los
+ * eventos en vivo de la sesión actual (sin modificar el store en vivo `$taxoLog`).
+ */
+export async function loadAuditLogs(): Promise<LogEntry[]> {
+	const live = get(taxoLog);
+	if (!isTauri()) return live;
+
+	try {
+		const { invoke } = await import('@tauri-apps/api/core');
+		const persisted = await invoke<BackendLogPayload[]>('read_audit_logs');
+
+		const seenTraceIds = new Set<string>();
+		const merged: LogEntry[] = [];
+		let syntheticId = -1;
+
+		for (const item of persisted) {
+			const traceId = item.trace_id ?? `disk-${syntheticId}`;
+			if (seenTraceIds.has(traceId)) continue;
+			seenTraceIds.add(traceId);
+
+			const parsedDate = item.timestamp ? new Date(item.timestamp) : new Date(0);
+			const timestamp = Number.isNaN(parsedDate.getTime()) ? new Date(0) : parsedDate;
+
+			merged.push({
+				id: syntheticId--,
+				level: normalizeLevel(item.level),
+				layer: normalizeLayer(item.layer),
+				message: item.message ?? '',
+				source: item.source ?? item.event ?? 'backend',
+				timestamp,
+				app_version: item.app_version ?? '0.0.0',
+				os_info: item.os_info ?? 'desconocido',
+				device_id: item.device_id ?? 'desconocido',
+				trace_id: traceId,
+				event: item.event ?? item.source ?? 'backend',
+				context: item.context,
+				error: item.error
+			});
+		}
+
+		for (const entry of live) {
+			if (entry.trace_id && seenTraceIds.has(entry.trace_id)) continue;
+			if (entry.trace_id) seenTraceIds.add(entry.trace_id);
+			merged.push(entry);
+		}
+
+		merged.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+		return merged;
+	} catch {
+		return live;
+	}
+}

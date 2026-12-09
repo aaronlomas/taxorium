@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { IconPlayerPlay } from '@tabler/icons-svelte';
-	import { taxoLog, type LogEntry } from '$lib/features/taxoLog';
+	import { loadAuditLogs, type LogEntry } from '$lib/features/taxoLog';
 	import { runSandboxCommand, type SandboxResult } from './commands';
 	import { LineInput } from '$lib/components/core/primitives';
 
 	let command = $state('log -h 20');
 	let result = $state<SandboxResult | null>(null);
+	let loading = $state(false);
 	let outputEl: HTMLDivElement | undefined = $state();
 
 	const levelClass: Record<LogEntry['level'], string> = {
@@ -34,8 +35,15 @@
 		return d.toLocaleDateString('es-PE');
 	}
 
-	function run() {
-		result = runSandboxCommand(command, $taxoLog);
+	async function run() {
+		if (loading) return;
+		loading = true;
+		try {
+			const entries = await loadAuditLogs();
+			result = runSandboxCommand(command, entries);
+		} finally {
+			loading = false;
+		}
 	}
 
 	$effect(() => {
@@ -49,12 +57,13 @@
 	class="flex h-[60vh] w-208 max-w-[80vw] flex-col bg-brand-bg-primary font-mono text-xs text-brand-text-primary"
 >
 	<div class="flex items-center gap-2 border-b border-brand-border px-3 py-2">
-		<span class="shrink-0 text-brand-text-secondary">&gt;</span>
+		<span class="pt-1 text-brand-text-secondary">&gt;</span>
 		<LineInput bind:value={command} onenter={run} />
 		<button
 			type="button"
-			onclick={run}
-			class="flex cursor-pointer items-center gap-1 rounded border border-brand-border px-2 py-1 text-[11px] text-brand-text-secondary hover:bg-brand-bg-secondary hover:text-brand-text-primary"
+			onclick={() => void run()}
+			disabled={loading}
+			class="flex cursor-pointer items-center gap-1 rounded border border-brand-border px-2 py-1 text-[11px] text-brand-text-secondary hover:bg-brand-bg-secondary hover:text-brand-text-primary disabled:opacity-50"
 		>
 			<IconPlayerPlay size={12} />
 		</button>

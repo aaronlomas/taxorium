@@ -104,6 +104,23 @@
 		taxes.totalPagable >= limiteBancarizacion && medioSeleccionado === '008'
 	);
 
+	let prevTotalForMonto = $state<number | null>(null);
+	let prevEsCreditoForMonto = $state(false);
+	$effect(() => {
+		const total = taxes.totalPagable;
+		const credito = esCredito;
+		if (credito) {
+			prevTotalForMonto = total;
+			prevEsCreditoForMonto = true;
+			return;
+		}
+		if (prevTotalForMonto === null || total !== prevTotalForMonto || prevEsCreditoForMonto) {
+			montoRecibido = total > 0 ? total.toFixed(2) : '0';
+			prevTotalForMonto = total;
+			prevEsCreditoForMonto = false;
+		}
+	});
+
 	const opGravadas = $derived(taxes.opGravadas);
 	const igv = $derived(taxes.igv);
 	const opExoneradas = $derived(taxes.opExoneradas);

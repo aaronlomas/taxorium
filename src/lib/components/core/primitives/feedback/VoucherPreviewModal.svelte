@@ -248,9 +248,14 @@
 		}
 	}
 
-	/** Registra el comprobante en la BD y abre el diálogo de impresión nativo. */
-	async function confirmarYGenerar() {
-		if (!registration || confirmState === 'registrando') return;
+	/**
+	 * Registra el comprobante en la BD si aún no ha sido confirmado.
+	 * Se reutiliza tanto al imprimir como al guardar como PDF.
+	 */
+	async function registrarComprobante(): Promise<boolean> {
+		if (isViewOnly || confirmState === 'exito') return true;
+		if (!registration || confirmState === 'registrando') return false;
+
 		confirmState = 'registrando';
 		confirmError = null;
 
@@ -301,27 +306,36 @@
 			// Actualizar hash_cpe con el digest real (post-firma)
 			if (creado?.hash_cpe) {
 				customHashCpe = creado.hash_cpe;
-				await tick();
 			}
 
-			// Notificar a la ventana principal para limpiar los stores
+			// Notificar a la ventana principal para actualizar la lista y limpiar stores
 			await emit('taxorium:voucher-confirmed', { numero: registration.numero_comprobante });
-
-			// Imprimir directamente si hay impresora o mediante diálogo nativo
-			await tick(); // Esperar re-render con hash_cpe actualizado
-			await handleBotonImprimir();
+			await tick();
+			return true;
 		} catch (e) {
 			confirmState = 'error';
 			confirmError = e instanceof Error ? e.message : String(e);
+			return false;
 		}
 	}
 
+	/** Registra el comprobante en la BD y abre el diálogo de impresión nativo. */
+	async function confirmarYGenerar() {
+		const registrado = await registrarComprobante();
+		if (!registrado) return;
+		await handleBotonImprimir();
+	}
+
 	/**
-	 * Genera un PDF con las dimensiones correctas y ofrece guardarlo.
+	 * Registra el comprobante (si aún no lo está), genera un PDF con las
+	 * dimensiones correctas y ofrece guardarlo.
 	 * Para tickets usa 80mm de ancho; para A4 usa el formato estandar.
 	 * Una vez guardado, también lo abre en el visor del sistema para verlo.
 	 */
 	async function handleGuardarPdf() {
+		const registrado = await registrarComprobante();
+		if (!registrado) return;
+
 		const el = document.querySelector('.print-container') as HTMLElement | null;
 		if (!el) {
 			printError = 'No se encontro el contenido del comprobante para generar el PDF.';
@@ -337,7 +351,6 @@
 			const nombre = data?.serie_correlativo ?? 'comprobante';
 			const saved = await guardarPdf(result, nombre);
 			if (saved) {
-				successToastOpen = true;
 				try {
 					await openPath(saved);
 				} catch {
@@ -528,7 +541,7 @@
 						variant="outline"
 						size="sm"
 						onclick={handleGuardarPdf}
-						disabled={!data || isPrinting}
+						disabled={!data || isPrinting || confirmState === 'registrando'}
 					>
 						{#if isPrinting}
 							<span

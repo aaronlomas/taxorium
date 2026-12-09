@@ -1,8 +1,24 @@
-import type { LogEntry } from '$lib/features/taxoLog';
+import type { LogEntry, LogLevel } from '$lib/features/taxoLog';
 
 export type SandboxResult =
 	| { ok: true; entries: LogEntry[]; label: string }
 	| { ok: false; error: string; entries: LogEntry[] };
+
+const TYPE_ALIASES: Record<string, LogLevel> = {
+	info: 'info',
+	warn: 'warn',
+	warning: 'warn',
+	warnings: 'warn',
+	error: 'error',
+	err: 'error',
+	errors: 'error'
+};
+
+const TYPE_DISPLAY: Record<LogLevel, string> = {
+	info: 'info',
+	warn: 'warn',
+	error: 'error'
+};
 
 function parseDateToken(token: string): Date | null {
 	const trimmed = token.trim();
@@ -48,10 +64,40 @@ function startOfDay(date: Date): Date {
 function help(): string {
 	return [
 		'Comandos disponibles:',
-		'log -h <n>                  Últimos N eventos',
-		'log -h <n> reverse          Primeros N eventos',
-		'log -h -f <desde> <hasta>   Eventos por rango de fecha (YYYY-MM-DD o DD/MM/YYYY)'
+		'log -h <n> [type=<tipo>]                  Últimos N eventos',
+		'log -h <n> reverse [type=<tipo>]          Primeros N eventos',
+		'log -h -f <desde> <hasta> [type=<tipo>]   Eventos por rango de fecha (YYYY-MM-DD o DD/MM/YYYY)',
+		'',
+		'Tipos permitidos: type=info | type=warn | type=error'
 	].join('\n');
+}
+
+function extractTypeFilter(tokens: string[]): {
+	typeFilter: LogLevel | null;
+	remaining: string[];
+	error?: string;
+} {
+	let typeFilter: LogLevel | null = null;
+	const remaining: string[] = [];
+
+	for (const token of tokens) {
+		if (/^type=/i.test(token)) {
+			const rawType = token.slice(5).trim().toLowerCase();
+			const mapped = TYPE_ALIASES[rawType];
+			if (!mapped) {
+				return {
+					typeFilter: null,
+					remaining: [],
+					error: `Tipo de evento no válido: "${rawType}". Usa type=info, type=warn o type=error.`
+				};
+			}
+			typeFilter = mapped;
+		} else {
+			remaining.push(token);
+		}
+	}
+
+	return { typeFilter, remaining };
 }
 
 export function runSandboxCommand(input: string, entries: LogEntry[]): SandboxResult {
@@ -68,7 +114,7 @@ export function runSandboxCommand(input: string, entries: LogEntry[]): SandboxRe
 		tokens.push(match[1] ?? match[2] ?? match[3]);
 	}
 
-	const [cmd, flag, ...rest] = tokens;
+	const [cmd, flag, ...rawRest] = tokens;
 
 	if (cmd?.toLowerCase() === 'help') {
 		return { ok: false, error: help(), entries: [] };
@@ -82,11 +128,21 @@ export function runSandboxCommand(input: string, entries: LogEntry[]): SandboxRe
 		};
 	}
 
+	const { typeFilter, remaining: rest, error: typeError } = extractTypeFilter(rawRest);
+	if (typeError) {
+		return { ok: false, error: typeError, entries: [] };
+	}
+
 	if (rest.length === 0) {
 		return { ok: false, error: `Faltan parámetros.\n${help()}`, entries: [] };
 	}
 
-	// log -h -f <fecha> <fecha>
+	const scopedEntries = typeFilter
+		? entries.filter((entry) => entry.level === typeFilter)
+		: entries;
+	const typeSuffix = typeFilter ? ` [${TYPE_DISPLAY[typeFilter]}]` : '';
+
+	// log -h -f <fecha> <fecha> [type=<tipo>]
 	if (rest[0].toLowerCase() === '-f') {
 		const fromToken = rest[1];
 		const toToken = rest[2];
@@ -115,7 +171,7 @@ export function runSandboxCommand(input: string, entries: LogEntry[]): SandboxRe
 			return { ok: false, error: 'La fecha inicial no puede ser mayor que la final.', entries: [] };
 		}
 
-		const filtered = entries.filter((e) => {
+		const filtered = scopedEntries.filter((e) => {
 			const t = e.timestamp.getTime();
 			return t >= from.getTime() && t <= to.getTime();
 		});
@@ -123,11 +179,11 @@ export function runSandboxCommand(input: string, entries: LogEntry[]): SandboxRe
 		return {
 			ok: true,
 			entries: filtered,
-			label: `Eventos entre ${from.toLocaleString('es-PE')} y ${to.toLocaleString('es-PE')} (${filtered.length})`
+			label: `Eventos${typeSuffix} entre ${from.toLocaleString('es-PE')} y ${to.toLocaleString('es-PE')} (${filtered.length})`
 		};
 	}
 
-	// log -h <n> [reverse]
+	// log -h <n> [reverse] [type=<tipo>]
 	const n = Number(rest[0]);
 	if (!Number.isInteger(n) || n <= 0) {
 		return {
@@ -147,18 +203,18 @@ export function runSandboxCommand(input: string, entries: LogEntry[]): SandboxRe
 	}
 
 	if (mode === 'reverse') {
-		const selected = entries.slice(0, n);
+		const selected = scopedEntries.slice(0, n);
 		return {
 			ok: true,
 			entries: selected,
-			label: `Primeros ${selected.length} eventos`
+			label: `Primeros ${selected.length} eventos${typeSuffix}`
 		};
 	}
 
-	const selected = entries.slice(-n);
+	const selected = scopedEntries.slice(-n);
 	return {
 		ok: true,
 		entries: selected,
-		label: `Últimos ${selected.length} eventos`
+		label: `Últimos ${selected.length} eventos${typeSuffix}`
 	};
 }

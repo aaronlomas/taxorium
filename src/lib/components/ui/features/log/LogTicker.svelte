@@ -39,6 +39,8 @@
 </script>
 
 <div class="flex min-w-0 flex-1 items-center gap-1.5">
-	<span class="shrink-0 font-medium text-brand-text-secondary">Log:</span>
-	<LineInput value={logValue} readonly textClass={logTextClass} class="px-1 focus-within:ring-1" />
+	<span class="flex h-[1.2em] shrink-0 items-center leading-none text-brand-text-secondary"
+		>&gt;</span
+	>
+	<LineInput value={logValue} readonly noEdit textClass={logTextClass} />
 </div>

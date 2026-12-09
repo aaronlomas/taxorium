@@ -78,6 +78,8 @@ pub fn run() {
             get_device_id,
             get_os_info,
             logging::export_diagnostics,
+            logging::read_audit_logs,
+            logging::write_ui_log,
             config::get_node_config,
             config::set_node_config,
             config::get_local_ip,
