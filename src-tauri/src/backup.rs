@@ -36,7 +36,6 @@ const DEFAULT_BACKUP_FILENAME: &str = "bk-tx.bk-tx";
 const BACKUP_FORMAT_VERSION: u32 = 2;
 const PORTABLE_SNAPSHOT_KEY: &str = "taxorium-portable-snapshot-v2";
 const BACKUP_DOMAIN_PEPPER: &str = "taxorium::backup::owner-bound::v2";
-const FALLBACK_DEVICE_ID: &str = "default_secure_password_123!";
 
 #[derive(Debug, Serialize, Deserialize)]
 struct BackupManifest {
@@ -51,7 +50,7 @@ struct BackupManifest {
 // ─── Helpers de ruta, clave y huella de propietario ──────────────────────────
 
 fn current_device_key() -> String {
-    machine_uid::get().unwrap_or_else(|_| FALLBACK_DEVICE_ID.to_string())
+    db::current_device_key()
 }
 
 fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -561,14 +560,14 @@ pub async fn importar_copia_seguridad(
 
     if let Err(err) = swap_db_file(&staged_guard.0, &target_db) {
         if was_open {
-            if let Ok(reopened) = db::init_db(&app, &device_key) {
+            if let Ok(reopened) = db::init_db(&app) {
                 *guard = Some(reopened);
             }
         }
         return Err(err);
     }
 
-    let new_conn = db::init_db(&app, &device_key)?;
+    let new_conn = db::init_db(&app)?;
     *guard = Some(new_conn);
 
     let path_str = src_path.to_string_lossy().into_owned();

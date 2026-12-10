@@ -18,8 +18,8 @@ pub struct AppState {
 }
 
 #[tauri::command]
-fn get_device_id() -> Result<String, String> {
-    machine_uid::get().map_err(|e| e.to_string())
+fn get_device_id(app: AppHandle) -> String {
+    db::device_key(&app)
 }
 
 /// Datos reales del sistema para el diálogo "Acerca de Taxorium".
@@ -30,9 +30,7 @@ fn get_os_info() -> String {
 
 #[tauri::command]
 fn init_server_db(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    let device_id =
-        machine_uid::get().unwrap_or_else(|_| "default_secure_password_123!".to_string());
-    match db::init_db(&app, &device_id) {
+    match db::init_db(&app) {
         Ok(conn) => {
             emit::info(&app, "db", "Base de datos inicializada correctamente.");
             log::info!("Database initialized successfully on demand!");
@@ -180,13 +178,14 @@ pub fn run() {
             backup::importar_copia_seguridad
         ])
         .setup(|app| {
+            // Resolver (y persistir) la clave del equipo una sola vez al arrancar.
+            let _device_key = db::device_key(app.handle());
+
             let node_config = config::load_config(app.handle());
 
             let mut db_conn = None;
             if node_config.role.as_deref() == Some("server") {
-                let device_id = machine_uid::get()
-                    .unwrap_or_else(|_| "default_secure_password_123!".to_string());
-                match db::init_db(app.handle(), &device_id) {
+                match db::init_db(app.handle()) {
                     Ok(conn) => {
                         emit::info(
                             app.handle(),

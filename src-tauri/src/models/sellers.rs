@@ -192,7 +192,7 @@ pub fn core_login_seller(
 // ─── Tauri commands ──────────────────────────────────────────────────────────
 
 fn get_device_id() -> String {
-    machine_uid::get().unwrap_or_else(|_| "default_secure_password_123!".to_string())
+    crate::db::current_device_key()
 }
 
 #[tauri::command]

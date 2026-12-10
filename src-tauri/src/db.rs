@@ -11,7 +11,93 @@ use crate::models::units::UNITS;
 use rusqlite::{params, Connection, OptionalExtension};
 use rusqlite_migration::{Migrations, M};
 use std::fs;
+use std::path::Path;
+use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
+
+/// Clave usada cuando `machine_uid` no está disponible.
+pub const DEVICE_KEY_FALLBACK: &str = "default_secure_password_123!";
+const DEVICE_KEY_FILE: &str = "device_key";
+
+/// Clave resuelta del equipo, cacheada en memoria para que todos los módulos
+/// (DB, vendedores, copias de seguridad) usen exactamente el mismo valor.
+static DEVICE_KEY: Mutex<Option<String>> = Mutex::new(None);
+
+fn machine_key() -> String {
+    machine_uid::get().unwrap_or_else(|_| DEVICE_KEY_FALLBACK.to_string())
+}
+
+fn device_key_path(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join(DEVICE_KEY_FILE))
+}
+
+fn persist_device_key(app: &AppHandle, key: &str) {
+    let Some(path) = device_key_path(app) else {
+        return;
+    };
+    if let Some(dir) = path.parent() {
+        if !dir.exists() {
+            if let Err(e) = fs::create_dir_all(dir) {
+                log::warn!("No se pudo crear el directorio de datos: {e}");
+                return;
+            }
+        }
+    }
+    if let Err(e) = fs::write(&path, key) {
+        log::warn!(
+            "No se pudo guardar la clave del equipo en {}: {e}",
+            path.display()
+        );
+    }
+}
+
+/// Devuelve la clave estable del equipo. La primera vez se calcula desde
+/// `machine_uid` y se guarda en disco, de modo que un fallo posterior de
+/// `machine_uid` (por ejemplo, al leer el registro de Windows) no cambie la
+/// clave y deje la base de datos inaccesible.
+pub fn device_key(app: &AppHandle) -> String {
+    {
+        let guard = DEVICE_KEY.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(key) = guard.as_ref() {
+            return key.clone();
+        }
+    }
+
+    let key = device_key_path(app)
+        .and_then(|path| fs::read_to_string(&path).ok())
+        .map(|raw| raw.trim().to_string())
+        .filter(|key| !key.is_empty())
+        .unwrap_or_else(|| {
+            let key = machine_key();
+            persist_device_key(app, &key);
+            key
+        });
+
+    let mut guard = DEVICE_KEY.lock().unwrap_or_else(|e| e.into_inner());
+    *guard = Some(key.clone());
+    key
+}
+
+/// Clave del equipo ya resuelta. Si todavía no se primó, se recalcula desde
+/// `machine_uid` para no romper llamadas fuera del ciclo de arranque.
+pub fn current_device_key() -> String {
+    DEVICE_KEY
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .unwrap_or_else(machine_key)
+}
+
+fn remember_device_key(app: &AppHandle, key: &str) {
+    let mut guard = DEVICE_KEY.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.as_deref() != Some(key) {
+        *guard = Some(key.to_string());
+        persist_device_key(app, key);
+    }
+}
 
 pub(crate) fn obtener_migraciones() -> Migrations<'static> {
     Migrations::new(vec![
@@ -352,7 +438,7 @@ pub(crate) fn obtener_migraciones() -> Migrations<'static> {
     ])
 }
 
-pub fn init_db(app: &AppHandle, password: &str) -> Result<Connection, String> {
+pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
     let app_dir = app.path().app_data_dir().map_err(|e| {
         let msg = format!("No se pudo obtener el directorio de datos de la app: {e}");
         emit::error(app, "db", &msg);
@@ -364,21 +450,39 @@ pub fn init_db(app: &AppHandle, password: &str) -> Result<Connection, String> {
     }
 
     let db_path = app_dir.join("taxorium.db");
-    let mut conn = Connection::open(&db_path).map_err(|e| e.to_string())?;
 
-    conn.pragma_update(None, "key", password)
-        .map_err(|e| e.to_string())?;
+    // La clave guardada manda, pero se aceptan las variantes históricas
+    // (machine_uid directo y el fallback) para poder abrir bases de datos
+    // creadas por versiones anteriores o cuando `machine_uid` falló.
+    let mut candidates = vec![device_key(app)];
+    for candidate in [machine_key(), DEVICE_KEY_FALLBACK.to_string()] {
+        if !candidates.contains(&candidate) {
+            candidates.push(candidate);
+        }
+    }
 
-    conn.execute_batch(
-        "PRAGMA journal_mode = WAL;
-         PRAGMA synchronous = NORMAL;
-         PRAGMA foreign_keys = ON;",
-    )
-    .map_err(|e| e.to_string())?;
+    let mut opened: Option<(String, Connection)> = None;
+    let mut last_error = String::new();
+    for key in candidates {
+        match open_encrypted_db(&db_path, &key) {
+            Ok(conn) => {
+                opened = Some((key, conn));
+                break;
+            }
+            Err(e) => last_error = e,
+        }
+    }
 
-    // Validar encriptación
-    conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))
-        .map_err(|_| "Clave de encriptación incorrecta".to_string())?;
+    let (key, mut conn) = opened.ok_or_else(|| {
+        let msg = format!(
+            "No se pudo abrir la base de datos en {}: {last_error}",
+            db_path.display()
+        );
+        emit::error(app, "db", &msg);
+        msg
+    })?;
+
+    remember_device_key(app, &key);
 
     // Ejecutar migraciones y sembrados
     run_migrations(&mut conn, app)?;
@@ -393,6 +497,26 @@ pub fn init_db(app: &AppHandle, password: &str) -> Result<Connection, String> {
     seed_clientes_varios(&mut conn, app)?;
     seed_series(&mut conn, app)?;
     seed_ubigeos(&mut conn, app)?;
+
+    Ok(conn)
+}
+
+fn open_encrypted_db(path: &Path, key: &str) -> Result<Connection, String> {
+    let conn = Connection::open(path).map_err(|e| e.to_string())?;
+
+    conn.pragma_update(None, "key", key)
+        .map_err(|e| e.to_string())?;
+
+    // Validar encriptación antes de tocar el esquema
+    conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))
+        .map_err(|_| "Clave de encriptación incorrecta".to_string())?;
+
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;
+         PRAGMA foreign_keys = ON;",
+    )
+    .map_err(|e| e.to_string())?;
 
     Ok(conn)
 }

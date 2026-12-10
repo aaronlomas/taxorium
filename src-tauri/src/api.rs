@@ -287,8 +287,7 @@ async fn create_seller(
     state: State<ApiState>,
     Json(payload): Json<CreateSellerPayload>,
 ) -> Result<Json<Seller>, (StatusCode, String)> {
-    let device_id =
-        machine_uid::get().unwrap_or_else(|_| "default_secure_password_123!".to_string());
+    let device_id = crate::db::device_key(&state.app);
     let seller = run_db_task(state, move |db| core_create_seller(db, payload, &device_id)).await?;
     Ok(Json(seller))
 }
@@ -298,8 +297,7 @@ async fn update_seller(
     Path(id): Path<i64>,
     Json(payload): Json<UpdateSellerPayload>,
 ) -> Result<Json<Seller>, (StatusCode, String)> {
-    let device_id =
-        machine_uid::get().unwrap_or_else(|_| "default_secure_password_123!".to_string());
+    let device_id = crate::db::device_key(&state.app);
     let seller = run_db_task(state, move |db| {
         core_update_seller(db, id, payload, &device_id)
     })
@@ -319,8 +317,7 @@ async fn login_seller(
     state: State<ApiState>,
     Json(payload): Json<LoginSellerPayload>,
 ) -> Result<Json<Seller>, (StatusCode, String)> {
-    let device_id =
-        machine_uid::get().unwrap_or_else(|_| "default_secure_password_123!".to_string());
+    let device_id = crate::db::device_key(&state.app);
     let seller = run_db_task(state, move |db| core_login_seller(db, payload, &device_id)).await?;
     Ok(Json(seller))
 }
@@ -329,8 +326,7 @@ async fn get_seller_password(
     state: State<ApiState>,
     Path(id): Path<i64>,
 ) -> Result<Json<String>, (StatusCode, String)> {
-    let device_id =
-        machine_uid::get().unwrap_or_else(|_| "default_secure_password_123!".to_string());
+    let device_id = crate::db::device_key(&state.app);
     let password = run_db_task(state, move |db| {
         core_get_seller_password(db, id, &device_id)
     })
