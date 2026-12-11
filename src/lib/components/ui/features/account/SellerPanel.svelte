@@ -6,9 +6,11 @@
 	import { IconLock, IconUser, IconEyeOff, IconEye } from '@tabler/icons-svelte';
 	import { sellerClient, type CreateSellerPayload } from '$lib/features/sellers';
 	import { sellersStore, editingSeller, sellerPasswordCache } from '$lib/features/sellers';
+	import { parseAccesos, serializeAccesos } from '$lib/features/sellers';
 	import { cajasStore, cajasOptions } from '$lib/features/cash';
 	import SellerModal from './SellerModal.svelte';
 	import { taxoLog } from '$lib/features/taxoLog';
+	import { extractErrorMessage } from '$lib/utilities/errors';
 
 	const MODULOS = [
 		{ value: 'sales', label: 'Módulo de Ventas' },
@@ -31,7 +33,7 @@
 	let apellidos = $state('');
 	let usuario = $state('');
 	let clavePlana = $state('');
-	let accesosSeleccionados = $state<string>('');
+	let accesosSeleccionados = $state<(string | number)[]>([]);
 	let dominioSeleccionado = $state<string>('');
 
 	// Sync editing state
@@ -41,7 +43,7 @@
 			apellidos = $editingSeller.apellidos || '';
 			usuario = $editingSeller.usuario;
 			clavePlana = '';
-			accesosSeleccionados = $editingSeller.accesos ?? '';
+			accesosSeleccionados = parseAccesos($editingSeller.accesos);
 			dominioSeleccionado = $editingSeller.dominio ?? '';
 			successMsg = '';
 			error = '';
@@ -73,7 +75,7 @@
 					apellidos: apellidos || undefined,
 					usuario,
 					clave_plana: clavePlana || undefined,
-					accesos: accesosSeleccionados || undefined,
+					accesos: serializeAccesos(accesosSeleccionados),
 					dominio:
 						!dominioSeleccionado || dominioSeleccionado === 'null' ? undefined : dominioSeleccionado
 				});
@@ -88,7 +90,7 @@
 					apellidos: apellidos || undefined,
 					usuario,
 					clave_plana: clavePlana,
-					accesos: accesosSeleccionados || undefined,
+					accesos: serializeAccesos(accesosSeleccionados),
 					dominio:
 						!dominioSeleccionado || dominioSeleccionado === 'null' ? undefined : dominioSeleccionado
 				};
@@ -100,8 +102,8 @@
 			$editingSeller = null;
 			resetForm();
 			await sellersStore.load();
-		} catch (e: any) {
-			const msg = e?.message ?? 'Error al guardar el vendedor';
+		} catch (e: unknown) {
+			const msg = extractErrorMessage(e, 'Error al guardar el vendedor');
 			error = msg;
 			taxoLog.error(msg, 'vendedores');
 		} finally {
@@ -114,7 +116,7 @@
 		apellidos = '';
 		usuario = '';
 		clavePlana = '';
-		accesosSeleccionados = '';
+		accesosSeleccionados = [];
 		dominioSeleccionado = '';
 	}
 </script>

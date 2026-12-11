@@ -8,6 +8,7 @@
 	import { sellersStore, editingSeller, sellerPasswordCache } from '$lib/features/sellers';
 	import { sellerClient, type Seller } from '$lib/features/sellers';
 	import { taxoLog } from '$lib/features/taxoLog';
+	import { extractErrorMessage } from '$lib/utilities/errors';
 
 	const MODULOS = [
 		{ value: 'sales', label: 'Módulo de Ventas' },
@@ -36,8 +37,8 @@
 		try {
 			await sellerClient.deleteSeller(id);
 			await sellersStore.load();
-		} catch (e: any) {
-			await tauriMessage(e?.message ?? 'Error al eliminar el vendedor', {
+		} catch (e: unknown) {
+			await tauriMessage(extractErrorMessage(e, 'Error al eliminar el vendedor'), {
 				title: 'Taxorium',
 				kind: 'error'
 			});

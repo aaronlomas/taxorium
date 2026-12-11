@@ -24,6 +24,9 @@ pub struct CreateSellerPayload {
     pub apellidos: Option<String>,
     pub usuario: String,
     pub clave_plana: String,
+    /// CSV de módulos (`"sales,products"`). Se acepta también como arreglo para
+    /// no romper clientes antiguos que enviaban la selección múltiple cruda.
+    #[serde(default, deserialize_with = "deserialize_accesos")]
     pub accesos: Option<String>,
     pub dominio: Option<String>,
 }
@@ -40,8 +43,68 @@ pub struct UpdateSellerPayload {
     pub apellidos: Option<String>,
     pub usuario: String,
     pub clave_plana: Option<String>,
+    /// CSV de módulos (`"sales,products"`). Se acepta también como arreglo para
+    /// no romper clientes antiguos que enviaban la selección múltiple cruda.
+    #[serde(default, deserialize_with = "deserialize_accesos")]
     pub accesos: Option<String>,
     pub dominio: Option<String>,
+}
+
+/// Acepta `accesos` como CSV (`"sales,products"`), arreglo (`["sales"]`) o null,
+/// normalizando siempre a CSV. Las versiones anteriores del panel enviaban un
+/// arreglo y el backend rechazaba el payload completo.
+fn deserialize_accesos<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::{self, SeqAccess, Visitor};
+
+    struct AccesosVisitor;
+
+    impl<'de> Visitor<'de> for AccesosVisitor {
+        type Value = Option<String>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("un CSV, un arreglo de módulos o null")
+        }
+
+        fn visit_none<E: de::Error>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        fn visit_some<D: serde::Deserializer<'de>>(
+            self,
+            deserializer: D,
+        ) -> Result<Self::Value, D::Error> {
+            deserializer.deserialize_any(AccesosVisitor)
+        }
+
+        fn visit_str<E: de::Error>(self, value: &str) -> Result<Self::Value, E> {
+            let limpio = value.trim();
+            Ok((!limpio.is_empty()).then(|| limpio.to_string()))
+        }
+
+        fn visit_string<E: de::Error>(self, value: String) -> Result<Self::Value, E> {
+            self.visit_str(&value)
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut accesos = Vec::new();
+            while let Some(acceso) = seq.next_element::<String>()? {
+                let limpio = acceso.trim();
+                if !limpio.is_empty() {
+                    accesos.push(limpio.to_string());
+                }
+            }
+            Ok((!accesos.is_empty()).then(|| accesos.join(",")))
+        }
+    }
+
+    deserializer.deserialize_option(AccesosVisitor)
 }
 
 // Domain salt: deterministic, scoped to seller password encryption.
@@ -315,5 +378,28 @@ mod tests {
         let decrypted =
             core_get_seller_password(&conn, seller.id, device_id).expect("Should decrypt password");
         assert_eq!(decrypted, "MiClaveSecreta123");
+    }
+
+    #[test]
+    fn acepta_accesos_como_csv_arreglo_o_ausente() {
+        let csv: CreateSellerPayload = serde_json::from_str(
+            r#"{"usuario":"ana","clave_plana":"secreta","accesos":"sales, products"}"#,
+        )
+        .unwrap();
+        assert_eq!(csv.accesos.as_deref(), Some("sales, products"));
+
+        let lista: CreateSellerPayload = serde_json::from_str(
+            r#"{"usuario":"ana","clave_plana":"secreta","accesos":["sales","products",""]}"#,
+        )
+        .unwrap();
+        assert_eq!(lista.accesos.as_deref(), Some("sales,products"));
+
+        let ausente: CreateSellerPayload =
+            serde_json::from_str(r#"{"usuario":"ana","clave_plana":"secreta"}"#).unwrap();
+        assert_eq!(ausente.accesos, None);
+
+        let actualizacion: UpdateSellerPayload =
+            serde_json::from_str(r#"{"usuario":"ana","accesos":["shop"]}"#).unwrap();
+        assert_eq!(actualizacion.accesos.as_deref(), Some("shop"));
     }
 }
