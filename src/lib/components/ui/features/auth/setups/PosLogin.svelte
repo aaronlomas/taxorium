@@ -1,11 +1,18 @@
 <script lang="ts">
-	import { IconLock, IconArrowLeft } from '@tabler/icons-svelte';
+	import { IconLock, IconArrowLeft, IconSettings } from '@tabler/icons-svelte';
 	import { sellerClient, type Seller } from '$lib/features/sellers';
 	import { sellerAuth } from '$lib/features/sellerAuth';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
 	import Input from '$lib/components/core/primitives/forms/Input.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
+	import {
+		detectarCajaPorIp,
+		filtrarVendedoresPorCaja,
+		normalizarDireccionServidor,
+		obtenerIpsLocales
+	} from '$lib/core/red/nodos';
+	import { cashClient } from '$lib/features/cash';
 
 	let sellers = $state<Seller[]>([]);
 	let loading = $state(true);
@@ -15,6 +22,26 @@
 	let password = $state('');
 	let loggingIn = $state(false);
 	let loginError = $state('');
+
+	let configAbierta = $state(false);
+	let serverIp = $state('');
+	let guardando = $state(false);
+	let errorConfig = $state('');
+
+	// Caja que esta terminal reconoce por su propia IP dentro de la red.
+	let cajaDetectada = $state<string | null>(null);
+	// Permite ver a todos los vendedores aunque la terminal esté identificada.
+	let mostrarTodos = $state(false);
+
+	// Vendedores que corresponden a esta caja, con respaldo a la lista completa.
+	const vendedoresVisibles = $derived(
+		mostrarTodos ? sellers : filtrarVendedoresPorCaja(sellers, cajaDetectada)
+	);
+
+	// Solo se ofrece "ver todos" cuando el filtro realmente ocultó a alguien.
+	const hayFiltroActivo = $derived(
+		cajaDetectada !== null && !mostrarTodos && vendedoresVisibles.length < sellers.length
+	);
 
 	// Reactively wait until the node role is configured before loading sellers
 	$effect(() => {
@@ -27,11 +54,45 @@
 		loading = true;
 		errorMsg = '';
 		try {
-			sellers = await sellerClient.getSellers();
+			const [lista, cajas, ips] = await Promise.all([
+				sellerClient.getSellers(),
+				cashClient.getCajas().catch(() => []),
+				obtenerIpsLocales()
+			]);
+
+			sellers = lista;
+			cajaDetectada = detectarCajaPorIp(cajas, ips)?.nombre ?? null;
 		} catch (e: any) {
-			errorMsg = e?.message || 'Error cargando los vendedores';
+			errorMsg =
+				e?.message ||
+				'No se pudieron cargar los vendedores. Revise la conexión con el servidor principal.';
 		} finally {
 			loading = false;
+		}
+	}
+
+	function abrirConfig() {
+		serverIp = $configStore.server_ip ?? '';
+		errorConfig = '';
+		configAbierta = true;
+	}
+
+	async function guardarServerIp() {
+		const normalizada = normalizarDireccionServidor(serverIp);
+		if (!normalizada) {
+			errorConfig = 'Ingrese la dirección del servidor principal.';
+			return;
+		}
+		guardando = true;
+		errorConfig = '';
+		try {
+			await configStore.setConfig('client', normalizada);
+			configAbierta = false;
+			await loadSellers();
+		} catch {
+			errorConfig = 'No se pudo guardar la dirección del servidor.';
+		} finally {
+			guardando = false;
 		}
 	}
 
@@ -40,7 +101,6 @@
 		password = '';
 		loginError = '';
 	}
-
 	function cancelLogin() {
 		selectedSeller = null;
 		password = '';
@@ -91,6 +151,11 @@
 	<div class="p-8">
 		<div class="mb-8 text-center">
 			<p class="text-brand-text-secondary">Selecciona tu usuario para iniciar turno</p>
+			{#if cajaDetectada}
+				<p class="mt-1 text-sm font-medium text-emerald-400">
+					Terminal identificada como {cajaDetectada}
+				</p>
+			{/if}
 		</div>
 
 		{#if loading}
@@ -99,10 +164,19 @@
 			</div>
 		{:else if errorMsg}
 			<div class="rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-center text-red-400">
-				{errorMsg}
+				<p>{errorMsg}</p>
+				<div class="mt-3 flex items-center justify-center gap-2">
+					<Button type="button" variant="outline" size="sm" onclick={loadSellers}>
+						Reintentar
+					</Button>
+					<Button type="button" variant="outline" size="sm" onclick={abrirConfig}>
+						<IconSettings size={14} />
+						Cambiar servidor
+					</Button>
+				</div>
 			</div>
 		{:else if !selectedSeller}
-			{#if sellers.length === 0}
+			{#if vendedoresVisibles.length === 0}
 				<div
 					class="rounded-lg border border-amber-500/20 bg-amber-500/10 p-6 text-center text-amber-400"
 				>
@@ -113,8 +187,22 @@
 					</p>
 				</div>
 			{:else}
+				{#if hayFiltroActivo}
+					<div class="mb-4 flex items-center justify-center gap-2 text-xs">
+						<span class="text-brand-text-secondary">
+							Mostrando solo vendedores de {cajaDetectada}
+						</span>
+						<button
+							type="button"
+							class="cursor-pointer text-sky-400 hover:underline"
+							onclick={() => (mostrarTodos = true)}
+						>
+							Ver todos
+						</button>
+					</div>
+				{/if}
 				<div class="grid grid-cols-2 gap-4 sm:grid-cols-3">
-					{#each sellers as seller (seller.id)}
+					{#each vendedoresVisibles as seller (seller.id)}
 						<button
 							onclick={() => selectSeller(seller)}
 							class="group flex flex-col items-center justify-center gap-3 rounded-xl border border-brand-border bg-brand-bg-secondary p-6 transition-all hover:border-blue-500 hover:bg-brand-bg-hover focus:ring-2 focus:ring-blue-500 focus:outline-none"
@@ -179,5 +267,40 @@
 				</form>
 			</div>
 		{/if}
+	</div>
+</Modal>
+
+<!--
+	Editor de la dirección del servidor. Permite corregir una IP mal ingresada
+	desde la propia pantalla de acceso, sin editar archivos a mano.
+-->
+<Modal
+	bind:isOpen={configAbierta}
+	onClose={() => (configAbierta = false)}
+	title="Servidor Principal"
+>
+	<div class="grid w-100 gap-3 p-3">
+		<Input
+			id="serverIp"
+			label="Dirección del Servidor Principal"
+			bind:value={serverIp}
+			placeholder="192.168.1.100:3000"
+		/>
+		<span class="text-xs text-brand-text-secondary">
+			Es la dirección del equipo donde están los datos, no la de esta caja. El puerto 3000 se agrega
+			automáticamente.
+		</span>
+
+		{#if errorConfig}
+			<p class="text-xs text-red-400">{errorConfig}</p>
+		{/if}
+	</div>
+
+	<div class="flex items-center justify-end gap-3 p-3">
+		<Button type="button" variant="outline" onclick={() => (configAbierta = false)}>Cancelar</Button
+		>
+		<Button type="button" variant="primary" onclick={guardarServerIp} disabled={guardando}>
+			{guardando ? 'Guardando...' : 'Guardar y conectar'}
+		</Button>
 	</div>
 </Modal>

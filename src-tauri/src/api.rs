@@ -141,6 +141,8 @@ pub fn build_router(app: AppHandle) -> Router {
             "/api/inventory/movements",
             get(get_inventory_movements_api).post(create_inventory_movement_api),
         )
+        // Salud / diagnóstico de conectividad
+        .route("/api/salud", get(get_salud))
         // Caja / Control de Turnos
         .route("/api/caja/activa", get(get_sesion_caja_activa_api))
         .route("/api/caja/abrir", post(abrir_caja_api))
@@ -180,7 +182,30 @@ pub fn build_router(app: AppHandle) -> Router {
 
 pub const API_PORT: u16 = 3000;
 
+// --- Salud / diagnóstico de conectividad ---
+
+/// Identidad del servidor. Permite que un terminal confirme que alcanzó un
+/// servidor de Taxorium antes de intentar autenticarse.
+#[derive(serde::Serialize)]
+struct SaludServidor {
+    app: String,
+    version: String,
+    puerto: u16,
+}
+
+async fn get_salud() -> Json<SaludServidor> {
+    Json(SaludServidor {
+        app: "taxorium".to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        puerto: API_PORT,
+    })
+}
+
 pub fn spawn_server(app: AppHandle) {
+    // El servidor responde consultas de descubrimiento para que los terminales
+    // puedan encontrarlo en la red local sin escribir la IP a mano.
+    crate::red::spawn_discovery_responder(app.clone());
+
     tauri::async_runtime::spawn(async move {
         let addr = format!("0.0.0.0:{}", API_PORT);
         match tokio::net::TcpListener::bind(&addr).await {

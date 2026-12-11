@@ -1,11 +1,28 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
-	import { IconServer, IconDeviceDesktop } from '@tabler/icons-svelte';
+	import { IconServer, IconDeviceDesktop, IconSearch, IconCheck } from '@tabler/icons-svelte';
+	import Button from '$lib/components/core/primitives/actions/Button.svelte';
+	import Input from '$lib/components/core/primitives/forms/Input.svelte';
+	import { Hint } from '$lib/components/core/primitives/feedback';
+	import {
+		descubrirServidores,
+		normalizarDireccionServidor,
+		obtenerIpsLocales,
+		probarServidor,
+		type ServidorDescubierto
+	} from '$lib/core/red/nodos';
 
 	let step = $state(1);
 	let serverIp = $state('');
 	let error = $state('');
+
+	let buscando = $state(false);
+	let encontrados = $state<ServidorDescubierto[]>([]);
+	let ipsLocales = $state<string[]>([]);
+	let probando = $state(false);
+	let conexionOk = $state(false);
+	let mensajeConexion = $state('');
 
 	async function selectServer() {
 		try {
@@ -18,8 +35,50 @@
 		}
 	}
 
-	function selectClient() {
+	async function selectClient() {
 		step = 2;
+		error = '';
+		await Promise.all([buscarEnRed(), cargarIpsLocales()]);
+	}
+
+	async function cargarIpsLocales() {
+		ipsLocales = await obtenerIpsLocales();
+	}
+
+	async function buscarEnRed() {
+		buscando = true;
+		error = '';
+		encontrados = await descubrirServidores();
+		buscando = false;
+	}
+
+	function usarServidor(servidor: ServidorDescubierto) {
+		serverIp = `${servidor.ip}:${servidor.puerto}`;
+		conexionOk = false;
+		mensajeConexion = '';
+		void verificarConexion();
+	}
+
+	async function verificarConexion() {
+		const normalizada = normalizarDireccionServidor(serverIp);
+		if (!normalizada) {
+			error = 'Ingrese la dirección del servidor principal.';
+			conexionOk = false;
+			return;
+		}
+
+		probando = true;
+		error = '';
+		mensajeConexion = '';
+
+		const resultado = await probarServidor(normalizada);
+		probando = false;
+
+		conexionOk = resultado.ok;
+		mensajeConexion = resultado.mensaje;
+		if (!resultado.ok) {
+			error = resultado.mensaje;
+		}
 	}
 
 	async function saveClient() {
@@ -27,8 +86,22 @@
 			error = 'Por favor, ingrese la IP del servidor';
 			return;
 		}
+
+		const normalizada = normalizarDireccionServidor(serverIp);
+		if (!normalizada) {
+			error = 'La dirección del servidor no es válida.';
+			return;
+		}
+
+		// Se exige una prueba exitosa antes de guardar: así el error aparece
+		// aquí y no varios pasos después, cuando el cajero ya está esperando.
+		if (!conexionOk) {
+			await verificarConexion();
+			if (!conexionOk) return;
+		}
+
 		try {
-			await configStore.setConfig('client', serverIp);
+			await configStore.setConfig('client', normalizada);
 			goto('/app');
 		} catch (e) {
 			error = 'Error al guardar la configuración del cliente';
@@ -105,43 +178,125 @@
 			</div>
 		{:else if step === 2}
 			<div
-				class="mx-auto mt-8 max-w-md rounded-2xl border border-brand-border bg-brand-bg-primary p-8"
+				class="mx-auto mt-8 max-w-xl rounded-2xl border border-brand-border bg-brand-bg-primary p-8"
 			>
-				<h3 class="mb-4 text-xl font-bold">Conectar al Servidor</h3>
+				<h3 class="mb-4 text-xl font-bold">Conectar al Servidor Principal</h3>
 				<p class="mb-6 text-sm text-brand-text-secondary">
-					Ingrese la dirección IP del Servidor Principal de su red. Por ejemplo: <code
-						class="rounded bg-brand-bg-secondary px-2 py-1 text-brand-text-primary"
-						>192.168.1.100:3000</code
-					>
+					Esta caja necesita la dirección del equipo donde están los datos (el
+					<strong class="text-brand-text-primary">Servidor Principal</strong>), no la de esta caja.
+					Si no la conoce, Taxorium la busca por la red local.
 				</p>
 
 				<div class="space-y-4">
 					<div class="space-y-2">
-						<label for="ip" class="text-sm font-medium text-brand-text-primary"
-							>Dirección IP del Servidor</label
-						>
-						<input
+						<div class="flex items-center justify-between gap-2">
+							<span class="text-sm font-medium text-brand-text-primary"
+								>Dirección del Servidor Principal</span
+							>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								onclick={buscarEnRed}
+								disabled={buscando}
+							>
+								<IconSearch size={14} />
+								{buscando ? 'Buscando...' : 'Buscar en la red'}
+							</Button>
+						</div>
+						<Input
 							id="ip"
 							type="text"
 							bind:value={serverIp}
-							placeholder="192.168.1.x:3000"
-							class="w-full rounded-lg border border-brand-border bg-brand-bg-secondary px-4 py-3 text-brand-text-primary focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 focus:outline-none"
+							placeholder="192.168.1.100:3000"
+							oninput={() => {
+								conexionOk = false;
+								mensajeConexion = '';
+							}}
 						/>
+						<Hint
+							text="Escriba la IP del servidor. El puerto 3000 se agrega solo si no lo incluye."
+						>
+							{#snippet children()}
+								<span class="text-xs text-brand-text-secondary">
+									Ejemplo: 192.168.1.100:3000. El puerto 3000 se agrega automáticamente.
+								</span>
+							{/snippet}
+						</Hint>
 					</div>
 
-					<div class="flex gap-4 pt-4">
-						<button
-							onclick={() => (step = 1)}
-							class="flex-1 rounded-lg border border-brand-border bg-brand-bg-secondary px-4 py-3 hover:bg-brand-bg-primary"
+					{#if ipsLocales.length > 0}
+						<div class="rounded-lg border border-brand-border bg-brand-bg-secondary p-3">
+							<p class="text-xs text-brand-text-secondary">
+								Esta caja se identifica en la red como
+								<span class="font-mono text-brand-text-primary">{ipsLocales.join(', ')}</span>. Esa
+								dirección es la que debe registrar en el servidor, en Configuración → Red y Puntos
+								de Venta.
+							</p>
+						</div>
+					{/if}
+
+					{#if encontrados.length > 0}
+						<div class="space-y-2">
+							<span class="text-sm font-medium text-brand-text-primary"
+								>Servidores encontrados en la red</span
+							>
+							{#each encontrados as servidor (servidor.ip)}
+								<button
+									type="button"
+									onclick={() => usarServidor(servidor)}
+									class="flex w-full items-center justify-between rounded-lg border border-brand-border bg-brand-bg-secondary px-3 py-2 text-left hover:border-emerald-500"
+								>
+									<span class="font-mono text-sm text-brand-text-primary">
+										{servidor.ip}:{servidor.puerto}
+									</span>
+									<span class="text-xs text-brand-text-secondary">
+										Taxorium {servidor.version}
+									</span>
+								</button>
+							{/each}
+						</div>
+					{:else if buscando}
+						<p class="text-sm text-brand-text-secondary">Buscando servidores en la red local...</p>
+					{/if}
+
+					{#if mensajeConexion}
+						<div
+							class="rounded-lg border px-3 py-2 text-sm {conexionOk
+								? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
+								: 'border-red-500/20 bg-red-500/10 text-red-400'}"
 						>
+							<span class="flex items-center gap-2">
+								{#if conexionOk}
+									<IconCheck size={16} />
+								{/if}
+								{mensajeConexion}
+							</span>
+						</div>
+					{/if}
+
+					<div class="flex gap-4 pt-4">
+						<Button type="button" variant="outline" onclick={() => (step = 1)} class="flex-1">
 							Atrás
-						</button>
-						<button
+						</Button>
+						<Button
+							type="button"
+							variant="secondary"
+							onclick={verificarConexion}
+							disabled={probando}
+							class="flex-1"
+						>
+							{probando ? 'Probando...' : 'Probar conexión'}
+						</Button>
+						<Button
+							type="button"
+							variant="primary"
 							onclick={saveClient}
-							class="flex-1 rounded-lg bg-emerald-600 px-4 py-3 font-medium text-white hover:bg-emerald-700"
+							disabled={probando}
+							class="flex-1"
 						>
 							Conectar
-						</button>
+						</Button>
 					</div>
 				</div>
 			</div>

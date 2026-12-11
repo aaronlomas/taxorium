@@ -21,6 +21,7 @@
 	import { cajasStore, type CajaTerminal } from '$lib/features/cash';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
 	import { taxoLog } from '$lib/features/taxoLog';
+	import { obtenerIpsLocales } from '$lib/core/red/nodos';
 
 	// IPv4 o nombre de host con puerto opcional. Sin esquema (http://).
 	const IP_PATTERN = /^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?(:[0-9]{1,5})?$/;
@@ -40,11 +41,13 @@
 	let errorDelete = $state('');
 
 	let ipNodo = $state('');
+	let ipsLocales = $state<string[]>([]);
 
 	let rol = $derived($configStore.role);
 
 	onMount(() => {
 		cajasStore.load();
+		void obtenerIpsLocales().then((ips) => (ipsLocales = ips));
 	});
 
 	// Resuelve la dirección del nodo actual: IP local en el servidor o la del
@@ -210,6 +213,23 @@
 		</Button>
 	</div>
 
+	{#if rol === 'server'}
+		<div class="rounded-md border border-brand-border bg-brand-bg-secondary p-3">
+			<p class="text-xs text-brand-text-secondary">
+				Configure cada caja con la dirección IP del equipo donde se instalará. Luego, en esa caja,
+				elija la opción <span class="text-brand-text-primary">Caja / Terminal</span> e ingrese la
+				dirección de este equipo (<span class="font-mono text-brand-text-primary"
+					>{ipNodo || 'este servidor'}</span
+				>).
+			</p>
+			{#if ipsLocales.length > 0}
+				<p class="mt-1 text-xs text-brand-text-secondary">
+					Direcciones de este equipo en la red:
+					<span class="font-mono text-brand-text-primary">{ipsLocales.join(', ')}</span>
+				</p>
+			{/if}
+		</div>
+	{/if}
 	<div class="grid gap-2 sm:grid-cols-2">
 		<div
 			class="flex items-center gap-3 rounded-md border border-brand-border bg-brand-bg-primary p-3"
@@ -249,7 +269,7 @@
 			<tr>
 				{#snippet headCaja()}Caja / Puesto{/snippet}
 				{@render headCell({ children: headCaja })}
-				{#snippet headIp()}IP / Dominio{/snippet}
+				{#snippet headIp()}IP de la caja{/snippet}
 				{@render headCell({ children: headIp })}
 				{#snippet headEstado()}Estado{/snippet}
 				{@render headCell({ children: headEstado })}
@@ -362,15 +382,15 @@
 		<div class="flex flex-col gap-1">
 			<Input
 				id="cajaIp"
-				label="IP o dominio (opcional)"
+				label="IP de la caja (opcional)"
 				bind:value={ip}
-				placeholder="Ej. 192.168.1.50 o caja-2.local"
+				placeholder="Ej. 192.168.1.50"
 				maxlength={120}
 			/>
 			<span class="text-xs text-brand-text-secondary">
-				Dirección de red del equipo que usará este puesto. Puede incluir puerto (<span
-					class="font-mono">192.168.1.50:3000</span
-				>). Déjelo vacío si aún no se asigna.
+				Dirección de red del equipo donde se instalará esta caja. Es la IP de la
+				<strong class="text-brand-text-primary">caja</strong>, no la del servidor principal. Déjelo
+				vacío si aún no se asigna.
 			</span>
 		</div>
 	</div>

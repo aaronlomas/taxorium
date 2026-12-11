@@ -7,6 +7,7 @@ mod emit;
 mod logging;
 mod models;
 mod printing;
+mod red;
 pub mod sunat;
 pub mod validaciones;
 pub mod xml_builder;
@@ -81,8 +82,11 @@ pub fn run() {
             config::get_node_config,
             config::set_node_config,
             config::get_local_ip,
+            config::get_local_ips,
             config::get_device_config,
             config::set_device_config,
+            red::descubrir_servidores,
+            red::probar_servidor,
             init_server_db,
             models::customers::get_customers,
             models::customers::create_customer,

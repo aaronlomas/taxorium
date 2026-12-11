@@ -27,7 +27,7 @@ export class ApiClient {
 	 * - 'client': ejecución remota vía HTTP (Axum).
 	 *
 	 * @param endpoint Ruta HTTP (solo usada en modo cliente).
-	 * @param tauriCommand Nombre del comando Tauri (solo usado en modo servidor).
+	 * @param tauriCommand Nombre del comando Tauri (solo usada en modo servidor).
 	 * @param options Opciones adicionales de fetch.
 	 * @param payload Cuerpo de la petición (se envía como `payload` al invoke o como JSON por HTTP).
 	 * @param extraInvokeArgs Argumentos extra que se pasan al invoke (p. ej. `{ id }`).
@@ -77,7 +77,17 @@ export class ApiClient {
 				fetchOptions.body = JSON.stringify(payload);
 			}
 
-			const response = await fetch(url, fetchOptions);
+			let response: Response;
+			try {
+				response = await fetch(url, fetchOptions);
+			} catch {
+				// `fetch` rechaza con un TypeError opaco cuando el servidor no
+				// responde. Sin este mensaje el usuario solo ve "Failed to fetch",
+				// que no indica qué revisar.
+				throw new Error(
+					`No se pudo conectar con el servidor ${baseUrl}. Verifique que la dirección sea la del SERVIDOR principal (no la de esta caja), que esté encendido y que el puerto 3000 esté abierto en el firewall.`
+				);
+			}
 
 			if (!response.ok) {
 				const text = await response.text();

@@ -75,9 +75,68 @@ pub fn get_node_config(app: AppHandle) -> NodeConfig {
     load_config(&app)
 }
 
+/// Direcciones IPv4 locales del equipo, sin puerto y sin loopback.
+///
+/// Se listan todas las interfaces para que el administrador pueda identificar
+/// el equipo dentro de la red local. Una tienda puede tener varias interfaces
+/// (Wi-Fi, Ethernet, VPN, Docker), por lo que mostrar solo una deja al usuario
+/// sin saber qué dirección debe copiar al terminal.
+#[tauri::command]
+pub fn get_local_ips() -> Vec<String> {
+    let mut ips: Vec<String> = Vec::new();
+
+    if let Ok(interfaces) = if_addrs::get_if_addrs() {
+        for interface in interfaces {
+            if let if_addrs::IfAddr::V4(v4) = interface.addr {
+                if v4.ip.is_loopback() {
+                    continue;
+                }
+                ips.push(v4.ip.to_string());
+            }
+        }
+    }
+
+    ips.sort();
+    ips.dedup();
+    ips
+}
+
+/// Indica si una IPv4 pertenece a un rango privado (RFC 1918).
+fn es_ip_privada(ip: &std::net::Ipv4Addr) -> bool {
+    ip.is_private() || ip.is_link_local()
+}
+
+/// Dirección IPv4 preferida para communicate dentro de la red local.
+///
+/// Se descartan las interfaces virtuales (VPN, Docker, bridges) porque no son
+/// alcanzables desde los demás equipos de la tienda, y se prioriza el rango
+/// privado sobre las demás.
+pub fn ip_local_preferida() -> Option<std::net::Ipv4Addr> {
+    let candidatas: Vec<std::net::Ipv4Addr> = if_addrs::get_if_addrs()
+        .ok()?
+        .into_iter()
+        .filter_map(|interface| match interface.addr {
+            if_addrs::IfAddr::V4(v4) if !v4.ip.is_loopback() => Some(v4.ip),
+            _ => None,
+        })
+        .collect();
+
+    candidatas
+        .iter()
+        .find(|ip| es_ip_privada(ip))
+        .or_else(|| candidatas.first())
+        .copied()
+}
+
 /// Dirección real (`ip:puerto`) en la que este nodo servidor atiende la red local.
 #[tauri::command]
 pub fn get_local_ip() -> Result<String, String> {
+    // Se prefiere una interfaz privada de la red local; el truco de UDP se
+    // conserva como respaldo para equipos con una configuración de red inusual.
+    if let Some(ip) = ip_local_preferida() {
+        return Ok(format!("{}:{}", ip, crate::api::API_PORT));
+    }
+
     // El connect de un UDP socket no envía paquetes: solo hace que el sistema
     // resuelva la interfaz de la ruta por defecto.
     let socket = std::net::UdpSocket::bind("0.0.0.0:0")
