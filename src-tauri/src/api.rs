@@ -241,6 +241,8 @@ pub fn build_router(app: AppHandle) -> Router {
         // Identidad del emisor para que las cajas impriman sin depender de
         // Supabase ni de internet. No expone credenciales ni el certificado.
         .route("/api/company", get(get_company_api))
+        // Consulta de DNI/RUC/CE. El token de Factiliza vive solo en el servidor.
+        .route("/api/factiliza/:tipo/:numero", get(lookup_documento_api))
         .route_layer(middleware::from_fn_with_state(estado.clone(), exigir_token));
 
     Router::new()
@@ -297,6 +299,18 @@ async fn get_company_api(
         StatusCode::NOT_FOUND,
         "El servidor todavía no tiene configurados los datos de la empresa.".to_string(),
     ))
+}
+
+/// Consulta un documento en Factiliza usando el token configurado en el
+/// servidor. La caja nunca recibe ni envía la credencial.
+async fn lookup_documento_api(
+    State(state): State<ApiState>,
+    Path((tipo, numero)): Path<(String, String)>,
+) -> Result<Json<crate::factiliza::DocumentoConsultado>, (StatusCode, String)> {
+    crate::factiliza::consultar_documento(&state.app, &tipo, &numero)
+        .await
+        .map(Json)
+        .map_err(|e| (StatusCode::BAD_REQUEST, e))
 }
 
 pub fn spawn_server(app: AppHandle) {

@@ -4,6 +4,7 @@ pub mod c14n;
 mod config;
 mod db;
 mod emit;
+mod factiliza;
 mod logging;
 mod models;
 mod printing;
@@ -88,6 +89,9 @@ pub fn run() {
             config::set_device_config,
             config::get_empresa_local,
             config::guardar_empresa_local,
+            factiliza::factiliza_token_configurado,
+            factiliza::guardar_factiliza_token,
+            factiliza::lookup_documento,
             red::descubrir_servidores,
             red::probar_servidor,
             init_server_db,

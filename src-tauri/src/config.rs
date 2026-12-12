@@ -367,9 +367,15 @@ fn save_device_config(app: &AppHandle, config: &HashMap<String, String>) -> Resu
 }
 
 /// Devuelve toda la configuración local del dispositivo como clave-valor.
+///
+/// El token de Factiliza se excluye a propósito: solo lo usa el backend y el
+/// frontend lo administra mediante `factiliza_token_configurado` /
+/// `guardar_factiliza_token`, nunca leyéndolo.
 #[tauri::command]
 pub fn get_device_config(app: AppHandle) -> HashMap<String, String> {
-    load_device_config(&app)
+    let mut config = load_device_config(&app);
+    config.remove("factiliza_token");
+    config
 }
 
 /// Guarda o actualiza un valor de la configuración local del dispositivo.
