@@ -1,0 +1,47 @@
+node_modules
+target/
+apoyo/
+docs/
+.agents/
+.codemap/
+.gemini
+.opencode
+GEMINI.md*
+reporte-componentes.md*
+# vscode
+/.vscode
+AGENTS.md*
+ROADMAP.md*
+tasks.md*
+history.md*
+administrador.md*
+notes.md*
+# Output
+.output
+.vercel
+.netlify
+.wrangler
+/.svelte-kit
+/build
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.*
+!.env.example
+!.env.test
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# Cargo local
+/.cargo
+
+# Supabase CLI temp
+supabase/.temp/
+
+# Credenciales locales (certificados de firma)
+*.p12

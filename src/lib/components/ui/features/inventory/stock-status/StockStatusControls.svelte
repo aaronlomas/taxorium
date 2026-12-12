@@ -1,0 +1,102 @@
+<script lang="ts">
+	import { IconPlus, IconMinus, IconDatabaseExport } from '@tabler/icons-svelte';
+	import TableToolbar from '$lib/components/core/primitives/data/TableToolbar.svelte';
+	import TableFilter, {
+		type CheckItem
+	} from '$lib/components/core/primitives/data/TableFilter.svelte';
+	import Search from '$lib/components/core/primitives/data/Search.svelte';
+	import Select from '$lib/components/core/primitives/forms/Select.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
+
+	interface ColumnConfig extends CheckItem {
+		key: string;
+	}
+
+	interface Props {
+		columnas: ColumnConfig[];
+		searchTerm: string;
+		filtroEstado: string;
+		order?: 'asc' | 'desc';
+		onOpenInbound: () => void;
+		onOpenOutbound: () => void;
+		onOpenAdjustment: () => void;
+		onExport: () => void;
+	}
+
+	let {
+		columnas = $bindable(),
+		searchTerm = $bindable(''),
+		filtroEstado = $bindable(''),
+		order = $bindable('asc'),
+		onOpenInbound,
+		onOpenOutbound,
+		onExport
+	}: Props = $props();
+
+	// Opciones de filtrado rápido por estado de stock
+	const ESTADO_OPTIONS = [
+		{ value: '', label: 'Todos los estados' },
+		{ value: 'alerta', label: 'Bajo stock / Alerta' },
+		{ value: 'agotado', label: 'Sin existencias (0 o negativo)' },
+		{ value: 'optimo', label: 'Stock óptimo' }
+	];
+</script>
+
+<TableToolbar>
+	{#snippet actions()}
+		<!-- Exportar reporte -->
+		<button
+			type="button"
+			class="group flex cursor-pointer items-center gap-1.5 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary hover:bg-brand-bg-hover hover:text-brand-text-primary"
+			onclick={onExport}
+		>
+			<IconDatabaseExport size={16} />
+			<span>Exportar</span>
+		</button>
+		<!-- Botón para registrar Entrada -->
+		<Hint text="Registrar Entrada de Mercadería" side="bottom" align="start">
+			<button
+				type="button"
+				class="flex cursor-pointer items-center gap-1.5 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-emerald-400 hover:bg-brand-bg-hover hover:text-emerald-300"
+				onclick={onOpenInbound}
+			>
+				<IconPlus size={16} />
+				<span>Entrada</span>
+			</button>
+		</Hint>
+
+		<!-- Botón para registrar Salida -->
+		<Hint text="Registrar Salida / Merma" side="bottom" align="start">
+			<button
+				type="button"
+				class="flex cursor-pointer items-center gap-1.5 rounded-xl border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-rose-400 hover:bg-brand-bg-hover hover:text-rose-300"
+				onclick={onOpenOutbound}
+			>
+				<IconMinus size={16} />
+				<span>Salida</span>
+			</button>
+		</Hint>
+		<TableFilter bind:items={columnas} storageKey="stock_status_v1" />
+		<TableFilter
+			label={order === 'asc' ? 'Creciente' : 'Decreciente'}
+			{order}
+			onOrderChange={(next) => {
+				order = next;
+			}}
+		/>
+	{/snippet}
+
+	{#snippet filters()}
+		<div class="flex flex-wrap items-center gap-2">
+			<!-- Selector de filtro de estado -->
+			<div class="w-44">
+				<Select bind:value={filtroEstado} options={ESTADO_OPTIONS} placeholder="Estado de stock" />
+			</div>
+
+			<!-- Búsqueda por texto libre -->
+			<Search bind:value={searchTerm} placeholder="Buscar por código, producto, categoría..." />
+
+			<!-- Personalización de columnas -->
+		</div>
+	{/snippet}
+</TableToolbar>

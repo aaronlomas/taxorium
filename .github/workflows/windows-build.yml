@@ -1,0 +1,52 @@
+name: Windows build (artefacto)
+
+# Compila la app para Windows y la deja como artefacto descargable.
+# No crea tags ni releases: sirve para probar en una PC cliente Windows
+# sin publicar nada.
+on:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: pnpm install
+
+      # --no-bundle evita generar instaladores; el .exe ya trae el frontend
+      # embebido y se puede ejecutar directamente en la PC cliente.
+      - name: Build Windows executable
+        run: pnpm tauri build --debug --no-bundle
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: taxorium-windows-debug
+          path: target/debug/*.exe
+          if-no-files-found: error

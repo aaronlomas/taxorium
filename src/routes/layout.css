@@ -1,0 +1,97 @@
+@import 'tailwindcss';
+
+@plugin '@tailwindcss/forms';
+
+/* El plugin Comensal (tx-comensal) vive fuera del root de Taxorium.
+   Tailwind v4 detecta fuentes automáticamente solo dentro del proyecto,
+   así que hay que registrar su carpeta para que genere también las
+   utilidades usadas exclusivamente por sus componentes. */
+@source '../../../tx-comensal/src';
+
+/* REGISTRO  */
+@theme {
+	/* BACKGROUND */
+	--color-brand-bg-primary: var(--bkg-p);
+	--color-brand-bg-secondary: var(--bkg-s);
+	--color-brand-bg-hover: var(--bkg-h);
+	--color-brand-bg-blue: var(--bkg-blue);
+	--color-brand-bg-emerald: var(--bkg-emerald);
+	--color-brand-bg-scroll: var(--bkg-scroll);
+	--color-brand-bg-icon: var(--txt-icon);
+	/* TEXT */
+	--color-brand-text-primary: var(--txt-p);
+	--color-brand-text-secondary: var(--txt-s);
+	--color-brand-text-hover: var(--txt-h);
+	--color-brand-text-sky: var(--txt-sky);
+	--color-brand-text-white: var(--txt-white);
+	/* TEXT EVENTS */
+	--color-brand-text-error: var(--txt-error);
+	--color-brand-text-warning: var(--txt-warning);
+	--color-brand-text-info: var(--txt-info);
+	/* BORDER */
+	--color-brand-border: var(--bordr-p);
+	--color-brand-border-sky: var(--bordr-sky-p);
+}
+
+/* El elemento raíz del documento es html. En CSS, :root representa a html.
+   Como la app aplica la clase .dark al elemento raíz, los selectores
+   :root.dark y :root:not(.dark) son correctos y coinciden con html.dark / html:not(.dark). */
+:root,
+:root.dark {
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	/* BACKGROUND */
+	--bkg-s: #1f1f20;
+	--bkg-p: var(--color-neutral-900);
+	--bkg-h: var(--color-neutral-700);
+	--bkg-blue: var(--color-blue-400);
+	--bkg-emerald: var(--color-emerald-600);
+	--bkg-scroll: var(--color-neutral-500);
+	--txt-icon: var(--color-white);
+	/* TEXT */
+	--txt-p: var(--color-neutral-300);
+	--txt-s: var(--color-neutral-400);
+	--txt-sky: var(--color-blue-400);
+	--txt-h: #ffffff;
+	--txt-white: #ffffff;
+	/* TEXT EVENTS */
+	--txt-error: var(--color-red-300);
+	--txt-warning: var(--color-yellow-300);
+	--txt-info: var(--color-blue-300);
+	/* BORDER */
+	--bordr-p: var(--color-neutral-800);
+	--bordr-sky-p: var(--color-blue-400);
+}
+
+/* MODO CLARO: la clase .dark no está presente en el elemento raíz */
+:root:not(.dark) {
+	/* BACKGROUND */
+	--bkg-p: var(--color-white);
+	--bkg-s: #e6ebec;
+	--bkg-h: #cedde7;
+	--bkg-blue: var(--color-blue-400);
+	--bkg-emerald: var(--color-emerald-600);
+	--bkg-scroll: var(--color-neutral-400);
+	--txt-icon: var(--color-black);
+	/* TEXT */
+	--txt-p: #1a1a1a;
+	--txt-s: #666666;
+	--txt-h: #303030;
+	--txt-white: #ffffff;
+	--txt-sky: var(--color-blue-400);
+	/* TEXT EVENTS */
+	--txt-error: var(--color-red-600);
+	--txt-warning: var(--color-yellow-500);
+	--txt-info: var(--color-blue-500);
+	/* BORDER */
+	--bordr-p: #dddddd;
+	--bordr-sky-p: var(--color-blue-400);
+}
+/* VENTANA PRINCIPAL SIN BORDES
+   La ventana de Tauri es transparente (tauri.conf.json) para que el área
+   exterior al radius quede realmente transparente y no muestre el fondo
+   opaco del WebView. */
+html.window-transparent,
+html.window-transparent body {
+	background: transparent;
+}
