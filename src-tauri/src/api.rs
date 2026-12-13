@@ -26,6 +26,7 @@ use crate::models::catalogs::{
     core_update_sede, CatalogoAfectacion, CatalogoMoneda, CatalogoSede, CatalogoTipoComprobante,
     CatalogoTipoOperacion, CatalogoTipoPago, CatalogoUnidad, UpdateSedePayload,
 };
+use crate::models::chat::{core_enviar_mensaje, core_get_mensajes, CrearMensajeChat, MensajeChat};
 use crate::models::customers::{
     core_create_customer, core_delete_customer, core_get_customers, core_update_customer,
     CreateCustomerPayload, Customer,
@@ -236,6 +237,11 @@ pub fn build_router(app: AppHandle) -> Router {
                 .delete(delete_borrador_api),
         )
         .route("/api/drafts/:id/convertir", post(convertir_borrador_api))
+        // Chat interno con los vendedores.
+        .route(
+            "/api/chat/mensajes",
+            get(get_chat_mensajes_api).post(enviar_mensaje_chat_api),
+        )
         // Verificación del código de acceso. Solo responde si el token es válido.
         .route("/api/acceso", get(get_acceso))
         // Identidad del emisor para que las cajas impriman sin depender de
@@ -311,6 +317,32 @@ async fn lookup_documento_api(
         .await
         .map(Json)
         .map_err(|e| (StatusCode::BAD_REQUEST, e))
+}
+
+#[derive(Deserialize)]
+struct ChatQuery {
+    usuario: String,
+    #[serde(default)]
+    desde_id: i64,
+}
+
+async fn get_chat_mensajes_api(
+    state: State<ApiState>,
+    Query(query): Query<ChatQuery>,
+) -> Result<Json<Vec<MensajeChat>>, (StatusCode, String)> {
+    let mensajes = run_db_task(state, move |db| {
+        core_get_mensajes(db, query.usuario, query.desde_id)
+    })
+    .await?;
+    Ok(Json(mensajes))
+}
+
+async fn enviar_mensaje_chat_api(
+    state: State<ApiState>,
+    Json(payload): Json<CrearMensajeChat>,
+) -> Result<Json<MensajeChat>, (StatusCode, String)> {
+    let mensaje = run_db_task(state, move |db| core_enviar_mensaje(db, payload)).await?;
+    Ok(Json(mensaje))
 }
 
 pub fn spawn_server(app: AppHandle) {

@@ -109,6 +109,8 @@ pub fn run() {
             models::sellers::delete_seller,
             models::sellers::login_seller,
             models::sellers::get_seller_password,
+            models::chat::enviar_mensaje_chat,
+            models::chat::get_chat_mensajes,
             models::products::get_products,
             models::products::create_product,
             models::products::update_product,

@@ -1,6 +1,7 @@
 pub mod branch;
 pub mod cash;
 pub mod catalogs;
+pub mod chat;
 pub mod currency;
 pub mod customers;
 pub mod drafts;

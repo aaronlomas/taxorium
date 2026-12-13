@@ -435,6 +435,20 @@ pub(crate) fn obtener_migraciones() -> Migrations<'static> {
                  ('FD01', '08', 1),
                  ('BD01', '08', 1);",
         ),
+        // Migración 7: chat interno entre el servidor y los vendedores.
+        // Se agrega aquí para que las bases existentes reciban la tabla; las
+        // nuevas ya la crean desde `01_esquema_inicial.sql`.
+        M::up(
+            "CREATE TABLE IF NOT EXISTS chat_mensajes (
+                 id      INTEGER PRIMARY KEY AUTOINCREMENT,
+                 emisor  TEXT NOT NULL,
+                 destino TEXT NOT NULL,
+                 mensaje TEXT NOT NULL,
+                 fecha   TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+             );
+             CREATE INDEX IF NOT EXISTS idx_chat_mensajes_destino ON chat_mensajes(destino, id);
+             CREATE INDEX IF NOT EXISTS idx_chat_mensajes_emisor ON chat_mensajes(emisor, id);",
+        ),
     ])
 }
 

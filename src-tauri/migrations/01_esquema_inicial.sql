@@ -761,3 +761,19 @@ CREATE INDEX IF NOT EXISTS idx_cajas_sesiones_estado ON cajas_sesiones(estado);
 CREATE INDEX IF NOT EXISTS idx_cajas_movimientos_sesion ON cajas_movimientos(sesion_id);
 CREATE INDEX IF NOT EXISTS idx_cajas_movimientos_comprobante ON cajas_movimientos(comprobante_id);
 CREATE INDEX IF NOT EXISTS idx_cajas_movimientos_fecha ON cajas_movimientos(fecha);
+
+-- ═════════════════════════════════════════════════════════════════════════════
+-- CHAT INTERNO CON VENDEDORES
+-- ═════════════════════════════════════════════════════════════════════════════
+-- `destino` es el usuario de un vendedor o 'todos'. El emisor es el usuario
+-- del vendedor que escribe o 'Administrador' cuando se envía desde el servidor.
+CREATE TABLE IF NOT EXISTS chat_mensajes (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    emisor  TEXT NOT NULL,
+    destino TEXT NOT NULL,
+    mensaje TEXT NOT NULL,
+    fecha   TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_mensajes_destino ON chat_mensajes(destino, id);
+CREATE INDEX IF NOT EXISTS idx_chat_mensajes_emisor ON chat_mensajes(emisor, id);

@@ -2,9 +2,12 @@
 	import './layout.css';
 	import { onMount, onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/stores';
 	import { auth } from '$lib/features/auth';
 	import { tenantStore } from '$lib/features/tenant';
+	import { sellerAuth } from '$lib/features/sellerAuth';
+	import { chatStore } from '$lib/components/ui/features/chat';
 	import { cargarEmpresaRemota, sincronizarEmpresa } from '$lib/features/company';
 	import { companyLogoActions } from '$lib/features/companyLogo';
 	import { licenseStore } from '$lib/features/license';
@@ -71,7 +74,7 @@
 
 		let unsub = configStore.subscribe((config) => {
 			if (config.role === null && $page.url.pathname !== '/setup-node') {
-				goto('/setup-node');
+				goto(resolve('/setup-node'));
 			}
 		});
 
@@ -99,6 +102,17 @@
 	$effect(() => {
 		const tenant = $tenantStore.tenant;
 		if (tenant) sincronizarEmpresa(tenant);
+	});
+
+	// En una caja, escucha los mensajes dirigidos al vendedor aunque el chat
+	// esté cerrado; así llegan como notificaciones.
+	$effect(() => {
+		const vendedor = $sellerAuth;
+		if (vendedor?.usuario) {
+			chatStore.iniciar(vendedor.usuario);
+		} else {
+			chatStore.detener();
+		}
 	});
 
 	$effect(() => {

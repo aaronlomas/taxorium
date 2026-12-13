@@ -2,6 +2,7 @@
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import { taxoLog, type LogEntry } from '$lib/features/taxoLog';
 	import Sandbox from './sandbox/Sandbox.svelte';
+	import { ChatPanel } from '$lib/components/ui/features/chat';
 
 	interface Props {
 		isOpen: boolean;
@@ -9,7 +10,7 @@
 
 	let { isOpen = $bindable() }: Props = $props();
 	let listaLog: HTMLDivElement | undefined = $state();
-	let view = $state<'eventos' | 'sandbox'>('eventos');
+	let view = $state<'eventos' | 'sandbox' | 'chat'>('eventos');
 
 	const levelClass: Record<LogEntry['level'], string> = {
 		error: 'text-brand-text-error',
@@ -62,6 +63,15 @@
 			>
 				SandBox
 			</button>
+			<button
+				type="button"
+				onclick={() => (view = 'chat')}
+				class="cursor-pointer rounded px-2 py-0.5 text-xs {view === 'chat'
+					? 'bg-brand-bg-primary text-brand-text-sky'
+					: 'text-brand-text-secondary hover:text-brand-text-primary'}"
+			>
+				Chat
+			</button>
 		</div>
 	{/snippet}
 
@@ -88,7 +98,9 @@
 				{/each}
 			{/if}
 		</div>
-	{:else}
+	{:else if view === 'sandbox'}
 		<Sandbox />
+	{:else}
+		<ChatPanel />
 	{/if}
 </Modal>
