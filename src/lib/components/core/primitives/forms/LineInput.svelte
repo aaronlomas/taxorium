@@ -208,7 +208,7 @@
 	.line-input[type='text'],
 	.line-visual,
 	.line-mirror {
-		font-family: sans-serif;
+		font-family: inherit;
 		font-size: inherit;
 		font-weight: inherit;
 		font-style: inherit;

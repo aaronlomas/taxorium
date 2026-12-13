@@ -57,7 +57,7 @@
 	class="flex h-[60vh] w-208 max-w-[80vw] flex-col bg-brand-bg-primary font-mono text-xs text-brand-text-primary"
 >
 	<div class="flex items-center gap-2 border-b border-brand-border px-3 py-2">
-		<span class="pt-1 text-brand-text-secondary">&gt;</span>
+		<span class="text-brand-text-secondary">&gt;</span>
 		<LineInput bind:value={command} onenter={run} />
 		<button
 			type="button"
