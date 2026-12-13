@@ -86,7 +86,11 @@
 
 	const esCredito = $derived($voucherConfigStore.tipoPago === 'Credito');
 
-	/** La fecha de vencimiento no puede ser anterior a la de emisión. */
+	/**
+	 * En crédito, la fecha de vencimiento no puede ser anterior a la de emisión
+	 * ni quedar sin confirmar. En contado el campo está deshabilitado y se
+	 * sincroniza con la fecha de emisión, así que no requiere advertencia.
+	 */
 	const fechaVencimientoInvalida = $derived.by(() => {
 		if (!esCredito) return false;
 		const emision = parseFecha($voucherConfigStore.fechaEmision);
@@ -95,21 +99,24 @@
 		return vencimiento.getTime() < emision.getTime();
 	});
 
-	/**
-	 * Se mantiene parpadeando hasta que el usuario elija manualmente la fecha de
-	 * vencimiento del crédito (y esta sea válida).
-	 */
 	const advertirVencimiento = $derived(
-		esCredito && (!$vencimientoCreditoConfirmado || fechaVencimientoInvalida)
+		esCredito && (!vencimientoCreditoConfirmado || fechaVencimientoInvalida)
 	);
 
 	let tipoPagoPrevio = $voucherConfigStore.tipoPago;
 	$effect(() => {
 		const actual = $voucherConfigStore.tipoPago;
+		const emision = $voucherConfigStore.fechaEmision;
+
 		if (actual !== tipoPagoPrevio) {
 			tipoPagoPrevio = actual;
 			// Cada vez que se entra a crédito se exige revisar el vencimiento.
 			if (actual === 'Credito') vencimientoCreditoConfirmado.set(false);
+		}
+
+		// En contado el vencimiento no se edita: debe coincidir con la emisión.
+		if (actual === 'Contado' && emision && $voucherConfigStore.fechaVencimiento !== emision) {
+			voucherConfigStore.updateField('fechaVencimiento', emision);
 		}
 	});
 
@@ -323,6 +330,7 @@
 			<Fecha
 				id="fechaVencimiento"
 				label="Fecha de Vencimiento"
+				disabled={!esCredito}
 				warn={advertirVencimiento}
 				onchange={confirmarVencimiento}
 				bind:value={$voucherConfigStore.fechaVencimiento}

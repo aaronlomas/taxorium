@@ -15,6 +15,8 @@
 		warn?: boolean;
 		/** Se dispara solo cuando el usuario elige un día en el calendario. */
 		onchange?: (value: string) => void;
+		/** Impide abrir el calendario y modificar la fecha. */
+		disabled?: boolean;
 	}
 
 	let {
@@ -24,7 +26,8 @@
 		containerClass = '',
 		class: className = '',
 		warn = false,
-		onchange
+		onchange,
+		disabled = false
 	}: Props = $props();
 
 	onMount(() => {
@@ -84,6 +87,7 @@
 	}
 
 	function toggle() {
+		if (disabled) return;
 		if (!isOpen && value) {
 			let m = -1;
 			let y = -1;
@@ -140,7 +144,7 @@
 	);
 
 	function selectDay(day: number | null) {
-		if (!day) return;
+		if (disabled || !day) return;
 		const dd = String(day).padStart(2, '0');
 		const mm = String(viewMonth + 1).padStart(2, '0');
 		value = `${viewYear}-${mm}-${dd}`;
@@ -183,12 +187,14 @@
 	<div
 		class="relative flex h-8 w-full rounded-sm border border-brand-border bg-brand-bg-secondary text-sm {isOpen
 			? 'border-brand-border-sky'
-			: ''} {className}"
+			: ''} {disabled ? 'cursor-not-allowed opacity-60' : ''} {className}"
 	>
 		<span
 			{id}
-			class="flex h-full items-center px-2 text-sm leading-none text-brand-text-primary select-none"
-			class:fecha-advertencia={warn}
+			class={[
+				'flex h-full items-center px-2 text-sm leading-none text-brand-text-primary select-none',
+				{ 'fecha-advertencia': warn }
+			]}
 		>
 			{value}
 		</span>
@@ -196,8 +202,9 @@
 		<button
 			type="button"
 			onclick={toggle}
+			{disabled}
 			aria-label="Abrir calendario"
-			class="absolute top-0 right-0 bottom-0 flex h-full items-center border-l border-brand-border bg-none px-2 text-brand-text-secondary hover:bg-brand-bg-hover hover:text-brand-text-primary"
+			class="absolute top-0 right-0 bottom-0 flex h-full items-center border-l border-brand-border bg-none px-2 text-brand-text-secondary hover:bg-brand-bg-hover hover:text-brand-text-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-brand-text-secondary"
 		>
 			<svg fill="none" stroke="currentColor" class="size-4" viewBox="0 0 24 24" aria-hidden="true"
 				><path
@@ -211,7 +218,7 @@
 	</div>
 
 	<!-- Calendario desplegable personalizado -->
-	{#if isOpen}
+	{#if isOpen && !disabled}
 		<div
 			class="absolute top-full right-0 z-50 w-64 border border-brand-border bg-brand-bg-primary p-3 shadow-xl"
 		>
@@ -265,14 +272,14 @@
 
 			<!-- Días de la semana -->
 			<div class="mb-1 grid grid-cols-7 gap-0.5">
-				{#each DAYS as d}
+				{#each DAYS as d (d)}
 					<div class="text-center text-[10px] font-medium text-brand-text-secondary">{d}</div>
 				{/each}
 			</div>
 
 			<!-- Celdas del mes -->
 			<div class="grid grid-cols-7 gap-0.5">
-				{#each cells as cell}
+				{#each cells as cell, index (index)}
 					{#if cell === null}
 						<div></div>
 					{:else}
