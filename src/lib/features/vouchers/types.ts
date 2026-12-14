@@ -75,12 +75,6 @@ export interface CreateVoucherPayload {
 	receptor_tipo_doc: string;
 	receptor_num_doc: string;
 	tipo_operacion: string;
-	/**
-	 * Bytes del certificado PKCS#12. En una caja se omiten: el nodo servidor
-	 * completa el payload con el certificado configurado en su equipo.
-	 */
-	p12_bytes?: number[];
-	p12_password?: string;
 	/** Tarifa ICBPER por bolsa vigente (S/ 0.50 por defecto). */
 	tasa_icbper: number;
 	items: VoucherItem[];

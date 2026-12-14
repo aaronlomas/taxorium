@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import Input from '$lib/components/core/primitives/forms/Input.svelte';
 	import { sellersStore } from '$lib/features/sellers';
 	import { sellerAuth } from '$lib/features/sellerAuth';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
 	import { extractErrorMessage } from '$lib/utilities/errors';
+	import { realtimeStatus } from '$lib/features/realtime';
 	import { chatStore } from './store';
 	import type { ChatMensaje, OpcionMencion } from './types';
 
@@ -13,7 +14,6 @@
 	let enviando = $state(false);
 	let error = $state('');
 	let exito = $state('');
-	let listaEl: HTMLDivElement | undefined = $state();
 	let indiceSugerencia = $state(0);
 	let mencionInicio = $state(-1);
 	let mencionTexto = $state('');
@@ -26,6 +26,14 @@
 	);
 
 	const puedeEscribir = $derived(emisor.length > 0 && !enviando);
+
+	const etiquetaEstado = $derived(
+		$realtimeStatus === 'connected'
+			? 'Activo'
+			: $realtimeStatus === 'connecting'
+				? 'Conectando'
+				: 'Reconectando'
+	);
 
 	const vendedores = $derived(
 		$sellersStore.filter((vendedor) => vendedor.activo !== false && vendedor.usuario !== emisor)
@@ -58,13 +66,21 @@
 		if (emisor) chatStore.iniciar(emisor);
 	});
 
-	$effect(() => {
-		void $chatStore.mensajes.length;
-		if (listaEl) listaEl.scrollTop = listaEl.scrollHeight;
-	});
+	function scrollAlFinal(node: HTMLDivElement) {
+		$effect(() => {
+			void $chatStore.mensajes.length;
+			node.scrollTop = node.scrollHeight;
+		});
+	}
 
 	onMount(() => {
 		sellersStore.load();
+	});
+
+	onDestroy(() => {
+		// En el servidor el chat solo se consume mientras el panel está abierto.
+		// En una caja, el layout mantiene la suscripción para recibir notificaciones.
+		if ($configStore.role === 'server') chatStore.detener();
 	});
 
 	function fmt(fecha: string): string {
@@ -153,12 +169,14 @@
 		}
 
 		const vendedor = vendedores.find((candidato) => candidato.usuario.toLowerCase() === minusculas);
-		if (!vendedor) {
+		if (!vendedor && vendedores.length > 0) {
 			error = `El vendedor @${destinoTexto} no existe o no está activo.`;
 			return null;
 		}
 
-		return { destino: vendedor.usuario, mensaje };
+		// Si la lista aún no se cargó, el backend valida y devuelve el usuario
+		// canónico antes de guardar el mensaje.
+		return { destino: vendedor?.usuario ?? destinoTexto, mensaje };
 	}
 
 	async function enviar() {
@@ -202,27 +220,33 @@
 >
 	<div class="flex items-start justify-between gap-3 border-b border-brand-border px-3 py-2">
 		<div>
-			<p class="text-xs leading-snug text-brand-text-secondary">
-				Escriba '@' para mencionar.
-			</p>
+			<p class="text-xs leading-snug text-brand-text-secondary">Escriba '@' para mencionar.</p>
 		</div>
-		<span
-			class="shrink-0 rounded border border-brand-border bg-brand-bg-secondary px-2 py-0.5 text-[11px] text-brand-text-secondary"
+		<div
+			class="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] {$realtimeStatus ===
+			'connected'
+				? 'border-emerald-500/30 bg-emerald-500/10'
+				: 'border-amber-500/30 bg-amber-500/10'}"
 		>
-			{emisor || 'Sin sesión'}
-		</span>
+			<span
+				class={$realtimeStatus === 'connected'
+					? 'text-brand-text-success'
+					: 'text-brand-text-warning'}
+			>
+				{etiquetaEstado}:
+			</span>
+			<span>{emisor || 'Sin sesión'}</span>
+		</div>
 	</div>
 
 	<div
-		bind:this={listaEl}
+		{@attach scrollAlFinal}
 		class="min-h-0 flex-1 divide-y divide-brand-border/60 overflow-auto bg-brand-bg-primary"
 	>
 		{#if $chatStore.cargando && $chatStore.mensajes.length === 0}
 			<p class="p-3 text-xs text-brand-text-secondary">Cargando mensajes...</p>
 		{:else if $chatStore.mensajes.length === 0}
-			<p class="p-3 text-xs text-brand-text-secondary">
-				No hay mensajes todavía...
-			</p>
+			<p class="p-3 text-xs text-brand-text-secondary">No hay mensajes todavía...</p>
 		{:else}
 			{#each $chatStore.mensajes as mensaje (mensaje.id)}
 				<div class="px-3 py-2">
@@ -287,9 +311,7 @@
 		{:else if $chatStore.error}
 			<p class="mt-1 text-xs text-brand-text-error">{$chatStore.error}</p>
 		{:else if !emisor}
-			<p class="mt-1 text-xs text-brand-text-warning">
-				Inicia sesión para enviar mensajes.
-			</p>
+			<p class="mt-1 text-xs text-brand-text-warning">Inicia sesión para enviar mensajes.</p>
 		{/if}
 	</div>
 </div>

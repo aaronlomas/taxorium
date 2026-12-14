@@ -30,3 +30,8 @@ export interface LoginSellerPayload {
 	usuario: string;
 	clave_plana: string;
 }
+
+export interface LoginSellerResponse {
+	seller: Seller;
+	session_token: string;
+}

@@ -8,6 +8,8 @@ use crate::models::customers::{
 use crate::models::series::SERIES_DEFECTO;
 use crate::models::tax_types::{DESTINO_AFECTACION_COMPRAS, TIPOS_AFECTACION_VENTAS};
 use crate::models::units::UNITS;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use rand::RngCore;
 use rusqlite::{params, Connection, OptionalExtension};
 use rusqlite_migration::{Migrations, M};
 use std::fs;
@@ -15,16 +17,20 @@ use std::path::Path;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 
-/// Clave usada cuando `machine_uid` no está disponible.
-pub const DEVICE_KEY_FALLBACK: &str = "default_secure_password_123!";
+/// Clave heredada de versiones antiguas cuando `machine_uid` no estaba
+/// disponible. Solo se usa para abrir y migrar bases existentes; nunca para
+/// crear una base nueva.
+const LEGACY_DEVICE_KEY_FALLBACK: &str = "default_secure_password_123!";
 const DEVICE_KEY_FILE: &str = "device_key";
+const KEYRING_SERVICE: &str = "com.taxorium.app";
+const KEYRING_USER: &str = "sqlcipher-db-key";
 
 /// Clave resuelta del equipo, cacheada en memoria para que todos los módulos
 /// (DB, vendedores, copias de seguridad) usen exactamente el mismo valor.
 static DEVICE_KEY: Mutex<Option<String>> = Mutex::new(None);
 
 fn machine_key() -> String {
-    machine_uid::get().unwrap_or_else(|_| DEVICE_KEY_FALLBACK.to_string())
+    machine_uid::get().unwrap_or_else(|_| LEGACY_DEVICE_KEY_FALLBACK.to_string())
 }
 
 fn device_key_path(app: &AppHandle) -> Option<std::path::PathBuf> {
@@ -34,31 +40,65 @@ fn device_key_path(app: &AppHandle) -> Option<std::path::PathBuf> {
         .map(|dir| dir.join(DEVICE_KEY_FILE))
 }
 
-fn persist_device_key(app: &AppHandle, key: &str) {
+/// Lee la clave heredada que versiones anteriores guardaban en disco junto a
+/// la base de datos. Solo sirve para abrir y migrar instalaciones existentes.
+fn leer_clave_archivo_legacy(app: &AppHandle) -> Option<String> {
+    device_key_path(app)
+        .and_then(|path| fs::read_to_string(path).ok())
+        .map(|raw| raw.trim().to_string())
+        .filter(|key| !key.is_empty())
+}
+
+fn eliminar_clave_archivo_legacy(app: &AppHandle) {
     let Some(path) = device_key_path(app) else {
         return;
     };
-    if let Some(dir) = path.parent() {
-        if !dir.exists() {
-            if let Err(e) = fs::create_dir_all(dir) {
-                log::warn!("No se pudo crear el directorio de datos: {e}");
-                return;
-            }
+    if path.exists() {
+        if let Err(e) = fs::remove_file(&path) {
+            log::warn!(
+                "No se pudo eliminar la clave heredada en {}: {e}",
+                path.display()
+            );
         }
-    }
-    if let Err(e) = fs::write(&path, key) {
-        log::warn!(
-            "No se pudo guardar la clave del equipo en {}: {e}",
-            path.display()
-        );
     }
 }
 
-/// Devuelve la clave estable del equipo. La primera vez se calcula desde
-/// `machine_uid` y se guarda en disco, de modo que un fallo posterior de
-/// `machine_uid` (por ejemplo, al leer el registro de Windows) no cambie la
-/// clave y deje la base de datos inaccesible.
-pub fn device_key(app: &AppHandle) -> String {
+fn clave_keyring() -> Result<Option<String>, String> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
+        .map_err(|e| format!("No se pudo acceder al llavero del SO: {e}"))?;
+
+    match entry.get_password() {
+        Ok(valor) if !valor.trim().is_empty() => Ok(Some(valor)),
+        Ok(_) => Ok(None),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(format!("No se pudo leer la clave del llavero del SO: {e}")),
+    }
+}
+
+fn guardar_clave_keyring(clave: &str) -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
+        .map_err(|e| format!("No se pudo acceder al llavero del SO: {e}"))?;
+    entry
+        .set_password(clave)
+        .map_err(|e| format!("No se pudo guardar la clave en el llavero del SO: {e}"))
+}
+
+/// Genera una clave aleatoria de 256 bits (CSPRNG del sistema operativo).
+fn generar_clave_aleatoria() -> String {
+    let mut bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    STANDARD.encode(bytes)
+}
+
+fn guardar_en_cache(clave: &str) {
+    let mut guard = DEVICE_KEY.lock().unwrap_or_else(|e| e.into_inner());
+    *guard = Some(clave.to_string());
+}
+
+/// Devuelve la clave de cifrado de la base de datos ya resuelta. Si todavía no
+/// se primó, intenta leerla del llavero o recurre a la clave heredada del
+/// equipo para no romper llamadas fuera del ciclo de arranque.
+pub fn current_device_key() -> String {
     {
         let guard = DEVICE_KEY.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(key) = guard.as_ref() {
@@ -66,37 +106,28 @@ pub fn device_key(app: &AppHandle) -> String {
         }
     }
 
-    let key = device_key_path(app)
-        .and_then(|path| fs::read_to_string(&path).ok())
-        .map(|raw| raw.trim().to_string())
-        .filter(|key| !key.is_empty())
-        .unwrap_or_else(|| {
-            let key = machine_key();
-            persist_device_key(app, &key);
-            key
-        });
-
-    let mut guard = DEVICE_KEY.lock().unwrap_or_else(|e| e.into_inner());
-    *guard = Some(key.clone());
-    key
-}
-
-/// Clave del equipo ya resuelta. Si todavía no se primó, se recalcula desde
-/// `machine_uid` para no romper llamadas fuera del ciclo de arranque.
-pub fn current_device_key() -> String {
-    DEVICE_KEY
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
-        .unwrap_or_else(machine_key)
-}
-
-fn remember_device_key(app: &AppHandle, key: &str) {
-    let mut guard = DEVICE_KEY.lock().unwrap_or_else(|e| e.into_inner());
-    if guard.as_deref() != Some(key) {
-        *guard = Some(key.to_string());
-        persist_device_key(app, key);
+    if let Ok(Some(key)) = clave_keyring() {
+        guardar_en_cache(&key);
+        return key;
     }
+
+    machine_key()
+}
+
+/// Identificador estable del dispositivo para licencias. Es un hash con
+/// dominio separado, nunca la clave que cifra la base de datos.
+pub fn license_device_id() -> String {
+    use sha2::{Digest, Sha256};
+
+    let origen = machine_uid::get().unwrap_or_else(|_| current_device_key());
+    let mut hasher = Sha256::new();
+    hasher.update(b"taxorium-license-device::v1::");
+    hasher.update(origen.as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 pub(crate) fn obtener_migraciones() -> Migrations<'static> {
@@ -449,6 +480,17 @@ pub(crate) fn obtener_migraciones() -> Migrations<'static> {
              CREATE INDEX IF NOT EXISTS idx_chat_mensajes_destino ON chat_mensajes(destino, id);
              CREATE INDEX IF NOT EXISTS idx_chat_mensajes_emisor ON chat_mensajes(emisor, id);",
         ),
+        // Migración 8: sesiones de vendedor para autorizar las cajas en HTTP.
+        M::up(
+            "CREATE TABLE IF NOT EXISTS sesiones_vendedor (
+                 token_hash  TEXT PRIMARY KEY,
+                 vendedor_id INTEGER NOT NULL REFERENCES vendedores(id) ON DELETE CASCADE,
+                 creada_en   TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                 expira_en   TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_sesiones_vendedor_vendedor ON sesiones_vendedor(vendedor_id);
+             CREATE INDEX IF NOT EXISTS idx_sesiones_vendedor_expira ON sesiones_vendedor(expira_en);",
+        ),
     ])
 }
 
@@ -465,39 +507,141 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
 
     let db_path = app_dir.join("taxorium.db");
 
-    // La clave guardada manda, pero se aceptan las variantes históricas
-    // (machine_uid directo y el fallback) para poder abrir bases de datos
-    // creadas por versiones anteriores o cuando `machine_uid` falló.
-    let mut candidates = vec![device_key(app)];
-    for candidate in [machine_key(), DEVICE_KEY_FALLBACK.to_string()] {
-        if !candidates.contains(&candidate) {
-            candidates.push(candidate);
+    let clave_llavero = match clave_keyring() {
+        Ok(valor) => valor,
+        Err(e) => {
+            log::warn!("{e}");
+            None
+        }
+    };
+
+    // Base nueva: clave aleatoria de 256 bits en el llavero del SO. No se usa
+    // `machine_uid` ni la clave heredada para bases nuevas.
+    if !db_path.exists() {
+        let clave = match clave_llavero {
+            Some(clave) => clave,
+            None => {
+                let nueva = generar_clave_aleatoria();
+                guardar_clave_keyring(&nueva).map_err(|e| {
+                    let msg = format!(
+                        "No se pudo crear la base de datos: se requiere acceso al llavero del sistema operativo para guardar la clave ({e})."
+                    );
+                    emit::error(app, "db", &msg);
+                    msg
+                })?;
+                nueva
+            }
+        };
+
+        guardar_en_cache(&clave);
+        let conn = open_encrypted_db(&db_path, &clave).map_err(|e| {
+            let msg = format!(
+                "No se pudo crear la base de datos en {}: {e}",
+                db_path.display()
+            );
+            emit::error(app, "db", &msg);
+            msg
+        })?;
+        eliminar_clave_archivo_legacy(app);
+        return finalizar_init_db(conn, app);
+    }
+
+    // Base existente: primero la clave del llavero y luego las claves heredadas
+    // para poder abrir y migrar instalaciones de versiones anteriores.
+    let mut candidatos: Vec<String> = Vec::new();
+    if let Some(clave) = clave_llavero.clone() {
+        candidatos.push(clave);
+    }
+    if let Some(clave) = leer_clave_archivo_legacy(app) {
+        if !candidatos.contains(&clave) {
+            candidatos.push(clave);
+        }
+    }
+    for clave in [machine_key(), LEGACY_DEVICE_KEY_FALLBACK.to_string()] {
+        if !candidatos.contains(&clave) {
+            candidatos.push(clave);
         }
     }
 
-    let mut opened: Option<(String, Connection)> = None;
-    let mut last_error = String::new();
-    for key in candidates {
-        match open_encrypted_db(&db_path, &key) {
+    let mut abierta: Option<(String, Connection)> = None;
+    let mut ultimo_error = String::new();
+    for clave in candidatos {
+        match open_encrypted_db(&db_path, &clave) {
             Ok(conn) => {
-                opened = Some((key, conn));
+                abierta = Some((clave, conn));
                 break;
             }
-            Err(e) => last_error = e,
+            Err(e) => ultimo_error = e,
         }
     }
 
-    let (key, mut conn) = opened.ok_or_else(|| {
+    let (clave_apertura, mut conn) = abierta.ok_or_else(|| {
         let msg = format!(
-            "No se pudo abrir la base de datos en {}: {last_error}",
+            "No se pudo abrir la base de datos en {}: {ultimo_error}",
             db_path.display()
         );
         emit::error(app, "db", &msg);
         msg
     })?;
 
-    remember_device_key(app, &key);
+    if clave_llavero.as_deref() == Some(clave_apertura.as_str()) {
+        guardar_en_cache(&clave_apertura);
+        eliminar_clave_archivo_legacy(app);
+        return finalizar_init_db(conn, app);
+    }
 
+    // Migración: pasar la base a la clave del llavero (aleatoria si aún no hay).
+    let clave_destino = match clave_llavero {
+        Some(clave) => clave,
+        None => {
+            let nueva = generar_clave_aleatoria();
+            match guardar_clave_keyring(&nueva) {
+                Ok(()) => nueva,
+                Err(e) => {
+                    log::warn!(
+                        "No se pudo guardar la clave en el llavero del SO ({e}); se continúa con la clave heredada."
+                    );
+                    guardar_en_cache(&clave_apertura);
+                    return finalizar_init_db(conn, app);
+                }
+            }
+        }
+    };
+
+    let migracion = (|| -> Result<(), String> {
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        crate::models::sellers::core_migrar_claves_vendedores(
+            &tx,
+            &clave_apertura,
+            &clave_destino,
+        )?;
+        tx.commit().map_err(|e| e.to_string())?;
+
+        conn.pragma_update(None, "rekey", &clave_destino)
+            .map_err(|e| format!("No se pudo rotar la clave SQLCipher: {e}"))?;
+        conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))
+            .map_err(|e| format!("No se pudo verificar la base tras rotar la clave: {e}"))?;
+        Ok(())
+    })();
+
+    match migracion {
+        Ok(()) => {
+            guardar_en_cache(&clave_destino);
+            eliminar_clave_archivo_legacy(app);
+            log::info!("Base de datos migrada a la clave aleatoria del llavero del SO.");
+        }
+        Err(e) => {
+            log::warn!(
+                "No se pudo migrar la base a la clave del llavero ({e}); se conserva la clave heredada."
+            );
+            guardar_en_cache(&clave_apertura);
+        }
+    }
+
+    finalizar_init_db(conn, app)
+}
+
+fn finalizar_init_db(mut conn: Connection, app: &AppHandle) -> Result<Connection, String> {
     // Ejecutar migraciones y sembrados
     run_migrations(&mut conn, app)?;
     // Liberar los usuarios de vendedores dados de baja por versiones anteriores.
@@ -1775,6 +1919,57 @@ fn seed_series(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
 mod tests {
     use super::asegurar_esquema_inventario;
     use super::obtener_migraciones;
+
+    #[test]
+    fn genera_claves_aleatorias_de_256_bits() {
+        let primera = super::generar_clave_aleatoria();
+        let segunda = super::generar_clave_aleatoria();
+        assert_eq!(primera.len(), 44); // 32 bytes en base64 estándar
+        assert_ne!(primera, segunda);
+    }
+
+    #[test]
+    fn license_device_id_es_un_hash_de_64_hex() {
+        let id = super::license_device_id();
+        assert_eq!(id.len(), 64);
+        assert!(id.chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn rekey_sqlcipher_cambia_la_clave_de_apertura() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("taxorium-rekey-{stamp}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("taxorium.db");
+
+        {
+            let conn = super::open_encrypted_db(&path, "clave_vieja").unwrap();
+            conn.execute_batch(
+                "CREATE TABLE prueba (id INTEGER PRIMARY KEY, valor TEXT);
+                 INSERT INTO prueba (valor) VALUES ('ok');",
+            )
+            .unwrap();
+            conn.pragma_update(None, "rekey", "clave_nueva").unwrap();
+            conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))
+                .unwrap();
+        }
+
+        let conn = super::open_encrypted_db(&path, "clave_nueva").unwrap();
+        let valor: String = conn
+            .query_row("SELECT valor FROM prueba WHERE id = 1", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(valor, "ok");
+        drop(conn);
+
+        assert!(super::open_encrypted_db(&path, "clave_vieja").is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn migraciones_validas() {

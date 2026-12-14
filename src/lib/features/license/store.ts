@@ -1,4 +1,4 @@
-import { writable, derived } from 'svelte/store';
+import { get, writable, derived } from 'svelte/store';
 import { invoke } from '@tauri-apps/api/core';
 import { supabase } from '$lib/integrations/supabase/client';
 import { notificationsStore } from '$lib/features/notifications';
@@ -53,7 +53,7 @@ function fechaOpcional(valor: string | null | undefined): Date | null | undefine
 }
 
 function createLicenseStore() {
-	const { subscribe, set, update } = writable<LicenseState>({
+	const state = writable<LicenseState>({
 		valid: false,
 		initialized: false,
 		expiresAt: null,
@@ -63,12 +63,38 @@ function createLicenseStore() {
 		activating: false,
 		error: null
 	});
+	const { subscribe, set, update } = state;
 
 	let checkTimer: ReturnType<typeof setInterval> | null = null;
 	let lastRenewalAttempt = 0;
 	let isRenewing = false;
 	let listenersAttached = false;
 	let realtimeChannel: RealtimeChannel | null = null;
+	let estadoAviso: 'cortada' | 'reactivada' | null = null;
+	let leaseActual: { token: string; payload: LeasePayload } | null = null;
+
+	/**
+	 * Corta la licencia localmente y notifica una sola vez aunque el mismo
+	 * corte llegue por realtime y por la renovación HTTP.
+	 */
+	function cortarLicencia(mensaje: string, detalleError?: string | null) {
+		borrarLeaseLocal();
+		update((s) => ({
+			...s,
+			valid: false,
+			leaseToken: null,
+			error: detalleError ?? mensaje
+		}));
+
+		if (estadoAviso === 'cortada') return;
+		estadoAviso = 'cortada';
+		notificationsStore.add({
+			title: 'Licencia del Sistema',
+			message: mensaje,
+			type: 'error',
+			source: 'Licencia'
+		});
+	}
 
 	function suscribirRealtime(licenseId: string) {
 		if (!licenseId) return;
@@ -91,56 +117,56 @@ function createLicenseStore() {
 						device_id: string | null;
 					};
 
+					const actual = get(state);
+
 					// 1. Corte inmediato si fue suspendida (activa=false) o revocada (revocada=true)
 					if (data.activa === false || data.revocada === true) {
-						borrarLeaseLocal();
 						const accion = data.revocada ? 'revocada' : 'suspendida';
 						const mensaje = `Su cuenta está ${accion} estimado cliente, no dude en contactarnos para mas novedades!`;
-						update((s) => ({
-							...s,
-							valid: false,
-							leaseToken: null,
-							error: data.reason || mensaje
-						}));
-
-						notificationsStore.add({
-							title: 'Licencia del Sistema',
-							message: mensaje,
-							type: 'error',
-							source: 'Licencia'
-						});
+						cortarLicencia(mensaje, data.reason);
 						return;
 					}
 
+					const nuevaFecha = 'expiry_at' in data ? fechaOpcional(data.expiry_at) : undefined;
+					const fechaAnterior = actual.licenseExpiresAt?.getTime() ?? null;
+					const fechaNueva = nuevaFecha?.getTime() ?? null;
+					const fechaCambio =
+						'expiry_at' in data && nuevaFecha !== undefined && fechaAnterior !== fechaNueva;
+
 					// 2. Si se extendió la vigencia o se modificó expiry_at
 					if ('expiry_at' in data) {
-						const nuevaFecha = fechaOpcional(data.expiry_at);
 						update((s) => ({
 							...s,
 							licenseExpiresAt: nuevaFecha === undefined ? s.licenseExpiresAt : nuevaFecha
 						}));
 						verificarExpiracionLocal();
-
-						notificationsStore.add({
-							title: 'Licencia Extendida',
-							message: 'La vigencia de su cuenta ha sido actualizada con éxito.',
-							type: 'info',
-							source: 'Licencia'
-						});
 					}
 
-					// 3. Si la licencia fue reactivada (activa=true y revocada=false)
-					if (data.activa === true && data.revocada === false) {
-						const lease = leerLeaseLocal();
+					// 3. Reactivación (activa=true y revocada=false). Si el evento trae
+					// también expiry_at, se avisa solo una vez como reactivación.
+					const reactivada = data.activa === true && data.revocada === false && !actual.valid;
+
+					if (reactivada) {
+						const lease = leerLeaseEnMemoria();
 						if (lease) {
 							await ejecutarRenovacion(lease.token);
 						}
 
+						if (estadoAviso !== 'reactivada' && (estadoAviso === 'cortada' || !actual.valid)) {
+							estadoAviso = 'reactivada';
+							notificationsStore.add({
+								title: 'Licencia Reactivada',
+								message:
+									'Su cuenta está reactivada estimado cliente, no dude en contactarnos para mas novedades!',
+								type: 'success',
+								source: 'Licencia'
+							});
+						}
+					} else if (fechaCambio) {
 						notificationsStore.add({
-							title: 'Licencia Reactivada',
-							message:
-								'Su cuenta está reactivada estimado cliente, no dude en contactarnos para mas novedades!',
-							type: 'success',
+							title: 'Licencia Extendida',
+							message: 'La vigencia de su cuenta ha sido actualizada con éxito.',
+							type: 'info',
 							source: 'Licencia'
 						});
 					}
@@ -158,23 +184,34 @@ function createLicenseStore() {
 		}
 	}
 
-	function leerLeaseLocal(): { token: string; payload: LeasePayload } | null {
+	function leerLeaseEnMemoria(): { token: string; payload: LeasePayload } | null {
+		return leaseActual;
+	}
+
+	/**
+	 * Lee el lease de localStorage y verifica su firma RSA en Rust antes de
+	 * confiar en su contenido. Un token manipulado o sin firma se descarta.
+	 */
+	async function leerLeaseLocal(): Promise<{ token: string; payload: LeasePayload } | null> {
 		try {
 			const raw = localStorage.getItem(LEASE_KEY);
 			if (!raw) return null;
-			const payload: LeasePayload = JSON.parse(atob(raw));
+			const payload = await invoke<LeasePayload>('verificar_lease_licencia', { token: raw });
 			return { token: raw, payload };
 		} catch {
+			localStorage.removeItem(LEASE_KEY);
 			return null;
 		}
 	}
 
-	function guardarLeaseLocal(token: string) {
+	function guardarLeaseLocal(token: string, payload: LeasePayload) {
 		localStorage.setItem(LEASE_KEY, token);
+		leaseActual = { token, payload };
 	}
 
 	function borrarLeaseLocal() {
 		localStorage.removeItem(LEASE_KEY);
+		leaseActual = null;
 	}
 
 	/**
@@ -182,7 +219,7 @@ function createLicenseStore() {
 	 * Retorna false si expiró o no existe lease.
 	 */
 	function verificarExpiracionLocal(): boolean {
-		const lease = leerLeaseLocal();
+		const lease = leerLeaseEnMemoria();
 		if (!lease) {
 			update((s) => (s.valid ? { ...s, valid: false, error: 'No hay licencia registrada.' } : s));
 			return false;
@@ -246,32 +283,32 @@ function createLicenseStore() {
 				// Si fue revocada, suspendida (activa=false) o desvinculada (403 o 404):
 				// corte inmediato en tiempo real
 				if (res.status === 403 || res.status === 404) {
-					borrarLeaseLocal();
 					const accion = json.error?.toLowerCase().includes('revocada') ? 'revocada' : 'suspendida';
 					const mensaje = `Su cuenta está ${accion} estimado cliente, no dude en contactarnos para mas novedades!`;
-					update((s) => ({
-						...s,
-						valid: false,
-						leaseToken: null,
-						error: json.error ?? mensaje
-					}));
-
-					notificationsStore.add({
-						title: 'Licencia del Sistema',
-						message: mensaje,
-						type: 'error',
-						source: 'Licencia'
-					});
+					cortarLicencia(mensaje, json.error ?? mensaje);
 				}
 				isRenewing = false;
 				return;
 			}
 
 			const json = await res.json();
-			guardarLeaseLocal(json.lease_token);
+			let payload: LeasePayload;
+			try {
+				payload = await invoke<LeasePayload>('verificar_lease_licencia', {
+					token: json.lease_token
+				});
+			} catch {
+				console.warn('[LicenseStore] El servidor devolvió un lease con firma inválida.');
+				isRenewing = false;
+				verificarExpiracionLocal();
+				return;
+			}
 
-			const expiresAt = new Date(json.expires_at);
-			const licenseExpiresAt = fechaOpcional(json.license_expiry_at);
+			guardarLeaseLocal(json.lease_token, payload);
+
+			const expiresAt = new Date(payload.expires_at);
+			const licenseExpiresAt = fechaOpcional(payload.license_expiry_at);
+			estadoAviso = null;
 
 			update((s) => ({
 				...s,
@@ -300,7 +337,7 @@ function createLicenseStore() {
 			const esValido = verificarExpiracionLocal();
 			if (!esValido) return;
 
-			const lease = leerLeaseLocal();
+			const lease = leerLeaseEnMemoria();
 			if (!lease) return;
 
 			const now = Date.now();
@@ -323,7 +360,7 @@ function createLicenseStore() {
 
 			// Al recuperar conexión a internet:
 			window.addEventListener('online', () => {
-				const lease = leerLeaseLocal();
+				const lease = leerLeaseEnMemoria();
 				if (!lease) return;
 				const now = Date.now();
 				if (now - lastRenewalAttempt >= MIN_OPPORTUNISTIC_INTERVAL_MS) {
@@ -334,7 +371,7 @@ function createLicenseStore() {
 			// Al enfocar la ventana de la aplicación:
 			window.addEventListener('focus', () => {
 				verificarExpiracionLocal();
-				const lease = leerLeaseLocal();
+				const lease = leerLeaseEnMemoria();
 				if (!lease) return;
 				const now = Date.now();
 				const leaseExpires = new Date(lease.payload.expires_at).getTime();
@@ -363,9 +400,10 @@ function createLicenseStore() {
 	return {
 		subscribe,
 
-		init() {
-			const lease = leerLeaseLocal();
+		async init() {
+			const lease = await leerLeaseLocal();
 			if (!lease) {
+				leaseActual = null;
 				set({
 					valid: false,
 					initialized: true,
@@ -379,6 +417,7 @@ function createLicenseStore() {
 				return;
 			}
 
+			leaseActual = lease;
 			const expiresAt = new Date(lease.payload.expires_at);
 			const licenseExpiresAt = fechaOpcional(lease.payload.license_expiry_at);
 			const now = Date.now();
@@ -409,6 +448,7 @@ function createLicenseStore() {
 			suscribirRealtime(lease.payload.license_id);
 
 			if (valid) {
+				estadoAviso = null;
 				ejecutarRenovacion(lease.token);
 			}
 		},
@@ -446,24 +486,39 @@ function createLicenseStore() {
 					return false;
 				}
 
-				guardarLeaseLocal(json.lease_token);
+				let payload: LeasePayload;
+				try {
+					payload = await invoke<LeasePayload>('verificar_lease_licencia', {
+						token: json.lease_token
+					});
+				} catch (error) {
+					const detalle = error instanceof Error ? error.message : String(error);
+					update((s) => ({
+						...s,
+						activating: false,
+						error: `El servidor devolvió un token de licencia inválido: ${detalle}`
+					}));
+					return false;
+				}
 
-				const expiresAt = new Date(json.expires_at);
+				guardarLeaseLocal(json.lease_token, payload);
+				estadoAviso = null;
+
+				const expiresAt = new Date(payload.expires_at);
 				set({
 					valid: true,
 					initialized: true,
 					expiresAt,
-					licenseExpiresAt: fechaOpcional(json.license_expiry_at),
-					tenantId: json.tenant_id,
+					licenseExpiresAt: fechaOpcional(payload.license_expiry_at),
+					tenantId: payload.tenant_id,
 					leaseToken: json.lease_token,
 					activating: false,
 					error: null
 				});
 
 				iniciarMonitoreo();
-				const leaseActivo = leerLeaseLocal();
-				if (leaseActivo?.payload.license_id) {
-					suscribirRealtime(leaseActivo.payload.license_id);
+				if (payload.license_id) {
+					suscribirRealtime(payload.license_id);
 				}
 
 				return true;
@@ -484,6 +539,7 @@ function createLicenseStore() {
 		limpiar() {
 			detenerMonitoreo();
 			borrarLeaseLocal();
+			estadoAviso = null;
 			set({
 				valid: false,
 				initialized: true,

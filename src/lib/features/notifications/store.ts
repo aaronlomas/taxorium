@@ -7,17 +7,44 @@ function createNotificationsStore() {
 	return {
 		subscribe,
 		add: (notif: { title: string; message: string; type?: NotificationType; source?: string }) => {
-			const id = 'notif-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
-			const newNotif: AppNotification = {
-				id,
-				title: notif.title,
-				message: notif.message,
-				type: notif.type ?? 'info',
-				source: notif.source ?? 'Sistema',
-				timestamp: new Date(),
-				read: false
-			};
-			update((items) => [newNotif, ...items]);
+			const ahora = Date.now();
+			const title = notif.title;
+			const message = notif.message;
+			const type = notif.type ?? 'info';
+			const source = notif.source ?? 'Sistema';
+			let id = '';
+
+			update((items) => {
+				// Varias fuentes (realtime + sondeo HTTP, reintentos, etc.) pueden
+				// emitir el mismo aviso casi a la vez. Evita duplicados recientes
+				// en la campanita sin bloquear notificaciones legítimas posteriores.
+				const duplicada = items.find(
+					(n) =>
+						!n.read &&
+						n.title === title &&
+						n.message === message &&
+						n.type === type &&
+						n.source === source &&
+						ahora - n.timestamp.getTime() < 10_000
+				);
+				if (duplicada) {
+					id = duplicada.id;
+					return items;
+				}
+
+				const newNotif: AppNotification = {
+					id: 'notif-' + ahora + '-' + Math.random().toString(36).slice(2, 6),
+					title,
+					message,
+					type,
+					source,
+					timestamp: new Date(ahora),
+					read: false
+				};
+				id = newNotif.id;
+				return [newNotif, ...items];
+			});
+
 			return id;
 		},
 		markAsRead: (id: string) => {

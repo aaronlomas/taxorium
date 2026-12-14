@@ -50,7 +50,7 @@ export interface PrintWindowPayload {
 	 * está configurado (normalmente el servidor).
 	 * Omitido cuando viewOnly=true (comprobante ya registrado).
 	 */
-	registration?: Omit<CreateVoucherPayload, 'p12_bytes' | 'p12_password'>;
+	registration?: CreateVoucherPayload;
 	/** Formato de papel para @page al imprimir */
 	paperFormat: PaperFormat;
 	/**

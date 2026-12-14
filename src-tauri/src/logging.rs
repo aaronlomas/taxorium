@@ -5,6 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::{DialogExt, FilePath};
 
 /// Registro estructurado de telemetría. Se escribe como una línea JSON en el
 /// archivo de log y se envía con la misma forma a la interfaz.
@@ -27,10 +28,39 @@ pub struct LogRecord {
     pub error: Option<serde_json::Value>,
 }
 
+fn raw_machine_uid() -> Option<String> {
+    static RAW: OnceLock<Option<String>> = OnceLock::new();
+    RAW.get_or_init(|| {
+        machine_uid::get()
+            .ok()
+            .map(|valor| valor.trim().to_string())
+            .filter(|valor| !valor.is_empty())
+    })
+    .clone()
+}
+
+fn hash_telemetry(value: &str) -> String {
+    use sha2::{Digest, Sha256};
+
+    let mut hasher = Sha256::new();
+    hasher.update(b"taxorium-telemetry::");
+    hasher.update(value.as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Identificador de telemetría con dominio separado. Nunca se expone el
+/// `machine_uid` crudo ni se usa como clave de cifrado de la base de datos.
 fn device_id() -> String {
     static DEVICE_ID: OnceLock<String> = OnceLock::new();
     DEVICE_ID
-        .get_or_init(|| machine_uid::get().unwrap_or_else(|_| "desconocido".to_string()))
+        .get_or_init(|| {
+            let origen = raw_machine_uid().unwrap_or_else(|| "desconocido".to_string());
+            hash_telemetry(&origen)
+        })
         .clone()
 }
 
@@ -110,7 +140,17 @@ fn email_pattern() -> &'static regex::Regex {
 /// empaquetar los logs para soporte. El archivo local conserva el detalle; el
 /// ZIP que sale del equipo no debe llevar datos sensibles.
 pub fn sanitize_log_text(input: &str) -> String {
-    let masked_secrets = secret_pattern().replace_all(input, "$1$2***");
+    // Los logs de versiones anteriores incluían el machine_uid crudo; al
+    // exportar diagnóstico se reemplaza por su hash de telemetría antes de
+    // aplicar los demás patrones de anonimización.
+    let mut texto = input.to_string();
+    if let Some(raw) = raw_machine_uid() {
+        if !raw.is_empty() && texto.contains(&raw) {
+            texto = texto.replace(&raw, &device_id());
+        }
+    }
+
+    let masked_secrets = secret_pattern().replace_all(&texto, "$1$2***");
     let masked_jwt = jwt_pattern().replace_all(&masked_secrets, "<jwt>");
     let masked_emails = email_pattern().replace_all(&masked_jwt, "***@***");
     document_pattern()
@@ -119,9 +159,43 @@ pub fn sanitize_log_text(input: &str) -> String {
 }
 
 /// Empaqueta los logs rotados en un ZIP anonimizado junto a un manifiesto del
-/// equipo. El destino lo elige el usuario desde la interfaz.
+/// equipo. El destino lo elige el usuario mediante el diálogo nativo de guardado
+/// (abierto en Rust) para evitar escritura arbitraria por IPC.
 #[tauri::command]
-pub fn export_diagnostics(app: AppHandle, target_path: String) -> Result<String, String> {
+pub async fn export_diagnostics(app: AppHandle) -> Result<String, String> {
+    let dialog_app = app.clone();
+    let dest: Option<FilePath> = tauri::async_runtime::spawn_blocking(move || {
+        dialog_app
+            .dialog()
+            .file()
+            .set_title("Guardar diagnóstico")
+            .set_file_name("diagnostico-taxorium.zip")
+            .add_filter("ZIP", &["zip"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Error al abrir el selector de archivos: {e}"))?;
+
+    let dest = match dest {
+        Some(p) => p,
+        None => return Err("Cancelado".into()),
+    };
+
+    let mut target = match dest {
+        FilePath::Path(p) => p,
+        _ => return Err("Ruta de destino no válida".into()),
+    };
+
+    // Defensa en profundidad: forzar extensión .zip.
+    let has_zip_ext = target
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| ext.eq_ignore_ascii_case("zip"))
+        .unwrap_or(false);
+    if !has_zip_ext {
+        target.set_extension("zip");
+    }
+
     let log_dir = app
         .path()
         .app_log_dir()
@@ -140,14 +214,6 @@ pub fn export_diagnostics(app: AppHandle, target_path: String) -> Result<String,
         })
         .unwrap_or_default();
     entries.sort_by_key(|entry| entry.file_name());
-
-    let target = std::path::PathBuf::from(&target_path);
-    if let Some(parent) = target.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("No se pudo crear el directorio destino: {e}"))?;
-        }
-    }
 
     let output = std::fs::File::create(&target)
         .map_err(|e| format!("No se pudo crear el archivo de diagnóstico: {e}"))?;
@@ -283,6 +349,20 @@ mod tests {
 
         assert!(clean.contains("<jwt>"));
         assert!(!clean.contains("eyJhbGciOiJIUzI1NiJ9"));
+    }
+
+    #[test]
+    fn masks_legacy_machine_uid_in_logs() {
+        let id = device_id();
+        assert_eq!(id.len(), 64);
+        assert!(id.chars().all(|c| c.is_ascii_hexdigit()));
+
+        if let Some(raw) = raw_machine_uid() {
+            assert_ne!(id, raw);
+            let clean = sanitize_log_text(&format!(r#"{{"device_id":"{raw}"}}"#));
+            assert!(!clean.contains(&raw));
+            assert!(clean.contains(&id));
+        }
     }
 
     #[test]

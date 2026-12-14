@@ -777,3 +777,18 @@ CREATE TABLE IF NOT EXISTS chat_mensajes (
 
 CREATE INDEX IF NOT EXISTS idx_chat_mensajes_destino ON chat_mensajes(destino, id);
 CREATE INDEX IF NOT EXISTS idx_chat_mensajes_emisor ON chat_mensajes(emisor, id);
+
+-- ═════════════════════════════════════════════════════════════════════════════
+-- SESIONES DE VENDEDOR (CAJAS)
+-- ═════════════════════════════════════════════════════════════════════════════
+-- Solo se guarda el SHA-256 del token de sesión; el token en claro vive en la
+-- caja y viaja en la cabecera X-Taxorium-Session.
+CREATE TABLE IF NOT EXISTS sesiones_vendedor (
+    token_hash  TEXT PRIMARY KEY,
+    vendedor_id INTEGER NOT NULL REFERENCES vendedores(id) ON DELETE CASCADE,
+    creada_en   TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    expira_en   TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sesiones_vendedor_vendedor ON sesiones_vendedor(vendedor_id);
+CREATE INDEX IF NOT EXISTS idx_sesiones_vendedor_expira ON sesiones_vendedor(expira_en);

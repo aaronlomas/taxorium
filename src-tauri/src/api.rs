@@ -1,13 +1,19 @@
 use axum::{
-    extract::{Path, Query, Request, State},
-    http::{header, HeaderName, HeaderValue, Method, StatusCode},
+    extract::{
+        ws::{Message, WebSocket, WebSocketUpgrade},
+        ConnectInfo, Extension, Path, Query, Request, State,
+    },
+    http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode},
     middleware::{self, Next},
-    response::Response,
+    response::{IntoResponse, Response},
     routing::{delete, get, post, put},
     Json, Router,
 };
 use serde::Deserialize;
+use std::net::SocketAddr;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
+use tokio::sync::broadcast::error::RecvError;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::config::EmpresaEmisor;
@@ -26,7 +32,9 @@ use crate::models::catalogs::{
     core_update_sede, CatalogoAfectacion, CatalogoMoneda, CatalogoSede, CatalogoTipoComprobante,
     CatalogoTipoOperacion, CatalogoTipoPago, CatalogoUnidad, UpdateSedePayload,
 };
-use crate::models::chat::{core_enviar_mensaje, core_get_mensajes, CrearMensajeChat, MensajeChat};
+use crate::models::chat::{
+    core_enviar_y_publicar, core_get_mensajes, CrearMensajeChat, MensajeChat,
+};
 use crate::models::customers::{
     core_create_customer, core_delete_customer, core_get_customers, core_update_customer,
     CreateCustomerPayload, Customer,
@@ -54,8 +62,10 @@ use crate::models::purchases::{
     CreatePurchasePayload, Purchase,
 };
 use crate::models::sellers::{
-    core_create_seller, core_delete_seller, core_get_sellers, core_login_seller,
-    core_update_seller, CreateSellerPayload, LoginSellerPayload, Seller, UpdateSellerPayload,
+    core_create_seller, core_delete_seller, core_get_public_sellers, core_get_seller_by_id,
+    core_login_seller_con_sesion, core_update_seller, core_validar_sesion_vendedor,
+    CreateSellerPayload, LoginSellerPayload, LoginSellerResponse, PublicSeller, Seller,
+    SessionVendedor, UpdateSellerPayload,
 };
 use crate::models::series::{
     core_create_serie, core_delete_serie, core_get_series, core_update_serie, CreateSeriePayload,
@@ -76,6 +86,8 @@ struct ApiState {
 
 /// Cabecera que transporta el código de acceso compartido de la red.
 const TOKEN_HEADER: &str = "x-taxorium-token";
+/// Cabecera que transporta el token de sesión del vendedor en una caja.
+const SESSION_HEADER: &str = "x-taxorium-session";
 
 /// Middleware que exige el código de acceso en todas las rutas protegidas.
 async fn exigir_token(
@@ -111,22 +123,297 @@ async fn exigir_token(
     Ok(next.run(request).await)
 }
 
-/// Orígenes que pueden consumir la API: la propia app Tauri y el servidor de
-/// desarrollo de Vite. Cualquier otra página web abierta en la red no recibe
-/// permiso CORS, así que no puede leer las respuestas.
+const MOD_NINGUNO: &[&str] = &[];
+const MOD_VENTAS: &[&str] = &["sales"];
+const MOD_COMPROBANTES: &[&str] = &["vouchers"];
+const MOD_VENTAS_COMPROBANTES: &[&str] = &["sales", "vouchers"];
+const MOD_VENTAS_CLIENTES: &[&str] = &["sales", "customers"];
+const MOD_VENTAS_CAJA: &[&str] = &["sales", "cash"];
+const MOD_CAJA_REPORTES: &[&str] = &["cash", "reports"];
+const MOD_CAJA: &[&str] = &["cash"];
+const MOD_PRODUCTOS: &[&str] = &["products"];
+const MOD_COMPRAS: &[&str] = &["shop"];
+const MOD_INVENTARIO: &[&str] = &["inventory"];
+
+fn parse_accesos(raw: Option<&str>) -> Vec<String> {
+    let Some(raw) = raw else {
+        return Vec::new();
+    };
+
+    let texto = raw.trim();
+    if texto.is_empty() {
+        return Vec::new();
+    }
+
+    let mut valores: Vec<String> = Vec::new();
+    if texto.starts_with('[') {
+        if let Ok(lista) = serde_json::from_str::<Vec<serde_json::Value>>(texto) {
+            for item in lista {
+                if let Some(valor) = item.as_str() {
+                    valores.push(valor.trim().to_ascii_lowercase());
+                }
+            }
+        }
+    } else {
+        for item in texto.split(',') {
+            valores.push(item.trim().to_ascii_lowercase());
+        }
+    }
+
+    valores.retain(|valor| !valor.is_empty());
+    valores
+}
+
+/// Un vendedor sin accesos configurados conserva acceso a todos los módulos,
+/// igual que en el frontend. Con accesos definidos, basta con que coincida uno
+/// de los módulos aceptados por la ruta.
+fn permite_modulos(accesos: Option<&str>, requeridos: &[&str]) -> bool {
+    if requeridos.is_empty() {
+        return true;
+    }
+
+    let permitidos = parse_accesos(accesos);
+    if permitidos.is_empty() {
+        return true;
+    }
+
+    requeridos
+        .iter()
+        .any(|requerido| permitidos.iter().any(|modulo| modulo == requerido))
+}
+
+fn es_ruta_solo_codigo(metodo: &Method, path: &str) -> bool {
+    (metodo == Method::GET
+        && matches!(
+            path,
+            "/api/acceso" | "/api/company" | "/api/sellers/public" | "/api/caja/cajas"
+        ))
+        || (metodo == Method::POST && path == "/api/sellers/login")
+}
+
+/// Rutas administrativas que nunca se exponen por HTTP: el servidor las
+/// ejecuta localmente por IPC. Antes compartían el mismo `api_token` que una
+/// caja, permitiendo escalar privilegios desde un terminal.
+fn es_ruta_solo_servidor(metodo: &Method, path: &str) -> bool {
+    if path == "/api/sellers" && metodo == Method::POST {
+        return true;
+    }
+    if path.starts_with("/api/sellers/")
+        && !matches!(
+            path,
+            "/api/sellers/login" | "/api/sellers/public" | "/api/sellers/me"
+        )
+        && matches!(*metodo, Method::PUT | Method::DELETE)
+    {
+        return true;
+    }
+    if path == "/api/series" && metodo == Method::POST {
+        return true;
+    }
+    if path.starts_with("/api/series/") && matches!(*metodo, Method::PUT | Method::DELETE) {
+        return true;
+    }
+    if path.starts_with("/api/sedes/") && metodo == Method::PUT {
+        return true;
+    }
+    if path == "/api/caja/cajas" && metodo == Method::POST {
+        return true;
+    }
+    if path.starts_with("/api/caja/cajas/") && matches!(*metodo, Method::PUT | Method::DELETE) {
+        return true;
+    }
+    if path.starts_with("/api/caja/sesiones/") && metodo == Method::DELETE {
+        return true;
+    }
+    false
+}
+
+/// Módulos que autorizan una ruta HTTP. `None` significa que la ruta no está
+/// mapeada y se rechaza por defecto.
+fn modulos_para(metodo: &Method, path: &str) -> Option<&'static [&'static str]> {
+    if path == "/api/sellers" || path == "/api/sellers/me" || path.starts_with("/api/chat/") {
+        return Some(MOD_NINGUNO);
+    }
+    if path.starts_with("/api/customers") {
+        return Some(if metodo == Method::GET {
+            MOD_NINGUNO
+        } else {
+            MOD_VENTAS_CLIENTES
+        });
+    }
+    if path.starts_with("/api/factiliza/") {
+        return Some(MOD_VENTAS_CLIENTES);
+    }
+    if path.starts_with("/api/products") {
+        return Some(if metodo == Method::GET {
+            MOD_NINGUNO
+        } else {
+            MOD_PRODUCTOS
+        });
+    }
+    if path.starts_with("/api/purchases") {
+        return Some(MOD_COMPRAS);
+    }
+    if path.starts_with("/api/inventory") {
+        return Some(MOD_INVENTARIO);
+    }
+    if path.starts_with("/api/drafts") {
+        return Some(MOD_VENTAS);
+    }
+    if path == "/api/vouchers" {
+        return Some(if metodo == Method::POST {
+            MOD_VENTAS
+        } else {
+            MOD_COMPROBANTES
+        });
+    }
+    if path == "/api/vouchers/preview_hash" || path.starts_with("/api/vouchers/next_correlativo/") {
+        return Some(MOD_VENTAS);
+    }
+    if path.starts_with("/api/vouchers/") && path.ends_with("/detalles") {
+        return Some(MOD_VENTAS_COMPROBANTES);
+    }
+    if path.starts_with("/api/vouchers/")
+        || path.starts_with("/api/cuotas/")
+        || path.starts_with("/api/pagos/")
+    {
+        return Some(MOD_VENTAS_COMPROBANTES);
+    }
+    if path == "/api/caja/activa" {
+        return Some(MOD_NINGUNO);
+    }
+    if path == "/api/caja/abrir"
+        || path == "/api/caja/cerrar"
+        || path == "/api/caja/movimientos"
+        || path.starts_with("/api/caja/movimientos/")
+    {
+        return Some(MOD_VENTAS_CAJA);
+    }
+    if path == "/api/caja/sesiones" {
+        return Some(MOD_CAJA_REPORTES);
+    }
+    if path.starts_with("/api/caja/") {
+        return Some(MOD_CAJA);
+    }
+
+    const CATALOGOS: &[&str] = &[
+        "/api/monedas",
+        "/api/unidades",
+        "/api/sedes",
+        "/api/afectaciones/",
+        "/api/tipos_",
+        "/api/ubigeos",
+        "/api/series",
+    ];
+    if CATALOGOS
+        .iter()
+        .any(|prefijo| path == *prefijo || path.starts_with(prefijo))
+    {
+        return Some(MOD_NINGUNO);
+    }
+
+    None
+}
+
+async fn validar_sesion_http(
+    app: &AppHandle,
+    token: &str,
+) -> Result<Option<SessionVendedor>, String> {
+    let app = app.clone();
+    let token = token.to_string();
+    tokio::task::spawn_blocking(move || {
+        let app_state = app.state::<AppState>();
+        let db_guard = app_state.db.lock().map_err(|e| e.to_string())?;
+        let db = db_guard
+            .as_ref()
+            .ok_or_else(|| "Database not initialized".to_string())?;
+        core_validar_sesion_vendedor(db, &token)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Middleware dedicado de autorización por vendedor.
+///
+/// El `api_token` compartido solo identifica a la red. Este middleware exige
+/// además una sesión emitida en el login y valida los permisos del vendedor
+/// según el módulo al que pertenece la ruta.
+async fn exigir_autorizacion(
+    State(state): State<ApiState>,
+    mut request: Request,
+    next: Next,
+) -> Result<Response, Response> {
+    if request.method() == Method::OPTIONS {
+        return Ok(next.run(request).await);
+    }
+
+    let metodo = request.method().clone();
+    let path = request.uri().path().to_string();
+
+    if es_ruta_solo_codigo(&metodo, &path) {
+        return Ok(next.run(request).await);
+    }
+
+    if es_ruta_solo_servidor(&metodo, &path) {
+        return Err((StatusCode::FORBIDDEN, "operacion_solo_servidor").into_response());
+    }
+
+    let token = request
+        .headers()
+        .get(SESSION_HEADER)
+        .and_then(|valor| valor.to_str().ok())
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string();
+
+    if token.is_empty() {
+        return Err((StatusCode::UNAUTHORIZED, "sesion_vendedor_invalida").into_response());
+    }
+
+    let sesion = match validar_sesion_http(&state.app, &token).await {
+        Ok(Some(sesion)) => sesion,
+        Ok(None) => {
+            return Err((StatusCode::UNAUTHORIZED, "sesion_vendedor_invalida").into_response());
+        }
+        Err(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR.into_response()),
+    };
+
+    let Some(modulos) = modulos_para(&metodo, &path) else {
+        return Err((StatusCode::FORBIDDEN, "ruta_no_autorizada").into_response());
+    };
+
+    if !permite_modulos(sesion.accesos.as_deref(), modulos) {
+        return Err((StatusCode::FORBIDDEN, "permiso_modulo_denegado").into_response());
+    }
+
+    request.extensions_mut().insert(sesion);
+    Ok(next.run(request).await)
+}
+
+/// Orígenes que pueden consumir la API y abrir el WebSocket: la propia app
+/// Tauri y el servidor de desarrollo de Vite. Cualquier otra página web abierta
+/// en la red no recibe permiso CORS ni puede completar el handshake.
+const ORIGENES_PERMITIDOS: [&str; 8] = [
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    // Algunos webviews tratan el esquema `tauri://` como origen opaco.
+    "null",
+    "http://localhost:1420",
+    "http://127.0.0.1:1420",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+];
+
+fn origen_permitido(origen: &str) -> bool {
+    ORIGENES_PERMITIDOS.contains(&origen)
+}
+
 fn origenes_permitidos() -> Vec<HeaderValue> {
-    [
-        "tauri://localhost",
-        "http://tauri.localhost",
-        "https://tauri.localhost",
-        // Algunos webviews tratan el esquema `tauri://` como origen opaco.
-        "null",
-        "http://localhost:1420",
-        "http://127.0.0.1:1420",
-    ]
-    .iter()
-    .filter_map(|origen| HeaderValue::from_str(origen).ok())
-    .collect()
+    ORIGENES_PERMITIDOS
+        .iter()
+        .filter_map(|origen| HeaderValue::from_str(origen).ok())
+        .collect()
 }
 
 pub fn build_router(app: AppHandle) -> Router {
@@ -139,7 +426,11 @@ pub fn build_router(app: AppHandle) -> Router {
             Method::DELETE,
             Method::OPTIONS,
         ])
-        .allow_headers([header::CONTENT_TYPE, HeaderName::from_static(TOKEN_HEADER)]);
+        .allow_headers([
+            header::CONTENT_TYPE,
+            HeaderName::from_static(TOKEN_HEADER),
+            HeaderName::from_static(SESSION_HEADER),
+        ]);
 
     let estado = ApiState { app };
 
@@ -150,6 +441,8 @@ pub fn build_router(app: AppHandle) -> Router {
             put(update_customer).delete(delete_customer),
         )
         .route("/api/sellers", get(get_sellers).post(create_seller))
+        .route("/api/sellers/public", get(get_public_sellers_api))
+        .route("/api/sellers/me", get(get_seller_me_api))
         .route("/api/sellers/login", post(login_seller))
         .route("/api/sellers/:id", put(update_seller).delete(delete_seller))
         .route(
@@ -249,12 +542,20 @@ pub fn build_router(app: AppHandle) -> Router {
         .route("/api/company", get(get_company_api))
         // Consulta de DNI/RUC/CE. El token de Factiliza vive solo en el servidor.
         .route("/api/factiliza/:tipo/:numero", get(lookup_documento_api))
+        // La autorización por vendedor corre dentro del código de acceso: el
+        // token de red se valida primero y la sesión/módulo después.
+        .route_layer(middleware::from_fn_with_state(
+            estado.clone(),
+            exigir_autorizacion,
+        ))
         .route_layer(middleware::from_fn_with_state(estado.clone(), exigir_token));
 
     Router::new()
         // `/api/salud` queda abierta: solo identifica al servidor y permite a
         // las cajas descubrirlo antes de pedirles el código de acceso.
         .route("/api/salud", get(get_salud))
+        // WebSocket global. Valida token y Origin antes de hacer el upgrade.
+        .route("/ws", get(realtime_ws))
         .merge(protegidas)
         .with_state(estado)
         .layer(cors)
@@ -321,7 +622,6 @@ async fn lookup_documento_api(
 
 #[derive(Deserialize)]
 struct ChatQuery {
-    usuario: String,
     #[serde(default)]
     desde_id: i64,
 }
@@ -329,9 +629,11 @@ struct ChatQuery {
 async fn get_chat_mensajes_api(
     state: State<ApiState>,
     Query(query): Query<ChatQuery>,
+    Extension(sesion): Extension<SessionVendedor>,
 ) -> Result<Json<Vec<MensajeChat>>, (StatusCode, String)> {
+    let usuario = sesion.usuario;
     let mensajes = run_db_task(state, move |db| {
-        core_get_mensajes(db, query.usuario, query.desde_id)
+        core_get_mensajes(db, usuario, query.desde_id)
     })
     .await?;
     Ok(Json(mensajes))
@@ -339,10 +641,188 @@ async fn get_chat_mensajes_api(
 
 async fn enviar_mensaje_chat_api(
     state: State<ApiState>,
-    Json(payload): Json<CrearMensajeChat>,
+    Extension(sesion): Extension<SessionVendedor>,
+    Json(mut payload): Json<CrearMensajeChat>,
 ) -> Result<Json<MensajeChat>, (StatusCode, String)> {
-    let mensaje = run_db_task(state, move |db| core_enviar_mensaje(db, payload)).await?;
+    payload.emisor = sesion.usuario;
+    let mensaje = run_db_task(state, move |db| core_enviar_y_publicar(db, payload)).await?;
     Ok(Json(mensaje))
+}
+
+#[derive(Deserialize)]
+struct WsQuery {
+    token: Option<String>,
+    usuario: Option<String>,
+    session: Option<String>,
+}
+
+/// Handshake del WebSocket global.
+///
+/// El token viaja por query string porque el navegador no permite agregar
+/// cabeceras personalizadas al handshake. Se valida antes del `on_upgrade`.
+/// Las cajas deben presentar además la sesión del vendedor; solo las conexiones
+/// locales del propio servidor pueden usar el canal sin sesión.
+async fn realtime_ws(
+    State(state): State<ApiState>,
+    Query(query): Query<WsQuery>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Result<Response, StatusCode> {
+    let origen = headers
+        .get(header::ORIGIN)
+        .and_then(|valor| valor.to_str().ok())
+        .unwrap_or("");
+
+    if !origen_permitido(origen) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    let esperado = crate::config::load_config(&state.app)
+        .api_token
+        .unwrap_or_default();
+
+    if crate::config::normalizar_token(&esperado).is_empty() {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    let recibido = query.token.as_deref().unwrap_or("");
+    if !crate::config::token_coincide(&esperado, recibido) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
+    let mut usuario: String = query
+        .usuario
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(120)
+        .collect();
+
+    let sesion_query = query
+        .session
+        .as_deref()
+        .map(str::trim)
+        .filter(|token| !token.is_empty());
+
+    if let Some(token_sesion) = sesion_query {
+        match validar_sesion_http(&state.app, token_sesion).await {
+            Ok(Some(sesion)) => usuario = sesion.usuario,
+            Ok(None) => return Err(StatusCode::UNAUTHORIZED),
+            Err(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
+        }
+    } else if !addr.ip().is_loopback() {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
+    let usuario = if usuario.is_empty() {
+        "Administrador".to_string()
+    } else {
+        usuario
+    };
+
+    Ok(ws
+        .max_message_size(64 * 1024)
+        .max_frame_size(64 * 1024)
+        .on_upgrade(move |socket| atender_socket(socket, usuario)))
+}
+
+/// Bucle de una conexión WebSocket.
+///
+/// Filtra los eventos de chat por destinatario para no enviar mensajes
+/// privados a otras cajas. Los demás topics son globales.
+async fn atender_socket(mut socket: WebSocket, usuario: String) {
+    let mut eventos = crate::realtime::hub().subscribe();
+    let mut latido = tokio::time::interval(Duration::from_secs(20));
+    latido.tick().await;
+
+    let mut ultimo_pong = Instant::now();
+    let mut inicio_ventana = Instant::now();
+    let mut mensajes_ventana = 0u32;
+
+    loop {
+        tokio::select! {
+            evento = eventos.recv() => {
+                match evento {
+                    Ok(evento) => {
+                        if evento.topic == "chat.mensaje" {
+                            let destino = evento.payload.get("destino").and_then(|v| v.as_str()).unwrap_or("");
+                            let emisor = evento.payload.get("emisor").and_then(|v| v.as_str()).unwrap_or("");
+                            if destino != "todos" && destino != usuario && emisor != usuario {
+                                continue;
+                            }
+                        }
+
+                        let texto = match serde_json::to_string(&evento) {
+                            Ok(texto) => texto,
+                            Err(_) => continue,
+                        };
+
+                        if socket.send(Message::Text(texto)).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(RecvError::Lagged(perdidos)) => {
+                        let aviso = serde_json::json!({
+                            "topic": "system.resync",
+                            "payload": { "perdidos": perdidos }
+                        });
+                        if socket.send(Message::Text(aviso.to_string())).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(RecvError::Closed) => break,
+                }
+            }
+            mensaje = socket.recv() => {
+                match mensaje {
+                    Some(Ok(Message::Text(texto))) => {
+                        if inicio_ventana.elapsed() >= Duration::from_secs(60) {
+                            inicio_ventana = Instant::now();
+                            mensajes_ventana = 0;
+                        }
+
+                        let es_pong = serde_json::from_str::<serde_json::Value>(&texto)
+                            .ok()
+                            .and_then(|valor| valor.get("topic").and_then(|v| v.as_str()).map(str::to_string))
+                            .as_deref()
+                            == Some("system.pong");
+
+                        if es_pong {
+                            ultimo_pong = Instant::now();
+                            continue;
+                        }
+
+                        mensajes_ventana += 1;
+                        if mensajes_ventana > 60 {
+                            break;
+                        }
+                    }
+                    Some(Ok(Message::Pong(_))) => ultimo_pong = Instant::now(),
+                    Some(Ok(Message::Close(_))) | None => break,
+                    Some(Err(_)) => break,
+                    _ => {}
+                }
+            }
+            _ = latido.tick() => {
+                if ultimo_pong.elapsed() > Duration::from_secs(70) {
+                    break;
+                }
+
+                if socket.send(Message::Ping(Vec::new())).await.is_err() {
+                    break;
+                }
+
+                let ping = serde_json::json!({
+                    "topic": "system.ping",
+                    "payload": {}
+                });
+                if socket.send(Message::Text(ping.to_string())).await.is_err() {
+                    break;
+                }
+            }
+        }
+    }
 }
 
 pub fn spawn_server(app: AppHandle) {
@@ -358,7 +838,12 @@ pub fn spawn_server(app: AppHandle) {
                 emit::info(&app, "api", &msg);
                 log::info!("Axum server listening on {}", addr);
                 let router = build_router(app.clone());
-                if let Err(e) = axum::serve(listener, router).await {
+                if let Err(e) = axum::serve(
+                    listener,
+                    router.into_make_service_with_connect_info::<SocketAddr>(),
+                )
+                .await
+                {
                     let err_msg = format!("Error en el servidor local: {}", e);
                     emit::error(&app, "api", &err_msg);
                     log::error!("Axum server error: {}", e);
@@ -447,16 +932,37 @@ async fn delete_customer(
 
 // --- Sellers handlers ---
 
-async fn get_sellers(state: State<ApiState>) -> Result<Json<Vec<Seller>>, (StatusCode, String)> {
-    let sellers = run_db_task(state, core_get_sellers).await?;
+async fn get_sellers(
+    state: State<ApiState>,
+) -> Result<Json<Vec<PublicSeller>>, (StatusCode, String)> {
+    let sellers = run_db_task(state, core_get_public_sellers).await?;
     Ok(Json(sellers))
+}
+
+async fn get_public_sellers_api(
+    state: State<ApiState>,
+) -> Result<Json<Vec<PublicSeller>>, (StatusCode, String)> {
+    let sellers = run_db_task(state, core_get_public_sellers).await?;
+    Ok(Json(sellers))
+}
+
+async fn get_seller_me_api(
+    state: State<ApiState>,
+    Extension(sesion): Extension<SessionVendedor>,
+) -> Result<Json<crate::models::sellers::Seller>, (StatusCode, String)> {
+    let id = sesion.vendedor_id;
+    let seller = run_db_task(state, move |db| core_get_seller_by_id(db, id)).await?;
+    seller.map(Json).ok_or((
+        StatusCode::UNAUTHORIZED,
+        "sesion_vendedor_invalida".to_string(),
+    ))
 }
 
 async fn create_seller(
     state: State<ApiState>,
     Json(payload): Json<CreateSellerPayload>,
 ) -> Result<Json<Seller>, (StatusCode, String)> {
-    let device_id = crate::db::device_key(&state.app);
+    let device_id = crate::db::current_device_key();
     let seller = run_db_task(state, move |db| core_create_seller(db, payload, &device_id)).await?;
     Ok(Json(seller))
 }
@@ -466,7 +972,7 @@ async fn update_seller(
     Path(id): Path<i64>,
     Json(payload): Json<UpdateSellerPayload>,
 ) -> Result<Json<Seller>, (StatusCode, String)> {
-    let device_id = crate::db::device_key(&state.app);
+    let device_id = crate::db::current_device_key();
     let seller = run_db_task(state, move |db| {
         core_update_seller(db, id, payload, &device_id)
     })
@@ -485,10 +991,13 @@ async fn delete_seller(
 async fn login_seller(
     state: State<ApiState>,
     Json(payload): Json<LoginSellerPayload>,
-) -> Result<Json<Seller>, (StatusCode, String)> {
-    let device_id = crate::db::device_key(&state.app);
-    let seller = run_db_task(state, move |db| core_login_seller(db, payload, &device_id)).await?;
-    Ok(Json(seller))
+) -> Result<Json<LoginSellerResponse>, (StatusCode, String)> {
+    let device_id = crate::db::current_device_key();
+    let respuesta = run_db_task(state, move |db| {
+        core_login_seller_con_sesion(db, payload, &device_id)
+    })
+    .await?;
+    Ok(Json(respuesta))
 }
 
 // --- Products handlers ---
@@ -914,7 +1423,10 @@ async fn get_borradores_api(
     state: State<ApiState>,
     Query(query): Query<BorradoresQuery>,
 ) -> Result<Json<Vec<Borrador>>, (StatusCode, String)> {
-    let borradores = run_db_task(state, move |db| core_get_borradores(db, query.tipo, query.estado)).await?;
+    let borradores = run_db_task(state, move |db| {
+        core_get_borradores(db, query.tipo, query.estado)
+    })
+    .await?;
     Ok(Json(borradores))
 }
 
@@ -963,4 +1475,57 @@ async fn convertir_borrador_api(
 ) -> Result<StatusCode, (StatusCode, String)> {
     run_db_task_mut(state, move |db| core_convertir_borrador_a_comprobante(db, id, payload.comprobante_id)).await?;
     Ok(StatusCode::OK)
+}
+
+#[cfg(test)]
+mod auth_tests {
+    use super::*;
+
+    #[test]
+    fn rutas_publicas_y_administrativas() {
+        assert!(es_ruta_solo_codigo(&Method::POST, "/api/sellers/login"));
+        assert!(es_ruta_solo_codigo(&Method::GET, "/api/sellers/public"));
+        assert!(es_ruta_solo_codigo(&Method::GET, "/api/company"));
+        assert!(es_ruta_solo_codigo(&Method::GET, "/api/caja/cajas"));
+        assert!(!es_ruta_solo_codigo(&Method::GET, "/api/sellers"));
+        assert!(!es_ruta_solo_codigo(&Method::GET, "/api/customers"));
+
+        assert!(es_ruta_solo_servidor(&Method::POST, "/api/sellers"));
+        assert!(es_ruta_solo_servidor(&Method::PUT, "/api/sellers/2"));
+        assert!(es_ruta_solo_servidor(&Method::DELETE, "/api/sellers/2"));
+        assert!(es_ruta_solo_servidor(
+            &Method::DELETE,
+            "/api/caja/sesiones/5"
+        ));
+        assert!(es_ruta_solo_servidor(&Method::PUT, "/api/series/3"));
+        assert!(!es_ruta_solo_servidor(&Method::GET, "/api/sellers"));
+        assert!(!es_ruta_solo_servidor(&Method::GET, "/api/sellers/me"));
+    }
+
+    #[test]
+    fn permisos_por_modulo_y_compatibilidad() {
+        assert!(permite_modulos(Some("sales,customers"), MOD_VENTAS));
+        assert!(!permite_modulos(Some("sales"), MOD_COMPROBANTES));
+        assert!(permite_modulos(None, MOD_CAJA));
+        assert!(permite_modulos(Some(""), MOD_PRODUCTOS));
+        assert!(permite_modulos(Some(r#"["sales","customers"]"#), MOD_VENTAS_CLIENTES));
+
+        assert_eq!(
+            modulos_para(&Method::POST, "/api/vouchers"),
+            Some(MOD_VENTAS)
+        );
+        assert_eq!(
+            modulos_para(&Method::GET, "/api/vouchers"),
+            Some(MOD_COMPROBANTES)
+        );
+        assert_eq!(
+            modulos_para(&Method::GET, "/api/customers"),
+            Some(MOD_NINGUNO)
+        );
+        assert_eq!(
+            modulos_para(&Method::POST, "/api/customers"),
+            Some(MOD_VENTAS_CLIENTES)
+        );
+        assert_eq!(modulos_para(&Method::GET, "/api/desconocida"), None);
+    }
 }

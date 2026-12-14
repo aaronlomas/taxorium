@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { invoke } from '@tauri-apps/api/core';
-	import { save } from '@tauri-apps/plugin-dialog';
 	import { IconDownload, IconFileZip, IconShieldCheck } from '@tabler/icons-svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import { taxoLog } from '$lib/features/taxoLog';
@@ -16,15 +15,9 @@
 		savedPath = null;
 
 		try {
-			const target = await save({
-				title: 'Guardar diagnóstico',
-				defaultPath: 'diagnostico-taxorium.zip',
-				filters: [{ name: 'ZIP', extensions: ['zip'] }]
-			});
-
-			if (!target) return;
-
-			const saved = await invoke<string>('export_diagnostics', { targetPath: target });
+			// El diálogo nativo de guardado se abre en Rust para evitar que el
+			// frontend pueda solicitar escritura arbitraria por IPC.
+			const saved = await invoke<string>('export_diagnostics');
 			savedPath = saved;
 			taxoLog.info(`Diagnóstico exportado en: ${saved}`, 'soporte', {
 				layer: 'svelte_ui',
@@ -32,6 +25,7 @@
 			});
 		} catch (e) {
 			const message = e instanceof Error ? e.message : String(e);
+			if (message === 'Cancelado') return;
 			error = message;
 			taxoLog.error(`Error al exportar el diagnóstico: ${message}`, 'soporte', {
 				layer: 'svelte_ui',

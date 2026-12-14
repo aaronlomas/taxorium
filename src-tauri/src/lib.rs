@@ -5,11 +5,14 @@ mod config;
 mod db;
 mod emit;
 mod factiliza;
+mod license;
 mod logging;
 mod models;
 mod printing;
+mod realtime;
 mod red;
 pub mod sunat;
+mod sunat_creds;
 pub mod validaciones;
 pub mod xml_builder;
 use std::sync::Mutex;
@@ -20,8 +23,8 @@ pub struct AppState {
 }
 
 #[tauri::command]
-fn get_device_id(app: AppHandle) -> String {
-    db::device_key(&app)
+fn get_device_id() -> String {
+    db::license_device_id()
 }
 
 /// Datos reales del sistema para el diálogo "Acerca de Taxorium".
@@ -92,6 +95,7 @@ pub fn run() {
             factiliza::factiliza_token_configurado,
             factiliza::guardar_factiliza_token,
             factiliza::lookup_documento,
+            license::verificar_lease_licencia,
             red::descubrir_servidores,
             red::probar_servidor,
             init_server_db,
@@ -108,6 +112,7 @@ pub fn run() {
             models::sellers::update_seller,
             models::sellers::delete_seller,
             models::sellers::login_seller,
+            models::sellers::get_public_sellers,
             models::sellers::get_seller_password,
             models::chat::enviar_mensaje_chat,
             models::chat::get_chat_mensajes,
@@ -156,6 +161,7 @@ pub fn run() {
             sunat::enviar_a_sunat,
             sunat::firmar_factura_sunat,
             sunat::descargar_documento_sunat,
+            sunat_creds::guardar_credenciales_sunat,
             sunat::anular_voucher,
             sunat::enviar_baja_sunat,
             sunat::consultar_baja_sunat,
@@ -191,9 +197,6 @@ pub fn run() {
             backup::importar_copia_seguridad
         ])
         .setup(|app| {
-            // Resolver (y persistir) la clave del equipo una sola vez al arrancar.
-            let _device_key = db::device_key(app.handle());
-
             let mut node_config = config::load_config(app.handle());
 
             // Los servidores actualizados desde una versión sin código de

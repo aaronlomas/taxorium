@@ -34,14 +34,6 @@ export const MOTIVOS_NOTA_DEBITO = [
 ];
 
 export interface EmitirNotaCreditoPayload {
-	ruc: string;
-	usuario_sol: string;
-	clave_sol: string;
-	client_id: string;
-	client_secret: string;
-	ambiente: 'beta' | 'produccion';
-	p12_bytes: number[];
-	p12_password: string;
 	voucher_id: number;
 	serie_nota: string;
 	tipo_nota: string;
@@ -50,14 +42,6 @@ export interface EmitirNotaCreditoPayload {
 }
 
 export interface EmitirNotaDebitoPayload {
-	ruc: string;
-	usuario_sol: string;
-	clave_sol: string;
-	client_id: string;
-	client_secret: string;
-	ambiente: 'beta' | 'produccion';
-	p12_bytes: number[];
-	p12_password: string;
 	voucher_id: number;
 	serie_nota: string;
 	tipo_nota: string;

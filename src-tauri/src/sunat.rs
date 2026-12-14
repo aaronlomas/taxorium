@@ -2,7 +2,7 @@ use base64::{engine::general_purpose, Engine as _};
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use std::io::{Cursor, Read, Write};
-use tauri::State;
+use tauri::{AppHandle, State};
 use zip::CompressionMethod;
 use zip::ZipArchive;
 use zip::ZipWriter;
@@ -148,6 +148,31 @@ pub struct CredencialesSunat {
     pub clave_sol: String,
     pub client_id: String, // Ya no se usa para SOAP, pero lo mantenemos por compatibilidad de struct
     pub client_secret: String,
+}
+
+/// Carga credenciales SOL y ambiente desde el llavero del backend.
+fn cargar_credenciales_sunat() -> Result<(CredencialesSunat, AmbienteSunat), String> {
+    let secret = crate::sunat_creds::leer_sunat_secrets()?;
+    let ambiente = if secret.ambiente.trim().eq_ignore_ascii_case("produccion") {
+        AmbienteSunat::Produccion
+    } else {
+        AmbienteSunat::Beta
+    };
+    Ok((
+        CredencialesSunat {
+            ruc: secret.ruc,
+            usuario_sol: secret.usuario_sol,
+            clave_sol: secret.clave_sol,
+            client_id: secret.client_id,
+            client_secret: secret.client_secret,
+        },
+        ambiente,
+    ))
+}
+
+/// Lee el `.p12` y su contraseña desde la configuración local del backend.
+fn cargar_certificado_sunat(app: &AppHandle) -> Result<(Vec<u8>, String), String> {
+    crate::models::vouchers::leer_certificado_local(app)
 }
 
 /// Resultado del CDR (Constancia de Recepción) devuelto por SUNAT
@@ -351,16 +376,10 @@ fn extraer_texto_etiqueta(xml: &str, local_name: &str) -> Option<String> {
 // COMANDO TAURI: enviar_a_sunat
 // =============================================================================
 
-/// Payload recibido desde el frontend para enviar un comprobante a SUNAT
+/// Payload recibido desde el frontend para enviar un comprobante a SUNAT.
+/// Las credenciales SOL y el ambiente se leen del almacenamiento seguro en Rust.
 #[derive(Debug, Deserialize)]
 pub struct EnviarSunatPayload {
-    pub ruc: String,
-    pub usuario_sol: String,
-    pub clave_sol: String,
-    pub client_id: String,
-    pub client_secret: String,
-    /// "beta" | "produccion"
-    pub ambiente: String,
     pub voucher_id: i64,
 }
 
@@ -390,19 +409,8 @@ pub async fn enviar_a_sunat(
     payload: EnviarSunatPayload,
     db_state: State<'_, crate::AppState>,
 ) -> Result<CdrSunat, String> {
-    let ambiente = if payload.ambiente == "produccion" {
-        AmbienteSunat::Produccion
-    } else {
-        AmbienteSunat::Beta
-    };
-
-    let creds = CredencialesSunat {
-        ruc: payload.ruc.clone(),
-        usuario_sol: payload.usuario_sol,
-        clave_sol: payload.clave_sol,
-        client_id: payload.client_id,
-        client_secret: payload.client_secret,
-    };
+    let (creds, ambiente) = cargar_credenciales_sunat()?;
+    let ruc = creds.ruc.clone();
 
     let xml_firmado: String = {
         let mut db_guard = db_state
@@ -450,7 +458,7 @@ pub async fn enviar_a_sunat(
     let cdr = enviar_comprobante_sunat(
         &creds,
         ambiente,
-        &payload.ruc,
+        &ruc,
         &tipo_doc,
         &serie,
         &correlativo,
@@ -666,19 +674,10 @@ pub struct DocBaja {
     pub motivo: String,
 }
 
-/// Payload para el comando `enviar_baja_sunat`.
+/// Payload para el comando `enviar_baja_sunat`. Las credenciales SOL y el
+/// certificado se leen del almacenamiento seguro del backend.
 #[derive(Debug, Deserialize)]
 pub struct EnviarBajaPayload {
-    pub ruc: String,
-    pub usuario_sol: String,
-    pub clave_sol: String,
-    pub client_id: String,
-    pub client_secret: String,
-    /// "beta" | "produccion"
-    pub ambiente: String,
-    /// Credenciales del certificado .p12 para firmar.
-    pub p12_bytes: Vec<u8>,
-    pub p12_password: String,
     /// ID del comprobante en la BD local.
     pub voucher_id: i64,
     /// Motivo libre de anulación.
@@ -707,11 +706,6 @@ pub struct ResultadoBaja {
 /// Payload para el comando `consultar_baja_sunat`.
 #[derive(Debug, Deserialize)]
 pub struct ConsultarBajaPayload {
-    pub ruc: String,
-    pub usuario_sol: String,
-    pub clave_sol: String,
-    /// "beta" | "produccion"
-    pub ambiente: String,
     /// ID del comprobante en la BD local.
     pub voucher_id: i64,
 }
@@ -1209,19 +1203,7 @@ pub async fn consultar_baja_sunat(
     payload: ConsultarBajaPayload,
     db_state: State<'_, crate::AppState>,
 ) -> Result<ResultadoBaja, String> {
-    let ambiente = if payload.ambiente == "produccion" {
-        AmbienteSunat::Produccion
-    } else {
-        AmbienteSunat::Beta
-    };
-
-    let creds = CredencialesSunat {
-        ruc: payload.ruc,
-        usuario_sol: payload.usuario_sol,
-        clave_sol: payload.clave_sol,
-        client_id: String::new(),
-        client_secret: String::new(),
-    };
+    let (creds, ambiente) = cargar_credenciales_sunat()?;
 
     let (ticket, id_baja) = {
         let mut db_guard = db_state
@@ -1265,6 +1247,7 @@ pub async fn consultar_baja_sunat(
 /// espera el ticket y actualiza el estado del comprobante en la BD.
 #[tauri::command]
 pub async fn enviar_baja_sunat(
+    app: AppHandle,
     payload: EnviarBajaPayload,
     db_state: State<'_, crate::AppState>,
 ) -> Result<ResultadoBaja, String> {
@@ -1274,19 +1257,9 @@ pub async fn enviar_baja_sunat(
         return Err("El motivo de anulación no puede estar vacío.".to_string());
     }
 
-    let ambiente = if payload.ambiente == "produccion" {
-        AmbienteSunat::Produccion
-    } else {
-        AmbienteSunat::Beta
-    };
-
-    let creds = CredencialesSunat {
-        ruc: payload.ruc.clone(),
-        usuario_sol: payload.usuario_sol.clone(),
-        clave_sol: payload.clave_sol.clone(),
-        client_id: payload.client_id.clone(),
-        client_secret: payload.client_secret.clone(),
-    };
+    let (creds, ambiente) = cargar_credenciales_sunat()?;
+    let (p12_bytes, p12_password) = cargar_certificado_sunat(&app)?;
+    let ruc = creds.ruc.clone();
 
     // 1. Leer el comprobante de la BD
     let (numero_comprobante, fecha_emision_str) = {
@@ -1425,16 +1398,15 @@ pub async fn enviar_baja_sunat(
         &id_baja,
         &fecha_ref,
         &hoy,
-        &payload.ruc,
+        &ruc,
         &payload.emisor_razon_social,
         &[doc_baja],
-        &payload.p12_bytes,
-        &payload.p12_password,
+        &p12_bytes,
+        &p12_password,
     )?;
 
     // 5. Enviar via sendSummary → obtener ticket
-    let ticket =
-        enviar_summary_sunat(&creds, ambiente, &payload.ruc, &id_baja, &xml_firmado).await?;
+    let ticket = enviar_summary_sunat(&creds, ambiente, &ruc, &id_baja, &xml_firmado).await?;
 
     // 6. Persistir el ticket antes de consultar: si la consulta se corta, la baja
     // queda recuperable con `consultar_baja_sunat` sin reenviar el resumen.
@@ -1700,14 +1672,6 @@ fn parsear_xml_para_nota_credito(xml: &str) -> Result<DatosXmlNota, String> {
 
 #[derive(Debug, Deserialize)]
 pub struct EmitirNotaCreditoPayload {
-    pub ruc: String,
-    pub usuario_sol: String,
-    pub clave_sol: String,
-    pub client_id: String,
-    pub client_secret: String,
-    pub ambiente: String,
-    pub p12_bytes: Vec<u8>,
-    pub p12_password: String,
     pub voucher_id: i64,
     pub serie_nota: String,
     pub tipo_nota: String,
@@ -1727,6 +1691,7 @@ pub struct ResumenNotaCredito {
 /// Emite una Nota de Crédito electrónica (UBL 2.1) ante SUNAT para anular un comprobante (Factura o Boleta).
 #[tauri::command]
 pub async fn emitir_nota_credito_anulacion(
+    app: AppHandle,
     payload: EmitirNotaCreditoPayload,
     db_state: State<'_, crate::AppState>,
 ) -> Result<ResumenNotaCredito, String> {
@@ -1736,19 +1701,9 @@ pub async fn emitir_nota_credito_anulacion(
     };
     use criptor::{parse_pkcs12, sign_hash_with_key};
 
-    let ambiente = if payload.ambiente == "produccion" {
-        AmbienteSunat::Produccion
-    } else {
-        AmbienteSunat::Beta
-    };
-
-    let creds = CredencialesSunat {
-        ruc: payload.ruc.clone(),
-        usuario_sol: payload.usuario_sol,
-        clave_sol: payload.clave_sol,
-        client_id: payload.client_id,
-        client_secret: payload.client_secret,
-    };
+    let (creds, ambiente) = cargar_credenciales_sunat()?;
+    let (p12_bytes, p12_password) = cargar_certificado_sunat(&app)?;
+    let ruc = creds.ruc.clone();
 
     // 1. Obtener comprobante original de la BD
     let (orig_numero, orig_xml) = {
@@ -1852,7 +1807,7 @@ pub async fn emitir_nota_credito_anulacion(
         tipo_operacion: "0101".to_string(),
         moneda: datos_xml.moneda,
         tipo_cambio: datos_xml.tipo_cambio,
-        emisor_ruc: payload.ruc.clone(),
+        emisor_ruc: ruc.clone(),
         emisor_razon_social: payload.emisor_razon_social.clone(),
         emisor_ubigeo: datos_xml.emisor_ubigeo,
         emisor_direccion: datos_xml.emisor_direccion,
@@ -1875,7 +1830,7 @@ pub async fn emitir_nota_credito_anulacion(
     let c14n_xml = canonicalize_xml(&raw_xml)?;
     let hash_b64 = hash_xml_sha256(&c14n_xml);
 
-    let (cert_info, private_key) = parse_pkcs12(&payload.p12_bytes, &payload.p12_password)
+    let (cert_info, private_key) = parse_pkcs12(&p12_bytes, &p12_password)
         .map_err(|e| format!("Error procesando el certificado: {}", e))?;
 
     if !cert_info.is_valid_now() {
@@ -1906,7 +1861,7 @@ pub async fn emitir_nota_credito_anulacion(
     let cdr = enviar_comprobante_sunat(
         &creds,
         ambiente,
-        &payload.ruc,
+        &ruc,
         "07",
         &serie_nota,
         &correlativo_str,
@@ -2002,14 +1957,6 @@ pub async fn emitir_nota_credito_anulacion(
 
 #[derive(Debug, Deserialize)]
 pub struct EmitirNotaDebitoPayload {
-    pub ruc: String,
-    pub usuario_sol: String,
-    pub clave_sol: String,
-    pub client_id: String,
-    pub client_secret: String,
-    pub ambiente: String,
-    pub p12_bytes: Vec<u8>,
-    pub p12_password: String,
     pub voucher_id: i64,
     pub serie_nota: String,
     pub tipo_nota: String,
@@ -2032,6 +1979,7 @@ pub struct ResumenNotaDebito {
 /// o ajustar un comprobante (Factura o Boleta).
 #[tauri::command]
 pub async fn emitir_nota_debito(
+    app: AppHandle,
     payload: EmitirNotaDebitoPayload,
     db_state: State<'_, crate::AppState>,
 ) -> Result<ResumenNotaDebito, String> {
@@ -2041,19 +1989,9 @@ pub async fn emitir_nota_debito(
     };
     use criptor::{parse_pkcs12, sign_hash_with_key};
 
-    let ambiente = if payload.ambiente == "produccion" {
-        AmbienteSunat::Produccion
-    } else {
-        AmbienteSunat::Beta
-    };
-
-    let creds = CredencialesSunat {
-        ruc: payload.ruc.clone(),
-        usuario_sol: payload.usuario_sol,
-        clave_sol: payload.clave_sol,
-        client_id: payload.client_id,
-        client_secret: payload.client_secret,
-    };
+    let (creds, ambiente) = cargar_credenciales_sunat()?;
+    let (p12_bytes, p12_password) = cargar_certificado_sunat(&app)?;
+    let ruc = creds.ruc.clone();
 
     // 1. Obtener comprobante original de la BD
     let (orig_numero, orig_xml) = {
@@ -2178,7 +2116,7 @@ pub async fn emitir_nota_debito(
         tipo_operacion: "0101".to_string(),
         moneda: datos_xml.moneda,
         tipo_cambio: datos_xml.tipo_cambio,
-        emisor_ruc: payload.ruc.clone(),
+        emisor_ruc: ruc.clone(),
         emisor_razon_social: payload.emisor_razon_social.clone(),
         emisor_ubigeo: datos_xml.emisor_ubigeo,
         emisor_direccion: datos_xml.emisor_direccion,
@@ -2201,7 +2139,7 @@ pub async fn emitir_nota_debito(
     let c14n_xml = canonicalize_xml(&raw_xml)?;
     let hash_b64 = hash_xml_sha256(&c14n_xml);
 
-    let (cert_info, private_key) = parse_pkcs12(&payload.p12_bytes, &payload.p12_password)
+    let (cert_info, private_key) = parse_pkcs12(&p12_bytes, &p12_password)
         .map_err(|e| format!("Error procesando el certificado: {}", e))?;
 
     if !cert_info.is_valid_now() {
@@ -2232,7 +2170,7 @@ pub async fn emitir_nota_debito(
     let cdr = enviar_comprobante_sunat(
         &creds,
         ambiente,
-        &payload.ruc,
+        &ruc,
         "08",
         &serie_nota,
         &correlativo_str,
@@ -2305,12 +2243,12 @@ pub async fn emitir_nota_debito(
 /// Comando Tauri para firmar un XML (o su hash) con el certificado .p12
 #[tauri::command]
 pub fn firmar_factura_sunat(
-    p12_bytes: Vec<u8>,
-    p12_password: String,
+    app: AppHandle,
     hash_xml: Vec<u8>,
 ) -> Result<(String, String), String> {
     use criptor::{parse_pkcs12, sign_hash_with_key};
 
+    let (p12_bytes, p12_password) = cargar_certificado_sunat(&app)?;
     let (cert_info, private_key) =
         parse_pkcs12(&p12_bytes, &p12_password).map_err(|e| e.to_string())?;
 

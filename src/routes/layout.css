@@ -28,6 +28,7 @@
 	--color-brand-text-error: var(--txt-error);
 	--color-brand-text-warning: var(--txt-warning);
 	--color-brand-text-info: var(--txt-info);
+	--color-brand-text-success: var(--txt-success);
 	/* BORDER */
 	--color-brand-border: var(--bordr-p);
 	--color-brand-border-sky: var(--bordr-sky-p);
@@ -58,6 +59,7 @@
 	--txt-error: var(--color-red-300);
 	--txt-warning: var(--color-yellow-300);
 	--txt-info: var(--color-blue-300);
+  --txt-success: var(--color-emerald-400);
 	/* BORDER */
 	--bordr-p: var(--color-neutral-800);
 	--bordr-sky-p: var(--color-blue-400);
@@ -83,6 +85,7 @@
 	--txt-error: var(--color-red-600);
 	--txt-warning: var(--color-yellow-500);
 	--txt-info: var(--color-blue-500);
+  --txt-success: var(--color-emerald-400);
 	/* BORDER */
 	--bordr-p: #dddddd;
 	--bordr-sky-p: var(--color-blue-400);

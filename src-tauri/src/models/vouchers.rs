@@ -987,14 +987,9 @@ pub fn get_voucher_detalles(
 ///
 /// Los payloads antiguos que ya traen bytes se respetan para no romper
 /// compatibilidad.
-pub fn completar_certificado(
-    app: &AppHandle,
-    mut payload: CreateVoucherPayload,
-) -> Result<CreateVoucherPayload, String> {
-    if !payload.p12_bytes.is_empty() {
-        return Ok(payload);
-    }
-
+/// Lee el certificado `.p12` y su contraseña desde la configuración local del
+/// backend. Nunca deben venir del WebView en cada operación.
+pub fn leer_certificado_local(app: &AppHandle) -> Result<(Vec<u8>, String), String> {
     let config = crate::config::load_device_config(app);
     let ruta = config
         .get("certificado_path")
@@ -1006,9 +1001,21 @@ pub fn completar_certificado(
 
     let bytes = std::fs::read(ruta)
         .map_err(|e| format!("No se pudo leer el certificado digital ({ruta}): {e}"))?;
+    let password = config.get("clave_cert").cloned().unwrap_or_default();
+    Ok((bytes, password))
+}
 
+pub fn completar_certificado(
+    app: &AppHandle,
+    mut payload: CreateVoucherPayload,
+) -> Result<CreateVoucherPayload, String> {
+    if !payload.p12_bytes.is_empty() {
+        return Ok(payload);
+    }
+
+    let (bytes, password) = leer_certificado_local(app)?;
     payload.p12_bytes = bytes;
-    payload.p12_password = config.get("clave_cert").cloned().unwrap_or_default();
+    payload.p12_password = password;
     Ok(payload)
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { IconMinus, IconArrowBadgeUp, IconX, IconArrowBadgeDown } from '@tabler/icons-svelte';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
 	import { confirm as tauriConfirm, message as tauriMessage } from '@tauri-apps/plugin-dialog';
@@ -17,6 +18,7 @@
 	} from '$lib/components/core/primitives/navigation/menu-bar/MenuBar.svelte';
 	import { exportarCopiaSeguridad, importarCopiaSeguridad } from '$lib/features/backup';
 	import { taxorNotify } from '$lib/core/notify';
+	import BackupPassphraseModal from '$lib/components/ui/features/backup/BackupPassphraseModal.svelte';
 
 	const ventanaApp = getCurrentWindow();
 
@@ -24,8 +26,10 @@
 	let haySesion = $derived($isAuthenticated || !!$sellerAuth);
 	let esDueno = $derived($isAuthenticated && !!$currentUser?.id);
 	let backupBusy = $state(false);
+	let backupModalOpen = $state(false);
+	let backupMode = $state<'export' | 'import'>('export');
 
-	$effect(() => {
+	onMount(() => {
 		void info.init();
 	});
 
@@ -191,17 +195,8 @@
 			);
 			return;
 		}
-		backupBusy = true;
-		try {
-			const ruta = await exportarCopiaSeguridad(owner.id, owner.email ?? null);
-			taxorNotify.success(`Copia guardada en: ${ruta}`, 'Copia de seguridad');
-		} catch (e) {
-			if (String(e) !== 'Cancelado') {
-				taxorNotify.error(String(e), 'Error al generar copia');
-			}
-		} finally {
-			backupBusy = false;
-		}
+		backupMode = 'export';
+		backupModalOpen = true;
 	}
 
 	async function importarCopia() {
@@ -214,32 +209,52 @@
 			);
 			return;
 		}
+
+		const confirmado = await tauriConfirm(
+			'Importar una copia de seguridad reemplazará los datos locales actuales (comprobantes, clientes, productos, caja y configuración). ¿Deseas continuar?',
+			{
+				title: 'Importar copia de seguridad',
+				kind: 'warning',
+				okLabel: 'Sí, importar',
+				cancelLabel: 'Cancelar'
+			}
+		);
+		if (!confirmado) return;
+
+		backupMode = 'import';
+		backupModalOpen = true;
+	}
+
+	async function ejecutarBackupConFrase(passphrase: string) {
+		const owner = $currentUser;
+		if (!$isAuthenticated || !owner?.id) {
+			throw new Error('Solo el propietario autenticado puede gestionar copias de seguridad.');
+		}
+
 		backupBusy = true;
 		try {
-			const confirmado = await tauriConfirm(
-				'Importar una copia de seguridad reemplazará los datos locales actuales (comprobantes, clientes, productos, caja y configuración). ¿Deseas continuar?',
-				{
-					title: 'Importar copia de seguridad',
-					kind: 'warning',
-					okLabel: 'Sí, importar',
-					cancelLabel: 'Cancelar'
-				}
-			);
-			if (!confirmado) return;
-
-			const ruta = await importarCopiaSeguridad(owner.id);
-			await tauriMessage(
-				`Copia de seguridad restaurada desde:\n${ruta}\n\nLa aplicación se recargará para mostrar los datos restaurados.`,
-				{
-					title: 'Copia de seguridad restaurada',
-					kind: 'info'
-				}
-			);
-			window.location.reload();
+			if (backupMode === 'export') {
+				const ruta = await exportarCopiaSeguridad(owner.id, owner.email ?? null, passphrase);
+				taxorNotify.success(`Copia guardada en: ${ruta}`, 'Copia de seguridad');
+			} else {
+				const ruta = await importarCopiaSeguridad(owner.id, passphrase);
+				await tauriMessage(
+					`Copia de seguridad restaurada desde:\n${ruta}\n\nLa aplicación se recargará para mostrar los datos restaurados.`,
+					{
+						title: 'Copia de seguridad restaurada',
+						kind: 'info'
+					}
+				);
+				window.location.reload();
+			}
 		} catch (e) {
 			if (String(e) !== 'Cancelado') {
-				taxorNotify.error(String(e), 'Error al importar copia');
+				taxorNotify.error(
+					String(e),
+					backupMode === 'export' ? 'Error al generar copia' : 'Error al importar copia'
+				);
 			}
+			throw e;
 		} finally {
 			backupBusy = false;
 		}
@@ -301,3 +316,11 @@
 </div>
 
 <AboutModal isOpen={info.aboutOpen} onClose={() => info.cerrarAcercaDe()} />
+{#if backupModalOpen}
+	<BackupPassphraseModal
+		bind:isOpen={backupModalOpen}
+		onClose={() => (backupModalOpen = false)}
+		mode={backupMode}
+		onSubmit={ejecutarBackupConFrase}
+	/>
+{/if}

@@ -6,8 +6,6 @@
 	import { invoke } from '@tauri-apps/api/core';
 	import { get } from 'svelte/store';
 	import { tenantStore } from '$lib/features/tenant';
-	import { readFile } from '@tauri-apps/plugin-fs';
-	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import type { Voucher } from '$lib/features/vouchers';
 
@@ -105,18 +103,15 @@
 		}
 	}
 
-	/** Credenciales SOL y ambiente para hablar con SUNAT. */
+	/** Datos públicos del emisor para renderizar la baja. Las credenciales SUNAT
+	 * y el certificado se resuelven en el backend. */
 	function datosEmpresa() {
 		const tenant = get(tenantStore).tenant;
-		if (!tenant || !tenant.ruc || !tenant.usuario_sol || !tenant.clave_sol) {
-			throw new Error('Faltan las credenciales SOL de la empresa.');
+		if (!tenant?.ruc) {
+			throw new Error('No hay una empresa activa configurada en Taxorium.');
 		}
 
 		return {
-			ruc: tenant.ruc,
-			usuario_sol: tenant.usuario_sol,
-			clave_sol: tenant.clave_sol,
-			ambiente: 'beta',
 			razon_social: tenant.razon_social ?? ''
 		};
 	}
@@ -165,35 +160,11 @@
 			}
 
 			const datos = datosEmpresa();
-			const tenant = get(tenantStore).tenant;
-
-			// Leer certificado desde config local
-			let certPath: string;
-			let p12Password: string;
-			try {
-				const cfg = await configLocalClient.getAll();
-				certPath = cfg.certificado_path ?? tenant?.certificado_path ?? '';
-				p12Password = cfg.clave_cert ?? localStorage.getItem('taxorium_cert_pwd') ?? '';
-			} catch {
-				certPath = tenant?.certificado_path ?? '';
-				p12Password = localStorage.getItem('taxorium_cert_pwd') ?? '';
-			}
-			if (!certPath) throw new Error('La empresa no tiene un certificado configurado.');
-
-			const p12Bytes = await readFile(certPath);
 
 			// Enviar Comunicación de Baja (VoidedDocuments) ante SUNAT
 			const correlativoBaja = Math.floor(Date.now() / 1000) % 99999;
 			const res = await invoke<ResultadoBaja>('enviar_baja_sunat', {
 				payload: {
-					ruc: datos.ruc,
-					usuario_sol: datos.usuario_sol,
-					clave_sol: datos.clave_sol,
-					client_id: (tenant as any)?.sunat_client_id || '',
-					client_secret: (tenant as any)?.sunat_client_secret || '',
-					ambiente: datos.ambiente,
-					p12_bytes: Array.from(p12Bytes),
-					p12_password: p12Password,
 					voucher_id: voucher.id,
 					motivo: motivo.trim(),
 					emisor_razon_social: datos.razon_social,
@@ -272,13 +243,8 @@
 		consultando = true;
 
 		try {
-			const datos = datosEmpresa();
 			const res = await invoke<ResultadoBaja>('consultar_baja_sunat', {
 				payload: {
-					ruc: datos.ruc,
-					usuario_sol: datos.usuario_sol,
-					clave_sol: datos.clave_sol,
-					ambiente: datos.ambiente,
 					voucher_id: voucher.id
 				}
 			});

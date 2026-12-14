@@ -34,13 +34,16 @@ hmac = "0.12.1"
 sha2 = "0.10.9"
 subtle = "2.5"
 machine-uid = "0.6.0"
+keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+rand = "0.8"
+rsa = "0.9.10"
 tera = "1.19"
 lazy_static = "1.4"
 base64 = "0.22"
 chrono = "0.4"
 regex = "1"
 # Servidor HTTP local (Axum)
-axum = "0.7"
+axum = { version = "0.7", features = ["ws"] }
 tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.5", features = ["cors"] }
 tauri-plugin-dialog = "2"

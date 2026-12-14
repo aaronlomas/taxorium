@@ -1,12 +1,41 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager, State};
 
 use crate::AppState;
 
 const MAX_MENSAJE: usize = 2000;
 const MAX_EMISOR: usize = 120;
 const MENSAJES_POR_CONSULTA: i64 = 200;
+const MAX_ENVIOS_POR_MINUTO: usize = 30;
+
+/// Límite simple en memoria por remitente. Evita que una caja o el propio
+/// servidor sature la base con cientos de mensajes por minuto.
+static ENVIOS_RECIENTES: OnceLock<Mutex<HashMap<String, Vec<Instant>>>> = OnceLock::new();
+
+fn permitir_envio(emisor: &str) -> bool {
+    let ahora = Instant::now();
+    let mut envios = match ENVIOS_RECIENTES
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+    {
+        Ok(guard) => guard,
+        Err(envenenado) => envenenado.into_inner(),
+    };
+
+    let marcas = envios.entry(emisor.to_string()).or_default();
+    marcas.retain(|marca| ahora.duration_since(*marca) < Duration::from_secs(60));
+
+    if marcas.len() >= MAX_ENVIOS_POR_MINUTO {
+        return false;
+    }
+
+    marcas.push(ahora);
+    true
+}
 
 /// Mensaje del chat interno entre el servidor y los vendedores.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -89,6 +118,10 @@ pub fn core_enviar_mensaje(
         .ok_or_else(|| format!("El vendedor @{destino} no existe o no está activo."))?
     };
 
+    if !permitir_envio(emisor) {
+        return Err("Demasiados mensajes en poco tiempo. Espera un momento.".to_string());
+    }
+
     db.execute(
         "INSERT INTO chat_mensajes (emisor, destino, mensaje) VALUES (?1, ?2, ?3)",
         params![emisor, destino, mensaje],
@@ -159,14 +192,30 @@ pub fn core_get_mensajes(
     Ok(mensajes)
 }
 
-#[tauri::command]
-pub fn enviar_mensaje_chat(
+/// Envía el mensaje y publica el evento global para las conexiones WebSocket.
+/// La escritura SQLite se ejecuta en `spawn_blocking` desde los handlers.
+pub fn core_enviar_y_publicar(
+    db: &Connection,
     payload: CrearMensajeChat,
-    state: State<'_, AppState>,
 ) -> Result<MensajeChat, String> {
-    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
-    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
-    core_enviar_mensaje(db, payload)
+    let mensaje = core_enviar_mensaje(db, payload)?;
+    crate::realtime::hub().publish("chat.mensaje", &mensaje);
+    Ok(mensaje)
+}
+
+#[tauri::command]
+pub async fn enviar_mensaje_chat(
+    app: AppHandle,
+    payload: CrearMensajeChat,
+) -> Result<MensajeChat, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+        let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+        core_enviar_y_publicar(db, payload)
+    })
+    .await
+    .map_err(|e| format!("Error en la tarea de envío del chat: {e}"))?
 }
 
 #[tauri::command]

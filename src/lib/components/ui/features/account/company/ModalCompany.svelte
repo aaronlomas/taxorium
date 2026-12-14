@@ -6,6 +6,7 @@
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import { open } from '@tauri-apps/plugin-dialog';
 	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
+	import { guardarCredencialesSunat } from '$lib/features/vouchers/sunatCredentials';
 	import { isValidField } from '$lib/components/core/validation';
 	import { extractErrorMessage } from '$lib/utilities/errors';
 	import Scroll from '$lib/components/core/primitives/Scroll.svelte';
@@ -59,17 +60,15 @@
 			errorMsg = '';
 			successMsg = '';
 
-			// Config local (SQLite, no necesita internet)
+			// Config local del backend (sin secretos en localStorage)
 			(async () => {
 				try {
 					const cfg = await configLocalClient.getAll();
 					certificadoPath = cfg.certificado_path ?? '';
 					certificadoPassword = cfg.clave_cert ?? '';
 				} catch {
-					// Fallback si SQLite aún no tiene la tabla (primer arranque antes de reiniciar)
-					certificadoPath =
-						localStorage.getItem('taxorium_cert_path') ?? $currentTenant?.certificado_path ?? '';
-					certificadoPassword = localStorage.getItem('taxorium_cert_pwd') ?? '';
+					certificadoPath = $currentTenant?.certificado_path ?? '';
+					certificadoPassword = '';
 				}
 			})();
 		});
@@ -168,10 +167,18 @@
 					await configLocalClient.set('clave_cert', certificadoPassword);
 				}
 			} catch (localErr) {
-				console.warn('No se pudo guardar la config local en SQLite:', localErr);
-				// Fallback: localStorage
-				if (certificadoPassword) localStorage.setItem('taxorium_cert_pwd', certificadoPassword);
-				if (certificadoPath) localStorage.setItem('taxorium_cert_path', certificadoPath);
+				console.warn('No se pudo guardar la configuración local del certificado:', localErr);
+			}
+
+			// 3. Guardar credenciales SOL en el llavero del backend
+			try {
+				await guardarCredencialesSunat({
+					ruc,
+					usuario_sol: usuarioSol,
+					clave_sol: claveSol
+				});
+			} catch (sunatErr) {
+				console.warn('No se pudieron guardar las credenciales SUNAT en el llavero:', sunatErr);
 			}
 
 			successMsg = 'Configuración guardada correctamente.';

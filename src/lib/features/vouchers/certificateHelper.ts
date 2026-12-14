@@ -20,9 +20,9 @@ export async function getCompanyCertificate(): Promise<CompanyCertificateData> {
 	try {
 		const cfg = await configLocalClient.getAll();
 		certPath = cfg.certificado_path ?? '';
-		p12Password = cfg.clave_cert ?? localStorage.getItem('taxorium_cert_pwd') ?? '';
+		p12Password = cfg.clave_cert ?? '';
 	} catch {
-		p12Password = localStorage.getItem('taxorium_cert_pwd') ?? '';
+		p12Password = '';
 	}
 
 	if (!certPath) {

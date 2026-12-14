@@ -8,8 +8,6 @@
 	import { get } from 'svelte/store';
 	import { tenantStore } from '$lib/features/tenant';
 	import { catalogoStore, seriesOptionsPorTipo } from '$lib/features/catalogos';
-	import { readFile } from '@tauri-apps/plugin-fs';
-	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
 	import type { Voucher } from '$lib/features/vouchers';
 	import { formatFecha } from '../state/voucherContext';
 	import { MOTIVOS_NOTA_CREDITO, type ResumenNotaCredito } from './types';
@@ -88,35 +86,12 @@
 
 		try {
 			const tenant = get(tenantStore).tenant;
-			if (!tenant || !tenant.ruc || !tenant.usuario_sol || !tenant.clave_sol) {
-				throw new Error('Faltan configurar las credenciales SOL de la empresa en Ajustes.');
+			if (!tenant?.ruc) {
+				throw new Error('No hay una empresa activa configurada en Taxorium.');
 			}
-
-			let certPath: string;
-			let p12Password: string;
-			try {
-				const cfg = await configLocalClient.getAll();
-				certPath = cfg.certificado_path ?? tenant?.certificado_path ?? '';
-				p12Password = cfg.clave_cert ?? localStorage.getItem('taxorium_cert_pwd') ?? '';
-			} catch {
-				certPath = tenant?.certificado_path ?? '';
-				p12Password = localStorage.getItem('taxorium_cert_pwd') ?? '';
-			}
-			if (!certPath)
-				throw new Error('La empresa no tiene un certificado digital (.p12) configurado.');
-
-			const p12Bytes = await readFile(certPath);
 
 			const res = await invoke<ResumenNotaCredito>('emitir_nota_credito_anulacion', {
 				payload: {
-					ruc: tenant.ruc,
-					usuario_sol: tenant.usuario_sol,
-					clave_sol: tenant.clave_sol,
-					client_id: (tenant as any).sunat_client_id || '',
-					client_secret: (tenant as any).sunat_client_secret || '',
-					ambiente: 'beta',
-					p12_bytes: Array.from(p12Bytes),
-					p12_password: p12Password,
 					voucher_id: voucher.id,
 					serie_nota: serieNota.trim().toUpperCase(),
 					tipo_nota: tipoNota,

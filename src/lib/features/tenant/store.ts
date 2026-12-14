@@ -23,6 +23,17 @@ interface PendingTenant {
 
 const PENDING_KEY = 'taxorium_pending_tenant';
 
+/**
+ * Los datos pendientes se guardan en localStorage hasta confirmar el correo.
+ * Nunca deben incluir contraseñas o secretos SOL/certificado.
+ */
+function sinSecretosPendiente(data: Partial<Tenant>): Partial<Tenant> {
+	const limpio = { ...data };
+	delete limpio.clave_sol;
+	delete limpio.clave_cert;
+	return limpio;
+}
+
 function leerPendiente(userId: string): Partial<Tenant> | null {
 	try {
 		const raw = localStorage.getItem(PENDING_KEY);
@@ -31,9 +42,26 @@ function leerPendiente(userId: string): Partial<Tenant> | null {
 		const pending = JSON.parse(raw) as PendingTenant;
 		if (!pending.user_id || pending.user_id !== userId) return null;
 
-		return pending.data;
+		return sinSecretosPendiente(pending.data);
 	} catch {
 		return null;
+	}
+}
+
+/** Limpia secretos que versiones anteriores guardaron en el pendiente local. */
+export function limpiarSecretosPendiente(): void {
+	if (typeof localStorage === 'undefined') return;
+	try {
+		const raw = localStorage.getItem(PENDING_KEY);
+		if (!raw) return;
+		const pending = JSON.parse(raw) as PendingTenant;
+		if (!pending?.user_id || !pending.data) return;
+		localStorage.setItem(
+			PENDING_KEY,
+			JSON.stringify({ user_id: pending.user_id, data: sinSecretosPendiente(pending.data) })
+		);
+	} catch {
+		// Si el JSON está corrupto, load() lo ignorará y el usuario completará sus datos.
 	}
 }
 
@@ -88,7 +116,10 @@ function createTenantStore() {
 		/** Guarda los datos de empresa para crearlos cuando el usuario confirme su correo. */
 		savePending(userId: string, data: Partial<Tenant>) {
 			try {
-				const pending: PendingTenant = { user_id: userId, data };
+				const pending: PendingTenant = {
+					user_id: userId,
+					data: sinSecretosPendiente(data)
+				};
 				localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
 			} catch {
 				// Sin localStorage no se puede diferir el alta; el usuario podrá

@@ -1,5 +1,6 @@
 import { get, writable } from 'svelte/store';
 import { notificationsStore } from '$lib/features/notifications';
+import { realtimeClient, type RealtimeEvent } from '$lib/features/realtime';
 import { extractErrorMessage } from '$lib/utilities/errors';
 import { chatClient } from './api';
 import type { ChatMensaje, EnviarMensajeChatPayload } from './types';
@@ -10,7 +11,6 @@ interface ChatState {
 	error: string | null;
 }
 
-const INTERVALO_CONSULTA_MS = 5000;
 const MAX_MENSAJES = 200;
 
 function fusionar(actuales: ChatMensaje[], nuevos: ChatMensaje[]): ChatMensaje[] {
@@ -30,58 +30,84 @@ function createChatStore() {
 	let usuarioActual = '';
 	let ultimoId = 0;
 	let consultando = false;
-	let timer: ReturnType<typeof setInterval> | null = null;
+	let desuscribirMensajes: (() => void) | null = null;
+	let desuscribirResync: (() => void) | null = null;
+	let desuscribirConexion: (() => void) | null = null;
 
-	async function consultar(notificar: boolean): Promise<void> {
+	function notificar(mensaje: ChatMensaje): void {
+		if (mensaje.emisor === usuarioActual) return;
+		notificationsStore.add({
+			title: `Mensaje de ${mensaje.emisor}`,
+			message: mensaje.mensaje,
+			type: 'info',
+			source: 'Chat'
+		});
+	}
+
+	function incorporar(nuevos: ChatMensaje[], avisar: boolean): void {
+		const existentes = new Set(get(store).mensajes.map((mensaje) => mensaje.id));
+		const realmenteNuevos = nuevos.filter((mensaje) => !existentes.has(mensaje.id));
+
+		if (realmenteNuevos.length > 0) {
+			ultimoId = Math.max(ultimoId, ...realmenteNuevos.map((mensaje) => mensaje.id));
+			update((estado) => ({
+				...estado,
+				mensajes: fusionar(estado.mensajes, realmenteNuevos),
+				error: null
+			}));
+
+			if (avisar) {
+				for (const mensaje of realmenteNuevos) notificar(mensaje);
+			}
+		} else {
+			update((estado) => ({ ...estado, error: null }));
+		}
+	}
+
+	async function consultar(avisar: boolean): Promise<void> {
 		if (!usuarioActual || consultando) return;
+		const solicitado = usuarioActual;
 		consultando = true;
 
 		try {
-			const nuevos = await chatClient.getMensajes(usuarioActual, ultimoId);
-			const existentes = new Set(get(store).mensajes.map((mensaje) => mensaje.id));
-			const realmenteNuevos = nuevos.filter((mensaje) => !existentes.has(mensaje.id));
-
-			if (nuevos.length > 0) {
-				ultimoId = Math.max(ultimoId, ...nuevos.map((mensaje) => mensaje.id));
-				update((estado) => ({
-					...estado,
-					mensajes: fusionar(estado.mensajes, nuevos),
-					error: null
-				}));
-			} else {
-				update((estado) => ({ ...estado, error: null }));
-			}
-
-			if (notificar) {
-				for (const mensaje of realmenteNuevos) {
-					if (mensaje.emisor === usuarioActual) continue;
-					notificationsStore.add({
-						title: `Mensaje de ${mensaje.emisor}`,
-						message: mensaje.mensaje,
-						type: 'info',
-						source: 'Chat'
-					});
-				}
-			}
+			const nuevos = await chatClient.getMensajes(solicitado, ultimoId);
+			if (usuarioActual !== solicitado) return;
+			incorporar(nuevos, avisar);
 		} catch (error) {
+			if (usuarioActual !== solicitado) return;
 			update((estado) => ({ ...estado, error: extractErrorMessage(error) }));
 		} finally {
 			consultando = false;
 		}
 	}
 
+	function manejarEvento(evento: RealtimeEvent): void {
+		const mensaje = evento.payload as ChatMensaje;
+		if (!mensaje || typeof mensaje.id !== 'number') return;
+
+		const visible =
+			mensaje.destino === 'todos' ||
+			mensaje.destino === usuarioActual ||
+			mensaje.emisor === usuarioActual;
+		if (!visible) return;
+
+		incorporar([mensaje], true);
+	}
+
 	function detener(): void {
-		if (timer) {
-			clearInterval(timer);
-			timer = null;
-		}
+		desuscribirMensajes?.();
+		desuscribirResync?.();
+		desuscribirConexion?.();
+		desuscribirMensajes = null;
+		desuscribirResync = null;
+		desuscribirConexion = null;
 		usuarioActual = '';
 		set({ mensajes: [], cargando: false, error: null });
 	}
 
 	/**
-	 * Comienza a escuchar mensajes para `usuario`. La primera carga no genera
-	 * notificaciones para no renotificar el historial al abrir la app.
+	 * Comienza a escuchar mensajes para `usuario`. El historial inicial se pide
+	 * por HTTP; los mensajes nuevos llegan por el WebSocket global.
 	 */
 	function iniciar(usuario: string): void {
 		const limpio = usuario.trim();
@@ -89,21 +115,28 @@ function createChatStore() {
 			detener();
 			return;
 		}
-		if (usuarioActual === limpio && timer) return;
+		if (usuarioActual === limpio && desuscribirMensajes) return;
 
 		detener();
 		usuarioActual = limpio;
 		ultimoId = 0;
 		set({ mensajes: [], cargando: true, error: null });
 
+		desuscribirMensajes = realtimeClient.subscribe('chat.mensaje', manejarEvento);
+		desuscribirResync = realtimeClient.subscribe('system.resync', () => {
+			void consultar(true);
+		});
+		desuscribirConexion = realtimeClient.subscribe('system.connected', () => {
+			// Al reconectar se recuperan los mensajes perdidos con `desde_id`.
+			void consultar(ultimoId > 0);
+		});
+
 		void consultar(false).finally(() => {
 			update((estado) => ({ ...estado, cargando: false }));
 		});
-
-		timer = setInterval(() => void consultar(true), INTERVALO_CONSULTA_MS);
 	}
 
-	/** Refresca el historial sin reiniciar el sondeo. */
+	/** Refresca el historial sin reiniciar la suscripción. */
 	async function cargar(usuario: string): Promise<void> {
 		const limpio = usuario.trim();
 		if (!limpio) return;
@@ -116,13 +149,7 @@ function createChatStore() {
 
 	async function enviar(payload: EnviarMensajeChatPayload): Promise<ChatMensaje> {
 		const creado = await chatClient.enviarMensaje(payload);
-		update((estado) => ({
-			...estado,
-			mensajes: fusionar(estado.mensajes, [creado]),
-			error: null
-		}));
-		// Sincroniza cualquier mensaje intermedio sin duplicar el recién enviado.
-		void consultar(false);
+		incorporar([creado], false);
 		return creado;
 	}
 

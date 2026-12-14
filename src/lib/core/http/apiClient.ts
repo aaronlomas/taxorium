@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { get } from 'svelte/store';
 import { configStore } from '$lib/integrations/tauri/nodeConfig';
+import { getSessionToken } from './session';
 
 /**
  * Clase base con la infraestructura compartida para comunicarse con el backend.
@@ -75,6 +76,12 @@ export class ApiClient {
 				headers.set('X-Taxorium-Token', token);
 			}
 
+			// Sesión del vendedor emitida por el servidor al iniciar sesión.
+			const session = getSessionToken();
+			if (session) {
+				headers.set('X-Taxorium-Session', session);
+			}
+
 			const fetchOptions: RequestInit = {
 				...options,
 				headers
@@ -97,9 +104,31 @@ export class ApiClient {
 			}
 
 			if (response.status === 401) {
+				const text = await response.text().catch(() => '');
+				if (text.includes('sesion_vendedor_invalida')) {
+					throw new Error(
+						'La sesión del vendedor expiró o ya no es válida. Inicia sesión nuevamente.'
+					);
+				}
 				throw new Error(
 					'El servidor rechazó el código de acceso de esta caja. Abra "Cambiar servidor" e ingrese el código que muestra el servidor principal en Configuración → Red y Puntos de Venta.'
 				);
+			}
+
+			if (response.status === 403) {
+				const text = await response.text().catch(() => '');
+				if (text.includes('permiso_modulo_denegado')) {
+					throw new Error('Tu usuario no tiene permiso para realizar esta acción.');
+				}
+				if (text.includes('operacion_solo_servidor')) {
+					throw new Error('Esta operación solo se puede realizar en el servidor principal.');
+				}
+				if (text.includes('sesion_vendedor_invalida')) {
+					throw new Error(
+						'La sesión del vendedor expiró o ya no es válida. Inicia sesión nuevamente.'
+					);
+				}
+				throw new Error('El servidor rechazó esta operación.');
 			}
 
 			if (response.status === 503) {

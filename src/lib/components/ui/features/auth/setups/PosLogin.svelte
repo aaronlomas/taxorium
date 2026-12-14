@@ -57,7 +57,7 @@
 		errorMsg = '';
 		try {
 			const [lista, cajas, ips] = await Promise.all([
-				sellerClient.getSellers(),
+				sellerClient.getPublicSellers(),
 				cashClient.getCajas().catch(() => []),
 				obtenerIpsLocales()
 			]);

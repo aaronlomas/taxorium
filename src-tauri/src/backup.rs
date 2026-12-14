@@ -2,14 +2,15 @@
 //!
 //! **Exportar**: sincroniza el WAL activo, genera una instantánea consistente
 //!   conservando `PRAGMA user_version`, deriva una clave Argon2id ligada a la
-//!   sesión del propietario autenticado (`owner_id`), la cifra con ChaCha20-Poly1305
-//!   mediante `criptor::crypto` y empaqueta `manifest.json` + `taxorium.bk` en `.bk-tx`.
+//!   sesión del propietario autenticado (`owner_id`) **y a una frase de respaldo
+//!   definida por el propietario**, la cifra con ChaCha20-Poly1305 mediante
+//!   `criptor::crypto` y empaqueta `manifest.json` + `taxorium.bk` en `.bk-tx`.
 //!
 //! **Importar**: verifica el `manifest.json`, exige que la sesión activa del
-//!   propietario coincida con quien generó el respaldo, descifra `taxorium.bk`
-//!   con `criptor::crypto`, recifra la base de datos con la clave local del
-//!   equipo (`machine_uid`), reemplaza `taxorium.db` limpiando `-wal`/`-shm`
-//!   residuales y reabre la conexión activa.
+//!   propietario coincida con quien generó el respaldo, pide la misma frase de
+//!   respaldo, descifra `taxorium.bk` con `criptor::crypto`, recifra la base de
+//!   datos con la clave local del equipo, reemplaza `taxorium.db` limpiando
+//!   `-wal`/`-shm` residuales y reabre la conexión activa.
 
 use std::{
     fs, io,
@@ -33,9 +34,9 @@ const DB_ENTRY_NAME: &str = "taxorium.db";
 const ENCRYPTED_ENTRY_NAME: &str = "taxorium.bk";
 const MANIFEST_ENTRY_NAME: &str = "manifest.json";
 const DEFAULT_BACKUP_FILENAME: &str = "bk-tx.bk-tx";
-const BACKUP_FORMAT_VERSION: u32 = 2;
+const BACKUP_FORMAT_VERSION: u32 = 3;
 const PORTABLE_SNAPSHOT_KEY: &str = "taxorium-portable-snapshot-v2";
-const BACKUP_DOMAIN_PEPPER: &str = "taxorium::backup::owner-bound::v2";
+const BACKUP_DOMAIN: &str = "taxorium::backup::owner-and-passphrase::v3";
 
 #[derive(Debug, Serialize, Deserialize)]
 struct BackupManifest {
@@ -130,8 +131,8 @@ fn mask_owner_email(owner_email: Option<&str>) -> String {
 
 fn compute_owner_fingerprint(owner_id: &str, salt: &[u8]) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(BACKUP_DOMAIN_PEPPER.as_bytes());
-    hasher.update(b"::");
+    hasher.update(BACKUP_DOMAIN.as_bytes());
+    hasher.update(b"::fingerprint::");
     hasher.update(salt);
     hasher.update(b"::");
     hasher.update(owner_id.as_bytes());
@@ -139,8 +140,28 @@ fn compute_owner_fingerprint(owner_id: &str, salt: &[u8]) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn build_owner_secret(owner_id: &str) -> SecretString {
-    SecretString::new(format!("{BACKUP_DOMAIN_PEPPER}::{owner_id}"))
+/// La clave de respaldo depende de tres factores: el dominio, el `owner_id` de
+/// la sesión autenticada y una frase definida por el propietario. El dominio es
+/// público (evita colisiones entre usos de Argon2id); la frase es el único
+/// secreto, así que un atacante con el `.bk-tx`, el binario y el UUID no puede
+/// derivar la clave sin conocerla.
+fn build_owner_secret(owner_id: &str, passphrase: &str) -> SecretString {
+    SecretString::new(format!(
+        "{BACKUP_DOMAIN}::secret::{owner_id}::{passphrase}"
+    ))
+}
+
+/// Normaliza y valida la frase de respaldo antes de derivar la clave. Se exige
+/// longitud suficiente para que la búsqueda offline no sea trivial.
+fn normalize_backup_passphrase(passphrase: &str) -> Result<String, String> {
+    let trimmed = passphrase.trim();
+    if trimmed.is_empty() {
+        return Err("Debes definir una frase de respaldo para proteger la copia.".into());
+    }
+    if trimmed.chars().count() < 12 {
+        return Err("La frase de respaldo debe tener al menos 12 caracteres.".into());
+    }
+    Ok(trimmed.to_string())
 }
 
 fn generate_backup_salt() -> Result<[u8; 24], String> {
@@ -186,10 +207,12 @@ fn encrypt_and_write_archive(
     dest_zip_path: &Path,
     owner_id: &str,
     owner_email: Option<&str>,
+    passphrase: &str,
 ) -> Result<(), String> {
     let owner_id = normalize_owner_id(owner_id)?;
+    let passphrase = normalize_backup_passphrase(passphrase)?;
     let salt = generate_backup_salt()?;
-    let owner_secret = build_owner_secret(&owner_id);
+    let owner_secret = build_owner_secret(&owner_id, &passphrase);
     let key = derive_key(&owner_secret, &salt)
         .map_err(|e| format!("No se pudo derivar la clave de respaldo con criptor: {e}"))?;
 
@@ -250,8 +273,10 @@ fn encrypt_and_write_archive(
 fn decrypt_archive_for_owner(
     src_zip_path: &Path,
     owner_id: &str,
+    passphrase: &str,
 ) -> Result<criptor::crypto::secret::SecretBytes, String> {
     let owner_id = normalize_owner_id(owner_id)?;
+    let passphrase = normalize_backup_passphrase(passphrase)?;
 
     let file = fs::File::open(src_zip_path)
         .map_err(|e| format!("No se pudo abrir el archivo de respaldo: {e}"))?;
@@ -303,13 +328,13 @@ fn decrypt_archive_for_owner(
         buf
     };
 
-    let owner_secret = build_owner_secret(&owner_id);
+    let owner_secret = build_owner_secret(&owner_id, &passphrase);
     let key = derive_key(&owner_secret, &salt)
         .map_err(|e| format!("No se pudo derivar la clave de respaldo: {e}"))?;
 
     let plain_bytes = decrypt_raw(&ciphertext, &nonce, &key).map_err(|_| {
         format!(
-            "No se pudo descifrar la copia de seguridad. Verifica que hayas iniciado sesión con la cuenta propietaria ({}) y que el archivo no esté alterado.",
+            "No se pudo descifrar la copia de seguridad. Verifica la frase de respaldo, que la cuenta propietaria sea {} y que el archivo no esté alterado.",
             manifest.owner_hint
         )
     })?;
@@ -350,8 +375,9 @@ fn prepare_restored_db_file(
     work_dir: &Path,
     owner_id: &str,
     target_device_key: &str,
+    passphrase: &str,
 ) -> Result<TempFileGuard, String> {
-    let plain_bytes = decrypt_archive_for_owner(src_zip_path, owner_id)?;
+    let plain_bytes = decrypt_archive_for_owner(src_zip_path, owner_id, passphrase)?;
 
     let extracted_path = unique_temp_path(work_dir, "taxorium-import-raw");
     let _extracted_guard = TempFileGuard(extracted_path.clone());
@@ -423,8 +449,10 @@ pub async fn exportar_copia_seguridad(
     state: State<'_, AppState>,
     owner_id: String,
     owner_email: Option<String>,
+    passphrase: String,
 ) -> Result<String, String> {
     let owner_id = normalize_owner_id(&owner_id)?;
+    let passphrase = normalize_backup_passphrase(&passphrase)?;
 
     {
         let guard = state
@@ -485,6 +513,7 @@ pub async fn exportar_copia_seguridad(
             &dest_clone,
             &owner_id,
             owner_email.as_deref(),
+            &passphrase,
         )
     })
     .await
@@ -507,8 +536,10 @@ pub async fn importar_copia_seguridad(
     app: AppHandle,
     state: State<'_, AppState>,
     owner_id: String,
+    passphrase: String,
 ) -> Result<String, String> {
     let owner_id = normalize_owner_id(&owner_id)?;
+    let passphrase = normalize_backup_passphrase(&passphrase)?;
 
     let dialog_app = app.clone();
     let src: Option<FilePath> = tauri::async_runtime::spawn_blocking(move || {
@@ -545,8 +576,15 @@ pub async fn importar_copia_seguridad(
     let work_clone = work_dir.clone();
     let device_clone = device_key.clone();
 
+    let pass_clone = passphrase.clone();
     let staged_guard = tauri::async_runtime::spawn_blocking(move || {
-        prepare_restored_db_file(&src_clone, &work_clone, &owner_id, &device_clone)
+        prepare_restored_db_file(
+            &src_clone,
+            &work_clone,
+            &owner_id,
+            &device_clone,
+            &pass_clone,
+        )
     })
     .await
     .map_err(|e| format!("Error al descifrar la copia de seguridad: {e}"))??;
@@ -633,20 +671,49 @@ mod tests {
             snapshot_connection_bytes(&conn, &dir).unwrap()
         };
 
-        encrypt_and_write_archive(&bytes, &archive_path, juan_uid, Some("juan@empresa.pe"))
-            .unwrap();
+        encrypt_and_write_archive(
+            &bytes,
+            &archive_path,
+            juan_uid,
+            Some("juan@empresa.pe"),
+            "frase-secreta-de-juan-2026",
+        )
+        .unwrap();
 
         // Otra cuenta NO puede importarlo
-        let other_err =
-            prepare_restored_db_file(&archive_path, &dir, "user-uuid-pedro-999", "machine-key-B")
-                .err()
-                .unwrap();
+        let other_err = prepare_restored_db_file(
+            &archive_path,
+            &dir,
+            "user-uuid-pedro-999",
+            "machine-key-B",
+            "frase-secreta-de-juan-2026",
+        )
+        .err()
+        .unwrap();
         assert!(other_err.contains("ju***@empresa.pe"));
         assert!(other_err.contains("otra cuenta"));
 
-        // Juan sí puede importarlo incluso en otra máquina
-        let staged =
-            prepare_restored_db_file(&archive_path, &dir, juan_uid, "machine-key-B").unwrap();
+        // La misma cuenta pero sin la frase NO puede importarlo.
+        let wrong_pass_err = prepare_restored_db_file(
+            &archive_path,
+            &dir,
+            juan_uid,
+            "machine-key-B",
+            "frase-incorrecta-2026",
+        )
+        .err()
+        .unwrap();
+        assert!(wrong_pass_err.contains("No se pudo descifrar"));
+
+        // Juan sí puede importarlo incluso en otra máquina con su frase.
+        let staged = prepare_restored_db_file(
+            &archive_path,
+            &dir,
+            juan_uid,
+            "machine-key-B",
+            "frase-secreta-de-juan-2026",
+        )
+        .unwrap();
         swap_db_file(&staged.0, &restored_db_path).unwrap();
 
         let restored = Connection::open(&restored_db_path).unwrap();
@@ -677,8 +744,14 @@ mod tests {
         conn.execute_batch("CREATE TABLE t (id INTEGER PRIMARY KEY);")
             .unwrap();
         let bytes = snapshot_connection_bytes(&conn, &dir).unwrap();
-        encrypt_and_write_archive(&bytes, &archive_path, juan_uid, Some("juan@empresa.pe"))
-            .unwrap();
+        encrypt_and_write_archive(
+            &bytes,
+            &archive_path,
+            juan_uid,
+            Some("juan@empresa.pe"),
+            "frase-secreta-de-juan-2026",
+        )
+        .unwrap();
 
         // Reempaquetar alterando un byte de taxorium.bk pero conservando el manifest original
         let in_file = fs::File::open(&archive_path).unwrap();
@@ -706,10 +779,15 @@ mod tests {
         io::Write::write_all(&mut out_zip, &enc_bytes).unwrap();
         out_zip.finish().unwrap();
 
-        let err =
-            prepare_restored_db_file(&tampered_path, &dir, juan_uid, "machine-key-A")
-                .err()
-                .unwrap();
+        let err = prepare_restored_db_file(
+            &tampered_path,
+            &dir,
+            juan_uid,
+            "machine-key-A",
+            "frase-secreta-de-juan-2026",
+        )
+        .err()
+        .unwrap();
         assert!(err.contains("No se pudo descifrar"));
 
         let _ = fs::remove_dir_all(&dir);
@@ -721,11 +799,27 @@ mod tests {
         let bad_file = dir.join("corrupto.bk-tx");
         fs::write(&bad_file, b"not a zip").unwrap();
 
-        let err = prepare_restored_db_file(&bad_file, &dir, "owner-1", "machine-key")
-            .err()
-            .unwrap();
+        let err = prepare_restored_db_file(
+            &bad_file,
+            &dir,
+            "owner-1",
+            "machine-key",
+            "frase-secreta-de-prueba",
+        )
+        .err()
+        .unwrap();
         assert!(err.contains("inválido"));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn passphrase_min_length_is_enforced() {
+        assert!(normalize_backup_passphrase("   ").is_err());
+        assert!(normalize_backup_passphrase("corta").is_err());
+        assert_eq!(
+            normalize_backup_passphrase("  frase-valida-2026  ").unwrap(),
+            "frase-valida-2026"
+        );
     }
 }

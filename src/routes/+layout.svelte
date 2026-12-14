@@ -5,9 +5,10 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/stores';
 	import { auth } from '$lib/features/auth';
-	import { tenantStore } from '$lib/features/tenant';
+	import { tenantStore, limpiarSecretosPendiente } from '$lib/features/tenant';
 	import { sellerAuth } from '$lib/features/sellerAuth';
 	import { chatStore } from '$lib/components/ui/features/chat';
+	import { realtimeClient } from '$lib/features/realtime';
 	import { cargarEmpresaRemota, sincronizarEmpresa } from '$lib/features/company';
 	import { companyLogoActions } from '$lib/features/companyLogo';
 	import { licenseStore } from '$lib/features/license';
@@ -31,6 +32,11 @@
 	const isPrintRoute = $derived($page.url.pathname.startsWith('/print'));
 
 	onMount(async () => {
+		// Limpiar secretos heredados que versiones anteriores guardaban en el WebView.
+		localStorage.removeItem('taxorium_cert_pwd');
+		localStorage.removeItem('taxorium_cert_path');
+		limpiarSecretosPendiente();
+
 		const savedTheme = localStorage.getItem('taxorium-theme');
 		themeMode =
 			savedTheme === 'light' || savedTheme === 'dark'
@@ -88,7 +94,7 @@
 			await cargarEmpresaRemota();
 		} else {
 			// Inicializar licencia (lee lease local y renueva silenciosamente si hay internet)
-			licenseStore.init();
+			await licenseStore.init();
 			await auth.init();
 			// Cargar datos del tenant si el usuario ya está autenticado
 			if ($auth.user) {
@@ -105,9 +111,21 @@
 	});
 
 	// En una caja, escucha los mensajes dirigidos al vendedor aunque el chat
-	// esté cerrado; así llegan como notificaciones.
+	// esté cerrado; así llegan como notificaciones. El WebSocket es un servicio
+	// global: chat solo se suscribe a sus topics.
 	$effect(() => {
 		const vendedor = $sellerAuth;
+		const rol = $configStore.role;
+		const token = $configStore.api_token;
+		const servidor = $configStore.server_ip;
+
+		if (rol === 'server' || (rol === 'client' && vendedor?.usuario && token && servidor)) {
+			realtimeClient.configure(vendedor?.usuario ?? 'Administrador');
+			realtimeClient.connect();
+		} else {
+			realtimeClient.disconnect();
+		}
+
 		if (vendedor?.usuario) {
 			chatStore.iniciar(vendedor.usuario);
 		} else {
@@ -127,6 +145,7 @@
 	onDestroy(() => {
 		disposeLogHandlers?.();
 		disposePluginSync?.();
+		realtimeClient.disconnect();
 	});
 	onDestroy(destroyWindowState);
 </script>

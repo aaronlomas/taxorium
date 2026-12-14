@@ -15,6 +15,38 @@ function json(data: unknown, status = 200) {
 	});
 }
 
+const LICENSE_PRIVATE_KEY_PEM = Deno.env.get('LICENSE_PRIVATE_KEY_PEM');
+
+function pemToDer(pem: string): Uint8Array {
+	const b64 = pem.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '');
+	const bin = atob(b64);
+	const bytes = new Uint8Array(bin.length);
+	for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+	return bytes;
+}
+
+function base64UrlEncode(bytes: Uint8Array): string {
+	let bin = '';
+	for (const byte of bytes) bin += String.fromCharCode(byte);
+	return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function firmarLease(payload: unknown): Promise<string> {
+	if (!LICENSE_PRIVATE_KEY_PEM) {
+		throw new Error('LICENSE_PRIVATE_KEY_PEM no está configurado en Supabase Secrets.');
+	}
+	const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
+	const key = await crypto.subtle.importKey(
+		'pkcs8',
+		pemToDer(LICENSE_PRIVATE_KEY_PEM),
+		{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+		false,
+		['sign']
+	);
+	const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, payloadBytes);
+	return `${base64UrlEncode(payloadBytes)}.${base64UrlEncode(new Uint8Array(signature))}`;
+}
+
 Deno.serve(async (req: Request) => {
 	if (req.method === 'OPTIONS') {
 		return new Response(null, { status: 204, headers: CORS });
@@ -114,8 +146,9 @@ Deno.serve(async (req: Request) => {
 		console.error('Error al crear lease:', leaseError.message);
 	}
 
-	const leaseToken = btoa(
-		JSON.stringify({
+	let leaseToken: string;
+	try {
+		leaseToken = await firmarLease({
 			license_id: license.id,
 			tenant_id: license.tenant_id,
 			device_id,
@@ -123,8 +156,11 @@ Deno.serve(async (req: Request) => {
 			issued_at: new Date().toISOString(),
 			// Vencimiento real de la licencia; null = sin vencimiento.
 			license_expiry_at: license.expiry_at
-		})
-	);
+		});
+	} catch (error) {
+		console.error('Error al firmar lease:', error);
+		return json({ error: 'No se pudo firmar el token de licencia.' }, 500);
+	}
 
 	return json({
 		success: true,

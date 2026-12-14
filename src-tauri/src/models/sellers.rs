@@ -1,5 +1,8 @@
-use rusqlite::{params, Connection};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use rand::RngCore;
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
 
 use criptor::crypto::{decrypt_with_password, encrypt_with_password, verify_with_password};
@@ -17,6 +20,35 @@ pub struct Seller {
     pub dominio: Option<String>,
     pub activo: bool,
 }
+
+/// Datos mínimos de un vendedor que puede ver una caja (pantalla de login y
+/// directorio del chat), sin permisos ni datos sensibles.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PublicSeller {
+    pub id: i64,
+    pub nombres: Option<String>,
+    pub apellidos: Option<String>,
+    pub usuario: String,
+    pub dominio: Option<String>,
+    pub activo: bool,
+}
+
+/// Sesión validada de una caja. Se adjunta a la petición HTTP para que los
+/// handlers conozcan al vendedor real y sus permisos.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionVendedor {
+    pub vendedor_id: i64,
+    pub usuario: String,
+    pub accesos: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct LoginSellerResponse {
+    pub seller: Seller,
+    pub session_token: String,
+}
+
+const SESSION_DURATION_HOURS: i64 = 24;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct CreateSellerPayload {
@@ -287,6 +319,138 @@ pub fn core_login_seller(
     }
 }
 
+fn hash_session_token(token: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(token.as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Crea una sesión aleatoria para un vendedor y devuelve el token en claro.
+/// En la base solo se guarda su SHA-256.
+pub fn core_crear_sesion_vendedor(db: &Connection, vendedor_id: i64) -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    let token = STANDARD.encode(bytes);
+    let hash = hash_session_token(&token);
+
+    db.execute(
+        "DELETE FROM sesiones_vendedor WHERE expira_en <= datetime('now', 'localtime')",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+
+    db.execute(
+        "INSERT INTO sesiones_vendedor (token_hash, vendedor_id, expira_en)
+         VALUES (?1, ?2, datetime('now', 'localtime', ?3))",
+        params![
+            hash,
+            vendedor_id,
+            format!("+{SESSION_DURATION_HOURS} hours")
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+
+    Ok(token)
+}
+
+/// Devuelve la sesión del vendedor si el token es válido, el vendedor sigue
+/// activo y la sesión no ha expirado.
+pub fn core_validar_sesion_vendedor(
+    db: &Connection,
+    token: &str,
+) -> Result<Option<SessionVendedor>, String> {
+    let token = token.trim();
+    if token.is_empty() {
+        return Ok(None);
+    }
+
+    let hash = hash_session_token(token);
+    db.query_row(
+        "SELECT v.id, v.usuario, v.accesos
+         FROM sesiones_vendedor s
+         JOIN vendedores v ON v.id = s.vendedor_id
+         WHERE s.token_hash = ?1
+           AND v.activo = 1
+           AND s.expira_en > datetime('now', 'localtime')",
+        params![hash],
+        |row| {
+            Ok(SessionVendedor {
+                vendedor_id: row.get(0)?,
+                usuario: row.get(1)?,
+                accesos: row.get(2)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(|e| e.to_string())
+}
+
+pub fn core_get_public_sellers(db: &Connection) -> Result<Vec<PublicSeller>, String> {
+    let mut stmt = db
+        .prepare(
+            "SELECT id, nombres, apellidos, usuario, dominio, activo
+             FROM vendedores WHERE activo = 1 ORDER BY nombres, apellidos, usuario",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let filas = stmt
+        .query_map([], |row| {
+            Ok(PublicSeller {
+                id: row.get(0)?,
+                nombres: row.get(1)?,
+                apellidos: row.get(2)?,
+                usuario: row.get(3)?,
+                dominio: row.get(4)?,
+                activo: row.get(5)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut sellers = Vec::new();
+    for fila in filas {
+        sellers.push(fila.map_err(|e| e.to_string())?);
+    }
+    Ok(sellers)
+}
+
+pub fn core_get_seller_by_id(db: &Connection, id: i64) -> Result<Option<Seller>, String> {
+    db.query_row(
+        "SELECT id, nombres, apellidos, usuario, accesos, dominio, activo
+         FROM vendedores WHERE id = ?1 AND activo = 1",
+        params![id],
+        |row| {
+            Ok(Seller {
+                id: row.get(0)?,
+                nombres: row.get(1)?,
+                apellidos: row.get(2)?,
+                usuario: row.get(3)?,
+                accesos: row.get(4)?,
+                dominio: row.get(5)?,
+                activo: row.get(6)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(|e| e.to_string())
+}
+
+pub fn core_login_seller_con_sesion(
+    db: &Connection,
+    payload: LoginSellerPayload,
+    device_id: &str,
+) -> Result<LoginSellerResponse, String> {
+    let seller = core_login_seller(db, payload, device_id)?;
+    let session_token = core_crear_sesion_vendedor(db, seller.id)?;
+    Ok(LoginSellerResponse {
+        seller,
+        session_token,
+    })
+}
+
 // ─── Tauri commands ──────────────────────────────────────────────────────────
 
 fn get_device_id() -> String {
@@ -332,10 +496,65 @@ pub fn delete_seller(id: i64, state: State<'_, AppState>) -> Result<(), String> 
 pub fn login_seller(
     payload: LoginSellerPayload,
     state: State<'_, AppState>,
-) -> Result<Seller, String> {
+) -> Result<LoginSellerResponse, String> {
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Database not initialized.")?;
-    core_login_seller(db, payload, &get_device_id())
+    core_login_seller_con_sesion(db, payload, &get_device_id())
+}
+
+#[tauri::command]
+pub fn get_public_sellers(state: State<'_, AppState>) -> Result<Vec<PublicSeller>, String> {
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    core_get_public_sellers(db)
+}
+
+/// Re-cifra las contraseñas de los vendedores con una clave nueva.
+///
+/// Se ejecuta al migrar una base existente de la clave heredada del equipo a
+/// la clave aleatoria guardada en el llavero. Es idempotente: si una fila ya
+/// está cifrada con `clave_nueva` (por un intento previo interrumpido), se
+/// conserva sin error.
+pub fn core_migrar_claves_vendedores(
+    db: &Connection,
+    clave_anterior: &str,
+    clave_nueva: &str,
+) -> Result<usize, String> {
+    let mut stmt = db
+        .prepare("SELECT id, clave_cifrada FROM vendedores")
+        .map_err(|e| e.to_string())?;
+    let filas: Vec<(i64, String)> = stmt
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    drop(stmt);
+
+    let mut migradas = 0;
+    for (id, cifrada) in filas {
+        match decrypt_with_password(&cifrada, clave_anterior, SELLER_SALT) {
+            Ok(clave) => {
+                let nueva = encrypt_with_password(&clave, clave_nueva, SELLER_SALT)
+                    .map_err(|e| e.to_string())?;
+                db.execute(
+                    "UPDATE vendedores SET clave_cifrada = ?1 WHERE id = ?2",
+                    params![nueva, id],
+                )
+                .map_err(|e| e.to_string())?;
+                migradas += 1;
+            }
+            Err(_) => {
+                if decrypt_with_password(&cifrada, clave_nueva, SELLER_SALT).is_ok() {
+                    continue;
+                }
+                return Err(format!(
+                    "No se pudo descifrar la contraseña del vendedor {id} para migrar la clave."
+                ));
+            }
+        }
+    }
+
+    Ok(migradas)
 }
 
 pub fn core_get_seller_password(
@@ -376,7 +595,7 @@ mod tests {
 
     fn setup_test_db() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
-        conn.execute(
+        conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS vendedores (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 nombres TEXT,
@@ -386,8 +605,13 @@ mod tests {
                 accesos TEXT,
                 dominio TEXT,
                 activo BOOLEAN NOT NULL DEFAULT 1
+            );
+            CREATE TABLE IF NOT EXISTS sesiones_vendedor (
+                token_hash  TEXT PRIMARY KEY,
+                vendedor_id INTEGER NOT NULL REFERENCES vendedores(id) ON DELETE CASCADE,
+                creada_en   TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                expira_en   TEXT NOT NULL
             );",
-            [],
         )
         .unwrap();
         conn
@@ -424,6 +648,54 @@ mod tests {
             accesos: Some("sales".into()),
             dominio: None,
         }
+    }
+
+    #[test]
+    fn sesion_vendedor_valida_y_respeta_actividad() {
+        let conn = setup_test_db();
+        let device_id = "test_machine_uid_123";
+        let seller = core_create_seller(&conn, payload_seller("max@gmail.com"), device_id).unwrap();
+
+        let token = core_crear_sesion_vendedor(&conn, seller.id).unwrap();
+        let sesion = core_validar_sesion_vendedor(&conn, &token)
+            .unwrap()
+            .expect("la sesión recién creada debe ser válida");
+        assert_eq!(sesion.vendedor_id, seller.id);
+        assert_eq!(sesion.usuario, "max@gmail.com");
+        assert!(core_validar_sesion_vendedor(&conn, "token-inventado")
+            .unwrap()
+            .is_none());
+
+        core_delete_seller(&conn, seller.id).unwrap();
+        assert!(core_validar_sesion_vendedor(&conn, &token)
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn migra_claves_de_vendedores_a_la_nueva_clave() {
+        let conn = setup_test_db();
+        let clave_vieja = "clave_heredada_123";
+        let clave_nueva = "clave_aleatoria_llavero_456";
+
+        let seller = core_create_seller(&conn, payload_seller("max@gmail.com"), clave_vieja)
+            .expect("debe crear el vendedor");
+
+        let migradas = core_migrar_claves_vendedores(&conn, clave_vieja, clave_nueva)
+            .expect("debe migrar las contraseñas");
+        assert_eq!(migradas, 1);
+
+        assert_eq!(
+            core_get_seller_password(&conn, seller.id, clave_nueva).unwrap(),
+            "clave123"
+        );
+        assert!(core_get_seller_password(&conn, seller.id, clave_vieja).is_err());
+
+        // Idempotente: una segunda ejecución reconoce las filas ya migradas.
+        assert_eq!(
+            core_migrar_claves_vendedores(&conn, clave_vieja, clave_nueva).unwrap(),
+            0
+        );
     }
 
     #[test]

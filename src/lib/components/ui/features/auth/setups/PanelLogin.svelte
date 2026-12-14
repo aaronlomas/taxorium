@@ -2,6 +2,7 @@
 	import { auth } from '$lib/features/auth';
 	import { tenantStore } from '$lib/features/tenant';
 	import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
+	import { guardarCredencialesSunat } from '$lib/features/vouchers/sunatCredentials';
 	import Input from '$lib/components/core/primitives/forms/Input.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import FormCompany from '$lib/components/ui/features/account/company/FormCompany.svelte';
@@ -109,8 +110,8 @@
 
 	// ─── Paso 2 → Crear cuenta en Supabase ─────────────────────────────────────
 	async function guardarCertificadoLocal() {
-		// El certificado y su clave se guardan en SQLite local, nunca en Supabase.
-		// Mismo criterio que Mi Cuenta → Editar Información.
+		// El certificado y su clave se guardan en la configuración local del
+		// backend, nunca en Supabase ni en localStorage del WebView.
 		try {
 			if (companyData.certificadoPath.trim()) {
 				await configLocalClient.set('certificado_path', companyData.certificadoPath.trim());
@@ -118,13 +119,18 @@
 			if (companyData.certificadoPassword) {
 				await configLocalClient.set('clave_cert', companyData.certificadoPassword);
 			}
-		} catch {
-			if (companyData.certificadoPath) {
-				localStorage.setItem('taxorium_cert_path', companyData.certificadoPath);
-			}
-			if (companyData.certificadoPassword) {
-				localStorage.setItem('taxorium_cert_pwd', companyData.certificadoPassword);
-			}
+		} catch (err) {
+			console.warn('No se pudo guardar la configuración local del certificado:', err);
+		}
+
+		try {
+			await guardarCredencialesSunat({
+				ruc: companyData.ruc,
+				usuario_sol: companyData.usuarioSol,
+				clave_sol: companyData.claveSol
+			});
+		} catch (err) {
+			console.warn('No se pudieron guardar las credenciales SUNAT en el llavero:', err);
 		}
 	}
 

@@ -29,8 +29,6 @@
 	import NotaDebitoModal from '../notes/DebitNoteModal.svelte';
 	// SERVICIOS
 	import { invoke } from '@tauri-apps/api/core';
-	import { get } from 'svelte/store';
-	import { tenantStore } from '$lib/features/tenant';
 	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import { voucherClient, type Voucher } from '$lib/features/vouchers';
@@ -219,24 +217,12 @@
 			return;
 		}
 
-		const tenant = get(tenantStore).tenant;
-		if (!tenant || !tenant.usuario_sol || !tenant.clave_sol || !tenant.ruc) {
-			taxoLog.error('Faltan configurar las credenciales SOL de la empresa.', 'comprobantes');
-			return;
-		}
-
 		isEmitting = voucher.id;
 		taxoLog.info(`Enviando comprobante ${voucher.numero_comprobante} a SUNAT...`, 'comprobantes');
 
 		try {
 			const res = await invoke('enviar_a_sunat', {
 				payload: {
-					ruc: tenant.ruc,
-					usuario_sol: tenant.usuario_sol,
-					clave_sol: tenant.clave_sol,
-					client_id: (tenant as any).sunat_client_id || '25f61db1-0854-4efb-bc54-c1f10cf8db17',
-					client_secret: (tenant as any).sunat_client_secret || 'rvSu0MjYw+hB+vxONyA7jA==',
-					ambiente: 'beta',
 					voucher_id: voucher.id
 				}
 			});
