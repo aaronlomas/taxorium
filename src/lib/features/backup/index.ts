@@ -21,9 +21,6 @@ export async function exportarCopiaSeguridad(
  * Importa una copia de seguridad local (.bk-tx) validando que pertenezca a la
  * cuenta autenticada y usando la misma frase definida al exportarla.
  */
-export async function importarCopiaSeguridad(
-	ownerId: string,
-	passphrase: string
-): Promise<string> {
+export async function importarCopiaSeguridad(ownerId: string, passphrase: string): Promise<string> {
 	return invoke<string>('importar_copia_seguridad', { ownerId, passphrase });
 }
