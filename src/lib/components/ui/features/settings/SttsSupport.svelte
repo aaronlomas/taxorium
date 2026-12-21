@@ -38,31 +38,10 @@
 	}
 </script>
 
-<div class="flex flex-col gap-2 text-sm text-brand-text-primary">
-	<div class="flex flex-wrap items-center justify-between gap-2">
-		<div>
-			<h1 class="font-bold text-brand-text-secondary">SOPORTE Y DIAGNÓSTICO</h1>
-			<p class="text-xs text-brand-text-secondary">
-				Empaqueta los últimos logs en un ZIP anonimizado para enviarlo a soporte.
-			</p>
-		</div>
-		<Button
-			type="button"
-			variant="outline"
-			size="sm"
-			onclick={exportDiagnostics}
-			disabled={exporting}
-		>
-			{#if exporting}
-				<span
-					class="inline-block size-3.5 animate-spin rounded-full border-2 border-brand-border border-t-brand-text-primary"
-				></span>
-			{:else}
-				<IconDownload size={14} />
-			{/if}
-			Exportar Diagnóstico
-		</Button>
-	</div>
+<div class="grid w-100 max-w-full gap-3 p-3 text-sm text-brand-text-primary">
+	<span class="text-xs text-brand-text-secondary">
+		Empaqueta los últimos logs en un ZIP anonimizado para enviarlo a soporte.
+	</span>
 
 	<div
 		class="flex items-center gap-3 rounded-md border border-brand-border bg-brand-bg-primary p-3"
@@ -92,4 +71,23 @@
 			{error}
 		</div>
 	{/if}
+
+	<div class="flex justify-end border-t border-brand-border pt-3">
+		<Button
+			type="button"
+			variant="outline"
+			size="sm"
+			onclick={exportDiagnostics}
+			disabled={exporting}
+		>
+			{#if exporting}
+				<span
+					class="inline-block size-3.5 animate-spin rounded-full border-2 border-brand-border border-t-brand-text-primary"
+				></span>
+			{:else}
+				<IconDownload size={14} />
+			{/if}
+			Exportar Diagnóstico
+		</Button>
+	</div>
 </div>

@@ -40,6 +40,9 @@ pub struct SessionVendedor {
     pub vendedor_id: i64,
     pub usuario: String,
     pub accesos: Option<String>,
+    /// Caja física asignada al vendedor (`vendedores.dominio` → `cajas.nombre`).
+    #[serde(default)]
+    pub caja_id: Option<i64>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -370,7 +373,11 @@ pub fn core_validar_sesion_vendedor(
 
     let hash = hash_session_token(token);
     db.query_row(
-        "SELECT v.id, v.usuario, v.accesos
+        "SELECT v.id, v.usuario, v.accesos,
+                (SELECT c.id FROM cajas c
+                 WHERE c.activo = 1
+                   AND lower(c.nombre) = lower(v.dominio)
+                 LIMIT 1)
          FROM sesiones_vendedor s
          JOIN vendedores v ON v.id = s.vendedor_id
          WHERE s.token_hash = ?1
@@ -382,6 +389,7 @@ pub fn core_validar_sesion_vendedor(
                 vendedor_id: row.get(0)?,
                 usuario: row.get(1)?,
                 accesos: row.get(2)?,
+                caja_id: row.get(3)?,
             })
         },
     )
@@ -605,6 +613,13 @@ mod tests {
                 accesos TEXT,
                 dominio TEXT,
                 activo BOOLEAN NOT NULL DEFAULT 1
+            );
+            CREATE TABLE IF NOT EXISTS cajas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nombre TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                ip TEXT,
+                activo INTEGER NOT NULL DEFAULT 1,
+                creado_en TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
             );
             CREATE TABLE IF NOT EXISTS sesiones_vendedor (
                 token_hash  TEXT PRIMARY KEY,

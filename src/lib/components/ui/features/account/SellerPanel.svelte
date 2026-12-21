@@ -142,10 +142,6 @@
 				bind:value={accesosSeleccionados}
 				check
 			/>
-			<span class="mb-2 text-xs text-brand-text-secondary">
-				Sin selección, el vendedor accede a todos los módulos. Marque solo los que debe usar en su
-				caja.
-			</span>
 			<div class="flex items-end gap-2">
 				<div class="flex-1">
 					<Select

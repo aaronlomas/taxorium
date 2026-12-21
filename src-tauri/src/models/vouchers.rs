@@ -115,6 +115,9 @@ pub struct CreateVoucherPayload {
     /// Cronograma de cuotas cuando la venta se realiza al crédito.
     #[serde(default)]
     pub cuotas: Vec<CreateCuotaItem>,
+    /// Caja física que origina la venta, para vincularla al turno correcto.
+    #[serde(default)]
+    pub caja_id: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -736,6 +739,7 @@ fn core_create_nota_venta(
             monto_cobrado,
             &payload.metodo_pago,
             &payload.emisor_razon_social,
+            payload.caja_id,
         );
     }
 
@@ -924,6 +928,7 @@ pub fn core_create_voucher(
             monto_cobrado,
             &payload.metodo_pago,
             &payload.emisor_razon_social,
+            payload.caja_id,
         );
     }
 

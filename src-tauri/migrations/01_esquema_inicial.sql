@@ -725,6 +725,7 @@ INSERT OR IGNORE INTO cajas (id, nombre) VALUES
 CREATE TABLE IF NOT EXISTS cajas_sesiones (
     id                          INTEGER PRIMARY KEY AUTOINCREMENT,
     nombre                      TEXT NOT NULL DEFAULT 'Caja Principal',
+    caja_id                     INTEGER REFERENCES cajas(id),
     vendedor_id                 INTEGER REFERENCES vendedores(id),
     vendedor_nombre             TEXT NOT NULL,
     fecha_apertura              TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -758,6 +759,8 @@ CREATE TABLE IF NOT EXISTS cajas_movimientos (
 );
 
 CREATE INDEX IF NOT EXISTS idx_cajas_sesiones_estado ON cajas_sesiones(estado);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cajas_sesiones_abierta_por_caja
+    ON cajas_sesiones(caja_id) WHERE estado = 'abierta';
 CREATE INDEX IF NOT EXISTS idx_cajas_movimientos_sesion ON cajas_movimientos(sesion_id);
 CREATE INDEX IF NOT EXISTS idx_cajas_movimientos_comprobante ON cajas_movimientos(comprobante_id);
 CREATE INDEX IF NOT EXISTS idx_cajas_movimientos_fecha ON cajas_movimientos(fecha);

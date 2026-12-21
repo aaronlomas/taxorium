@@ -277,9 +277,7 @@
 		</div>
 		<!-- BOTONES DEL PANEL -->
 		<div class="flex items-center gap-2">
-			<Button variant="secondary" size="md" onclick={() => (isModalOpen = true)}
-				>Agregar Producto</Button
-			>
+			<Button variant="secondary" size="md" onclick={() => (isModalOpen = true)}>+ Producto</Button>
 			{#if sesionCaja}
 				<Button variant="danger" size="md" onclick={() => (isCierreOpen = true)}>Cerrar Caja</Button
 				>

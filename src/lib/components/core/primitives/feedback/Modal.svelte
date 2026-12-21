@@ -46,6 +46,12 @@
 	let isDragging = $state(false);
 	let startCoords = { x: 0, y: 0 };
 
+	const offsetStyle = $derived(
+		position.x !== 0 || position.y !== 0
+			? `left: ${position.x}px; top: ${position.y}px;`
+			: undefined
+	);
+
 	function handleKeydown(event: KeyboardEvent) {
 		if (closable && event.key === 'Escape') {
 			onClose();
@@ -65,6 +71,8 @@
 			return;
 		}
 
+		const handle = event.currentTarget as HTMLElement;
+
 		isDragging = true;
 		startCoords = {
 			x: event.clientX - position.x,
@@ -72,13 +80,12 @@
 		};
 
 		// Capturar el puntero para mantener el rastreo aunque el ratón salga de la barra
-		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		handle.setPointerCapture(event.pointerId);
 	}
 
 	// Movimiento
 	function handlePointerMove(event: PointerEvent) {
 		if (!isDragging) return;
-
 		position = {
 			x: Math.round(event.clientX - startCoords.x),
 			y: Math.round(event.clientY - startCoords.y)
@@ -92,10 +99,11 @@
 		(event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
 	}
 
-	// Reiniciar la posición cuando se abre el modal
+	// Reiniciar la posición/drag cuando se cierra el modal
 	$effect(() => {
-		if (isOpen) {
+		if (!isOpen) {
 			position = { x: 0, y: 0 };
+			isDragging = false;
 		}
 	});
 
@@ -121,7 +129,7 @@
 			'fullscreen'
 				? 'max-w-2xl'
 				: 'max-w-4xl'}"
-			style="transform: translate3d({position.x}px, {position.y}px, 0);"
+			style={offsetStyle}
 		>
 			<!-- Barra Superior / Header para arrastrar -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -158,15 +166,3 @@
 		</div>
 	</div>
 {/if}
-
-<style>
-	.modal {
-		will-change: transform;
-		transform: translateZ(0);
-		backface-visibility: hidden;
-		-webkit-backface-visibility: hidden;
-		-moz-backface-visibility: hidden;
-		-o-backface-visibility: hidden;
-		-ms-backface-visibility: hidden;
-	}
-</style>

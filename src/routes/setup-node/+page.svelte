@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
 	import { IconServer, IconDeviceDesktop, IconSearch, IconCheck } from '@tabler/icons-svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
@@ -8,7 +9,6 @@
 	import {
 		descubrirServidores,
 		normalizarDireccionServidor,
-		obtenerIpsLocales,
 		probarServidor,
 		type ServidorDescubierto
 	} from '$lib/core/red/nodos';
@@ -16,11 +16,11 @@
 	let step = $state(1);
 	let serverIp = $state('');
 	let serverToken = $state('');
+	let serverId = $state<string | null>(null);
 	let error = $state('');
 
 	let buscando = $state(false);
 	let encontrados = $state<ServidorDescubierto[]>([]);
-	let ipsLocales = $state<string[]>([]);
 	let probando = $state(false);
 	let conexionOk = $state(false);
 	let mensajeConexion = $state('');
@@ -29,7 +29,7 @@
 		try {
 			await configStore.setConfig('server');
 			await configStore.initServerDb();
-			goto('/app');
+			goto(resolve('/app'));
 		} catch (e) {
 			error = 'Error al configurar como servidor principal';
 			console.error(e);
@@ -39,11 +39,7 @@
 	async function selectClient() {
 		step = 2;
 		error = '';
-		await Promise.all([buscarEnRed(), cargarIpsLocales()]);
-	}
-
-	async function cargarIpsLocales() {
-		ipsLocales = await obtenerIpsLocales();
+		await buscarEnRed();
 	}
 
 	async function buscarEnRed() {
@@ -55,6 +51,7 @@
 
 	function usarServidor(servidor: ServidorDescubierto) {
 		serverIp = `${servidor.ip}:${servidor.puerto}`;
+		serverId = servidor.id || null;
 		conexionOk = false;
 		mensajeConexion = '';
 		void verificarConexion();
@@ -76,6 +73,7 @@
 		probando = false;
 
 		conexionOk = resultado.ok;
+		serverId = resultado.ok ? (resultado.servidor?.id ?? null) : serverId;
 		mensajeConexion = resultado.mensaje;
 		if (!resultado.ok) {
 			error = resultado.mensaje;
@@ -107,8 +105,8 @@
 		}
 
 		try {
-			await configStore.setConfig('client', normalizada, serverToken);
-			goto('/app');
+			await configStore.setConfig('client', normalizada, serverToken, serverId);
+			goto(resolve('/app'));
 		} catch (e) {
 			error = 'Error al guardar la configuración del cliente';
 			console.error(e);
@@ -223,11 +221,9 @@
 						<Hint
 							text="Escriba la IP del servidor. El puerto 3000 se agrega solo si no lo incluye."
 						>
-							{#snippet children()}
-								<span class="text-xs text-brand-text-secondary">
-									Ejemplo: 192.168.1.100:3000. El puerto 3000 se agrega automáticamente.
-								</span>
-							{/snippet}
+							<span class="text-xs text-brand-text-secondary">
+								Ejemplo: 192.168.1.100:3000. El puerto 3000 se agrega automáticamente.
+							</span>
 						</Hint>
 					</div>
 
@@ -249,24 +245,15 @@
 						<Hint
 							text="El servidor principal lo muestra en Configuración → Red y Puntos de Venta. Sirve para que solo esta caja pueda leer los datos del negocio."
 						>
-							{#snippet children()}
-								<span class="text-xs text-brand-text-secondary">
-									Cópielo desde el servidor principal. Sin este código la caja no puede conectarse.
-								</span>
-							{/snippet}
+							<span class="text-xs text-brand-text-secondary">
+								Cópielo desde el servidor principal. Sin este código la caja no puede conectarse.
+							</span>
 						</Hint>
 					</div>
 
-					{#if ipsLocales.length > 0}
-						<div class="rounded-lg border border-brand-border bg-brand-bg-secondary p-3">
-							<p class="text-xs text-brand-text-secondary">
-								Esta caja se identifica en la red como
-								<span class="font-mono text-brand-text-primary">{ipsLocales.join(', ')}</span>. Esa
-								dirección es la que debe registrar en el servidor, en Configuración → Red y Puntos
-								de Venta.
-							</p>
-						</div>
-					{/if}
+					<p class="text-xs text-brand-text-secondary">
+						Taxorium recordará este servidor aunque su IP cambie por DHCP.
+					</p>
 
 					{#if encontrados.length > 0}
 						<div class="space-y-2">

@@ -42,7 +42,7 @@ fn permitir_envio(emisor: &str) -> bool {
 pub struct MensajeChat {
     pub id: i64,
     pub emisor: String,
-    /// Usuario del vendedor destinatario o `"todos"`.
+    /// Usuario del vendedor destinatario, `"Administrador"` o `"todos"`.
     pub destino: String,
     pub mensaje: String,
     pub fecha: String,
@@ -53,6 +53,12 @@ pub struct CrearMensajeChat {
     pub emisor: String,
     pub destino: String,
     pub mensaje: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ResultadoLimpiezaChat {
+    pub mensajes_eliminados: usize,
+    pub mes_conservado: Option<String>,
 }
 
 fn normalizar_destino(destino: &str) -> String {
@@ -71,9 +77,9 @@ fn normalizar_destino(destino: &str) -> String {
 
 /// Guarda un mensaje y devuelve la fila creada.
 ///
-/// El destino debe ser un vendedor activo o `todos`/`all`. Se usa el usuario
-/// canónico de la tabla para que las comparaciones posteriores no dependan de
-/// mayúsculas o de cómo lo escribió el remitente.
+/// El destino debe ser un vendedor activo, `Administrador` o `todos`/`all`.
+/// Se usa el usuario canónico de la tabla para que las comparaciones
+/// posteriores no dependan de mayúsculas o de cómo lo escribió el remitente.
 pub fn core_enviar_mensaje(
     db: &Connection,
     payload: CrearMensajeChat,
@@ -105,6 +111,10 @@ pub fn core_enviar_mensaje(
 
     let destino = if destino == "todos" {
         destino
+    } else if destino.eq_ignore_ascii_case("Administrador") {
+        // El servidor principal no es un vendedor de la tabla, pero las cajas
+        // deben poder responderle en privado.
+        "Administrador".to_string()
     } else {
         db.query_row(
             "SELECT usuario FROM vendedores
@@ -229,6 +239,69 @@ pub fn get_chat_mensajes(
     core_get_mensajes(db, usuario, desde_id)
 }
 
+#[tauri::command]
+pub fn get_usuarios_chat_conectados() -> Vec<String> {
+    crate::realtime::usuarios_conectados()
+}
+
+/// Borra todos los mensajes del chat interno.
+pub fn core_limpiar_todos_mensajes(db: &Connection) -> Result<usize, String> {
+    db.execute("DELETE FROM chat_mensajes", [])
+        .map_err(|e| format!("No se pudo limpiar el historial de chat: {e}"))
+}
+
+/// Borra los mensajes de chat anteriores al mes calendario indicado (`YYYY-MM`).
+pub fn core_limpiar_mensajes_mes_actual(
+    db: &Connection,
+    mes_actual: &str,
+) -> Result<usize, String> {
+    db.execute(
+        "DELETE FROM chat_mensajes WHERE substr(fecha, 1, 7) != ?1",
+        params![mes_actual],
+    )
+    .map_err(|e| format!("No se pudo limpiar el historial de chat: {e}"))
+}
+
+fn estado_servidor_para_chat(app: &AppHandle) -> Result<(), String> {
+    if crate::config::load_config(app).role.as_deref() != Some("server") {
+        return Err(
+            "Solo el servidor principal puede limpiar el historial de chat.".to_string(),
+        );
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn limpiar_todos_mensajes_chat(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ResultadoLimpiezaChat, String> {
+    estado_servidor_para_chat(&app)?;
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    let mensajes_eliminados = core_limpiar_todos_mensajes(db)?;
+    Ok(ResultadoLimpiezaChat {
+        mensajes_eliminados,
+        mes_conservado: None,
+    })
+}
+
+#[tauri::command]
+pub fn limpiar_mensajes_chat_mes_actual(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ResultadoLimpiezaChat, String> {
+    estado_servidor_para_chat(&app)?;
+    let db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    let db = db_guard.as_ref().ok_or("Database not initialized.")?;
+    let mes_actual = chrono::Local::now().format("%Y-%m").to_string();
+    let mensajes_eliminados = core_limpiar_mensajes_mes_actual(db, &mes_actual)?;
+    Ok(ResultadoLimpiezaChat {
+        mensajes_eliminados,
+        mes_conservado: Some(mes_actual),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,10 +375,58 @@ mod tests {
     }
 
     #[test]
+    fn permite_responder_al_administrador() {
+        let conn = setup_db();
+        let respuesta = CrearMensajeChat {
+            emisor: "max".to_string(),
+            destino: "administrador".to_string(),
+            mensaje: "Recibido, jefe".to_string(),
+        };
+
+        let creado = core_enviar_mensaje(&conn, respuesta).unwrap();
+        assert_eq!(creado.destino, "Administrador");
+
+        let de_admin = core_get_mensajes(&conn, "Administrador".to_string(), 0).unwrap();
+        assert_eq!(de_admin.len(), 1);
+        assert_eq!(de_admin[0].mensaje, "Recibido, jefe");
+
+        let de_max = core_get_mensajes(&conn, "max".to_string(), 0).unwrap();
+        assert_eq!(de_max.len(), 1);
+        assert_eq!(de_max[0].destino, "Administrador");
+    }
+
+    #[test]
     fn rechaza_destinatarios_y_mensajes_invalidos() {
         let conn = setup_db();
         assert!(core_enviar_mensaje(&conn, payload("nadie", "Hola")).is_err());
         assert!(core_enviar_mensaje(&conn, payload("max", "   ")).is_err());
         assert!(core_get_mensajes(&conn, "  ".to_string(), 0).is_err());
+    }
+
+    #[test]
+    fn limpia_mensajes_antiguos_y_todos() {
+        let conn = setup_db();
+        conn.execute_batch(
+            "INSERT INTO chat_mensajes (emisor, destino, mensaje, fecha) VALUES
+                ('Administrador', 'max', 'Noviembre 1', '2026-11-15 10:00:00'),
+                ('Administrador', 'max', 'Noviembre 2', '2026-11-20 10:00:00'),
+                ('Administrador', 'max', 'Diciembre 1', '2026-12-15 10:00:00'),
+                ('max', 'Administrador', 'Diciembre 2', '2026-12-16 10:00:00');",
+        )
+        .unwrap();
+
+        let eliminados = core_limpiar_mensajes_mes_actual(&conn, "2026-12").unwrap();
+        assert_eq!(eliminados, 2);
+        let restantes: i64 = conn
+            .query_row("SELECT COUNT(*) FROM chat_mensajes", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(restantes, 2);
+
+        let eliminados = core_limpiar_todos_mensajes(&conn).unwrap();
+        assert_eq!(eliminados, 2);
+        let restantes: i64 = conn
+            .query_row("SELECT COUNT(*) FROM chat_mensajes", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(restantes, 0);
     }
 }

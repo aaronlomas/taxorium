@@ -4,3 +4,6 @@ packages:
 allowBuilds:
   '@tailwindcss/oxide': true
   core-js: true
+
+minimumReleaseAgeExclude:
+  - dala-scroll@0.1.1 || 0.2.0 || 0.2.1

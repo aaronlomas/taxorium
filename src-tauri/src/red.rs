@@ -26,6 +26,8 @@ const MAX_SEGMENTOS: usize = 4;
 /// Servidor encontrado en la red local.
 #[derive(Debug, Clone, Serialize)]
 pub struct ServidorDescubierto {
+    /// Identidad estable del servidor (sobrevive a cambios de IP por DHCP).
+    pub id: String,
     /// Dirección por la que el servidor responde.
     pub ip: String,
     /// Puerto HTTP del API del servidor.
@@ -51,6 +53,8 @@ struct AnuncioServidor {
     app: String,
     version: String,
     puerto: u16,
+    #[serde(default)]
+    id: String,
 }
 
 /// Respuesta del endpoint `/api/salud`.
@@ -59,6 +63,8 @@ struct SaludServidor {
     app: String,
     version: String,
     puerto: u16,
+    #[serde(default)]
+    id: String,
 }
 
 // ─── Utilidades de dirección ────────────────────────────────────────────────
@@ -203,6 +209,9 @@ pub fn spawn_discovery_responder(app: AppHandle) {
                 app: "taxorium".to_string(),
                 version: env!("CARGO_PKG_VERSION").to_string(),
                 puerto: PUERTO_API,
+                id: crate::config::load_config(&app)
+                    .server_id
+                    .unwrap_or_default(),
             };
             if let Ok(cuerpo) = serde_json::to_string(&anuncio) {
                 let _ = socket.send_to(cuerpo.as_bytes(), origen).await;
@@ -212,7 +221,7 @@ pub fn spawn_discovery_responder(app: AppHandle) {
 }
 
 /// Consulta por UDP a los servidores de la red local.
-async fn descubrir_por_udp() -> Vec<(Ipv4Addr, u16, String)> {
+async fn descubrir_por_udp() -> Vec<(Ipv4Addr, u16, String, String)> {
     let mut encontrados = Vec::new();
     let socket = match UdpSocket::bind("0.0.0.0:0").await {
         Ok(s) => s,
@@ -240,7 +249,7 @@ async fn descubrir_por_udp() -> Vec<(Ipv4Addr, u16, String)> {
                     continue;
                 }
                 if let IpAddr::V4(ip) = origen.ip() {
-                    encontrados.push((ip, anuncio.puerto, anuncio.version));
+                    encontrados.push((ip, anuncio.puerto, anuncio.version, anuncio.id));
                 }
             }
             _ => break,
@@ -290,15 +299,20 @@ async fn barrer_segmentos() -> Vec<Ipv4Addr> {
 
 /// Confirma con `/api/salud` qué servidores son realmente de Taxorium.
 async fn confirmar_servidores(
-    candidatos: Vec<(Ipv4Addr, u16, String)>,
+    candidatos: Vec<(Ipv4Addr, u16, String, String)>,
 ) -> Vec<ServidorDescubierto> {
     let mut tasks = tokio::task::JoinSet::new();
 
-    for (ip, puerto, version_udp) in candidatos {
+    for (ip, puerto, version_udp, id_udp) in candidatos {
         tasks.spawn(async move {
             let host = ip.to_string();
             let salud = consultar_salud(&host, puerto).await?;
             Some(ServidorDescubierto {
+                id: if salud.id.is_empty() {
+                    id_udp
+                } else {
+                    salud.id
+                },
                 ip: host,
                 puerto: salud.puerto,
                 version: if salud.version.is_empty() {
@@ -323,25 +337,109 @@ async fn confirmar_servidores(
 /// Busca servidores de Taxorium en la red local.
 #[tauri::command]
 pub async fn descubrir_servidores() -> Vec<ServidorDescubierto> {
-    let mut candidatos: BTreeMap<Ipv4Addr, (u16, String)> = BTreeMap::new();
+    let mut candidatos: BTreeMap<Ipv4Addr, (u16, String, String)> = BTreeMap::new();
 
-    for (ip, puerto, version) in descubrir_por_udp().await {
-        candidatos.insert(ip, (puerto, version));
+    for (ip, puerto, version, id) in descubrir_por_udp().await {
+        candidatos.insert(ip, (puerto, version, id));
     }
     for host in barrer_segmentos().await {
-        candidatos.entry(host).or_insert((PUERTO_API, String::new()));
+        candidatos
+            .entry(host)
+            .or_insert((PUERTO_API, String::new(), String::new()));
     }
 
     if candidatos.is_empty() {
         return Vec::new();
     }
 
-    let lista: Vec<(Ipv4Addr, u16, String)> = candidatos
+    let lista: Vec<(Ipv4Addr, u16, String, String)> = candidatos
         .into_iter()
-        .map(|(ip, (puerto, version))| (ip, puerto, version))
+        .map(|(ip, (puerto, version, id))| (ip, puerto, version, id))
         .collect();
 
     confirmar_servidores(lista).await
+}
+
+/// Reencuentra al servidor configurado en la caja cuando su IP cambió por DHCP.
+///
+/// Primero prueba la dirección guardada. Si ya no responde (o ahora responde
+/// otro servidor con distinto `server_id`), redescubre en la red local y busca
+/// el mismo `server_id`; si la configuración es antigua y no tenía identidad,
+/// adopta la del servidor actual o la del único servidor cuyo código coincida.
+#[tauri::command]
+pub async fn resolver_servidor_cliente(app: AppHandle) -> Result<Option<String>, String> {
+    let mut config = crate::config::load_config(&app);
+    if config.role.as_deref() != Some("client") {
+        return Ok(config.server_ip);
+    }
+
+    // 1. Probar la dirección actual y adoptar el server_id si faltaba.
+    let actual = config
+        .server_ip
+        .clone()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if let Some(direccion) = actual.as_deref() {
+        if let Some((host, puerto)) = separar_host_puerto(direccion, PUERTO_API) {
+            if let Some(salud) = consultar_salud(&host, puerto).await {
+                if salud.app == "taxorium" {
+                    let id_esperado = config.server_id.clone().unwrap_or_default();
+                    if id_esperado.is_empty() || id_esperado == salud.id {
+                        if !salud.id.is_empty() && id_esperado != salud.id {
+                            config.server_id = Some(salud.id);
+                            crate::config::save_config(&app, &config)?;
+                            emit::info(
+                                &app,
+                                "red",
+                                "Identidad del servidor guardada en esta caja.",
+                            );
+                        }
+                        return Ok(Some(direccion.to_string()));
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Redescubrir servidores y buscar la misma identidad.
+    let servidores = descubrir_servidores().await;
+    let id_esperado = config.server_id.clone().unwrap_or_default();
+    let candidato = if !id_esperado.is_empty() {
+        servidores.into_iter().find(|s| s.id == id_esperado)
+    } else {
+        let token = config.api_token.clone().unwrap_or_default();
+        let mut validos: Vec<ServidorDescubierto> = Vec::new();
+        for servidor in servidores {
+            if verificar_acceso(&servidor.ip, servidor.puerto, &token)
+                .await
+                .unwrap_or(false)
+            {
+                validos.push(servidor);
+            }
+        }
+        if validos.len() == 1 {
+            validos.into_iter().next()
+        } else {
+            None
+        }
+    };
+
+    if let Some(servidor) = candidato {
+        let direccion = format!("{}:{}", servidor.ip, servidor.puerto);
+        config.server_ip = Some(direccion.clone());
+        if !servidor.id.is_empty() {
+            config.server_id = Some(servidor.id);
+        }
+        crate::config::save_config(&app, &config)?;
+        emit::info(
+            &app,
+            "red",
+            format!("Servidor Taxorium reencontrado en {direccion}"),
+        );
+        return Ok(Some(direccion));
+    }
+
+    Ok(None)
 }
 
 /// Consulta `/api/salud` de un servidor.
@@ -438,6 +536,7 @@ pub async fn probar_servidor(
             match respuesta.json::<SaludServidor>().await {
                 Ok(salud) if salud.app == "taxorium" => {
                     let servidor = Some(ServidorDescubierto {
+                        id: salud.id.clone(),
                         ip: host.clone(),
                         puerto: salud.puerto,
                         version: salud.version.clone(),
@@ -574,13 +673,14 @@ mod tests {
     #[test]
     fn la_salud_del_servidor_se_interpreta_correctamente() {
         let salud: SaludServidor = serde_json::from_str(&format!(
-            r#"{{"app":"taxorium","version":"{}","puerto":3000}}"#,
+            r#"{{"app":"taxorium","version":"{}","puerto":3000,"id":"srv-estable-1"}}"#,
             env!("CARGO_PKG_VERSION")
         ))
         .unwrap();
         assert_eq!(salud.app, "taxorium");
         assert_eq!(salud.version, env!("CARGO_PKG_VERSION"));
         assert_eq!(salud.puerto, PUERTO_API);
+        assert_eq!(salud.id, "srv-estable-1");
     }
 
     #[test]

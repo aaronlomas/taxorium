@@ -20,6 +20,7 @@ export interface ActualizarCajaTerminalPayload {
 export interface CajaSesion {
 	id: number;
 	nombre: string;
+	caja_id: number | null;
 	vendedor_id: number | null;
 	vendedor_nombre: string;
 	fecha_apertura: string;
@@ -58,6 +59,8 @@ export interface CajaMovimiento {
 }
 
 export interface AbrirCajaPayload {
+	/** Caja física que abre el turno. El backend la resuelve en cajas HTTP. */
+	caja_id?: number | null;
 	nombre?: string;
 	vendedor_id?: number | null;
 	vendedor_nombre: string;
@@ -73,6 +76,7 @@ export interface CerrarCajaPayload {
 
 export interface CrearMovimientoPayload {
 	sesion_id?: number | null;
+	caja_id?: number | null;
 	tipo: 'ingreso' | 'egreso';
 	origen?: 'apertura' | 'venta' | 'pago' | 'devolucion' | 'manual';
 	metodo_pago?: string;

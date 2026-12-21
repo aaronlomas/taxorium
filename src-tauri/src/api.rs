@@ -21,7 +21,7 @@ use crate::emit;
 use crate::models::cash::{
     core_abrir_caja, core_actualizar_caja, core_cerrar_caja, core_crear_caja, core_eliminar_caja,
     core_eliminar_sesion_caja, core_get_cajas, core_get_movimientos, core_get_resumen_sesion,
-    core_get_sesion_activa, core_get_sesiones, core_get_sesiones_filtradas,
+    core_get_sesion_activa, core_get_sesion_por_id, core_get_sesiones, core_get_sesiones_filtradas,
     core_registrar_movimiento, AbrirCajaPayload, ActualizarCajaTerminalPayload, CajaMovimiento,
     CajaSesion, CajaTerminal, CerrarCajaPayload, CrearCajaTerminalPayload, CrearMovimientoPayload,
     ResumenCaja,
@@ -535,6 +535,7 @@ pub fn build_router(app: AppHandle) -> Router {
             "/api/chat/mensajes",
             get(get_chat_mensajes_api).post(enviar_mensaje_chat_api),
         )
+        .route("/api/chat/usuarios", get(get_chat_usuarios_api))
         // Verificación del código de acceso. Solo responde si el token es válido.
         .route("/api/acceso", get(get_acceso))
         // Identidad del emisor para que las cajas impriman sin depender de
@@ -572,13 +573,18 @@ struct SaludServidor {
     app: String,
     version: String,
     puerto: u16,
+    id: String,
 }
 
-async fn get_salud() -> Json<SaludServidor> {
+async fn get_salud(State(state): State<ApiState>) -> Json<SaludServidor> {
+    let id = crate::config::load_config(&state.app)
+        .server_id
+        .unwrap_or_default();
     Json(SaludServidor {
         app: "taxorium".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         puerto: API_PORT,
+        id,
     })
 }
 
@@ -647,6 +653,15 @@ async fn enviar_mensaje_chat_api(
     payload.emisor = sesion.usuario;
     let mensaje = run_db_task(state, move |db| core_enviar_y_publicar(db, payload)).await?;
     Ok(Json(mensaje))
+}
+
+async fn get_chat_usuarios_api() -> Json<Vec<String>> {
+    Json(crate::realtime::usuarios_conectados())
+}
+
+fn publicar_usuarios_conectados_chat() {
+    let usuarios = crate::realtime::usuarios_conectados();
+    crate::realtime::hub().publish("chat.usuarios", serde_json::json!({ "usuarios": usuarios }));
 }
 
 #[derive(Deserialize)]
@@ -733,6 +748,8 @@ async fn realtime_ws(
 /// privados a otras cajas. Los demás topics son globales.
 async fn atender_socket(mut socket: WebSocket, usuario: String) {
     let mut eventos = crate::realtime::hub().subscribe();
+    crate::realtime::registrar_usuario_conectado(&usuario);
+    publicar_usuarios_conectados_chat();
     let mut latido = tokio::time::interval(Duration::from_secs(20));
     latido.tick().await;
 
@@ -823,6 +840,9 @@ async fn atender_socket(mut socket: WebSocket, usuario: String) {
             }
         }
     }
+
+    crate::realtime::quitar_usuario_conectado(&usuario);
+    publicar_usuarios_conectados_chat();
 }
 
 pub fn spawn_server(app: AppHandle) {
@@ -1199,8 +1219,11 @@ async fn get_voucher_detalles_api(
 
 async fn create_voucher_api(
     state: State<ApiState>,
-    Json(payload): Json<CreateVoucherPayload>,
+    Extension(sesion): Extension<SessionVendedor>,
+    Json(mut payload): Json<CreateVoucherPayload>,
 ) -> Result<Json<Voucher>, (StatusCode, String)> {
+    let caja_id = caja_de_sesion(&sesion)?;
+    payload.caja_id = Some(caja_id);
     // La caja no tiene el .p12: la petición llega sin bytes y se firma aquí,
     // en el nodo servidor, con el certificado configurado localmente.
     let payload = completar_certificado(&state.app, payload)
@@ -1249,9 +1272,12 @@ async fn delete_cuota_api(
 
 async fn create_pago_api(
     state: State<ApiState>,
+    Extension(sesion): Extension<SessionVendedor>,
     Path(id): Path<i64>,
-    Json(payload): Json<CreatePagoPayload>,
+    Json(mut payload): Json<CreatePagoPayload>,
 ) -> Result<Json<Pago>, (StatusCode, String)> {
+    let caja_id = caja_de_sesion(&sesion)?;
+    payload.caja_id = Some(caja_id);
     let pago = run_db_task_mut(state, move |db| core_create_pago(db, id, payload)).await?;
     Ok(Json(pago))
 }
@@ -1295,57 +1321,104 @@ async fn get_tipos_operacion_kardex_api(
 
 // --- Cash / Caja handlers ---
 
+fn caja_de_sesion(sesion: &SessionVendedor) -> Result<i64, (StatusCode, String)> {
+    sesion.caja_id.ok_or((
+        StatusCode::FORBIDDEN,
+        "Tu usuario no tiene una caja física asignada. Pide al administrador que te asigne una en Configuración → Administrar Cuentas.".to_string(),
+    ))
+}
+
 async fn get_sesion_caja_activa_api(
     state: State<ApiState>,
+    Extension(sesion): Extension<SessionVendedor>,
 ) -> Result<Json<Option<CajaSesion>>, (StatusCode, String)> {
-    let sesion = run_db_task(state, core_get_sesion_activa).await?;
+    let caja_id = caja_de_sesion(&sesion)?;
+    let sesion = run_db_task(state, move |db| core_get_sesion_activa(db, caja_id)).await?;
     Ok(Json(sesion))
 }
 
 async fn abrir_caja_api(
     state: State<ApiState>,
-    Json(payload): Json<AbrirCajaPayload>,
+    Extension(sesion): Extension<SessionVendedor>,
+    Json(mut payload): Json<AbrirCajaPayload>,
 ) -> Result<Json<CajaSesion>, (StatusCode, String)> {
+    let caja_id = caja_de_sesion(&sesion)?;
+    payload.caja_id = Some(caja_id);
+    payload.vendedor_id = Some(sesion.vendedor_id);
+    if payload.vendedor_nombre.trim().is_empty() {
+        payload.vendedor_nombre = sesion.usuario;
+    }
     let sesion = run_db_task_mut(state, move |db| core_abrir_caja(db, payload)).await?;
     Ok(Json(sesion))
 }
 
 async fn cerrar_caja_api(
     state: State<ApiState>,
-    Json(payload): Json<CerrarCajaPayload>,
+    Extension(sesion): Extension<SessionVendedor>,
+    Json(mut payload): Json<CerrarCajaPayload>,
 ) -> Result<Json<CajaSesion>, (StatusCode, String)> {
+    let caja_id = caja_de_sesion(&sesion)?;
+    payload.caja_id = Some(caja_id);
     let sesion = run_db_task_mut(state, move |db| core_cerrar_caja(db, payload)).await?;
     Ok(Json(sesion))
 }
 
 async fn registrar_movimiento_caja_api(
     state: State<ApiState>,
-    Json(payload): Json<CrearMovimientoPayload>,
+    Extension(sesion): Extension<SessionVendedor>,
+    Json(mut payload): Json<CrearMovimientoPayload>,
 ) -> Result<Json<CajaMovimiento>, (StatusCode, String)> {
+    let caja_id = caja_de_sesion(&sesion)?;
+    payload.caja_id = Some(caja_id);
     let mov = run_db_task(state, move |db| core_registrar_movimiento(db, payload)).await?;
     Ok(Json(mov))
 }
 
 async fn get_movimientos_caja_api(
     state: State<ApiState>,
+    Extension(sesion): Extension<SessionVendedor>,
     Path(sesion_id): Path<i64>,
 ) -> Result<Json<Vec<CajaMovimiento>>, (StatusCode, String)> {
-    let movs = run_db_task(state, move |db| core_get_movimientos(db, sesion_id)).await?;
+    let caja_id = caja_de_sesion(&sesion)?;
+    let movs = run_db_task(state, move |db| {
+        let sesion_caja = core_get_sesion_por_id(db, sesion_id)?;
+        if sesion_caja.caja_id != Some(caja_id) {
+            return Err("La sesión de caja pertenece a otra terminal.".to_string());
+        }
+        core_get_movimientos(db, sesion_id)
+    })
+    .await?;
     Ok(Json(movs))
 }
 
 async fn get_historial_cajas_api(
     state: State<ApiState>,
+    Extension(sesion): Extension<SessionVendedor>,
 ) -> Result<Json<Vec<CajaSesion>>, (StatusCode, String)> {
-    let sesiones = run_db_task(state, |db| core_get_sesiones(db, Some(30))).await?;
+    let caja_id = caja_de_sesion(&sesion)?;
+    let sesiones = run_db_task(state, move |db| {
+        let mut lista = core_get_sesiones(db, Some(30))?;
+        lista.retain(|s| s.caja_id == Some(caja_id));
+        Ok(lista)
+    })
+    .await?;
     Ok(Json(sesiones))
 }
 
 async fn get_resumen_caja_api(
     state: State<ApiState>,
+    Extension(sesion): Extension<SessionVendedor>,
     Path(sesion_id): Path<i64>,
 ) -> Result<Json<ResumenCaja>, (StatusCode, String)> {
-    let resumen = run_db_task(state, move |db| core_get_resumen_sesion(db, sesion_id)).await?;
+    let caja_id = caja_de_sesion(&sesion)?;
+    let resumen = run_db_task(state, move |db| {
+        let sesion_caja = core_get_sesion_por_id(db, sesion_id)?;
+        if sesion_caja.caja_id != Some(caja_id) {
+            return Err("La sesión de caja pertenece a otra terminal.".to_string());
+        }
+        core_get_resumen_sesion(db, sesion_id)
+    })
+    .await?;
     Ok(Json(resumen))
 }
 
@@ -1358,14 +1431,18 @@ struct FiltroSesionesCaja {
 
 async fn get_sesiones_caja_api(
     state: State<ApiState>,
+    Extension(sesion): Extension<SessionVendedor>,
     Query(filtro): Query<FiltroSesionesCaja>,
 ) -> Result<Json<Vec<CajaSesion>>, (StatusCode, String)> {
+    let caja_id = caja_de_sesion(&sesion)?;
     let sesiones = run_db_task(state, move |db| {
-        core_get_sesiones_filtradas(
+        let mut lista = core_get_sesiones_filtradas(
             db,
             filtro.fecha_inicio.as_deref(),
             filtro.fecha_fin.as_deref(),
-        )
+        )?;
+        lista.retain(|s| s.caja_id == Some(caja_id));
+        Ok(lista)
     })
     .await?;
     Ok(Json(sesiones))

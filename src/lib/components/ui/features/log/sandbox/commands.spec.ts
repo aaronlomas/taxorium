@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LogEntry, LogLevel } from '$lib/features/taxoLog';
-import { runSandboxCommand } from './commands';
+import { parseSandboxCleanup, runSandboxCommand } from './commands';
 
 function makeEntry(id: number, level: LogLevel, isoDate: string, message = `msg-${id}`): LogEntry {
 	return {
@@ -62,6 +62,72 @@ describe('runSandboxCommand', () => {
 		expect(res.ok).toBe(false);
 		if (!res.ok) {
 			expect(res.error).toContain('Tipo de evento no válido');
+		}
+	});
+
+	it('parsea log/chat -d con y sin --keep this-month y -y', () => {
+		expect(parseSandboxCleanup('log -d')).toEqual({
+			ok: true,
+			target: 'log',
+			keep: 'all',
+			yes: false
+		});
+		expect(parseSandboxCleanup('chat -d')).toEqual({
+			ok: true,
+			target: 'chat',
+			keep: 'all',
+			yes: false
+		});
+		expect(parseSandboxCleanup('log -d --keep this-month')).toEqual({
+			ok: true,
+			target: 'log',
+			keep: 'this-month',
+			yes: false
+		});
+		expect(parseSandboxCleanup('LOG -D --KEEP THIS-MONTH')).toEqual({
+			ok: true,
+			target: 'log',
+			keep: 'this-month',
+			yes: false
+		});
+		expect(parseSandboxCleanup('chat -d --keep this-month')).toEqual({
+			ok: true,
+			target: 'chat',
+			keep: 'this-month',
+			yes: false
+		});
+		expect(parseSandboxCleanup('log -d -y')).toEqual({
+			ok: true,
+			target: 'log',
+			keep: 'all',
+			yes: true
+		});
+		expect(parseSandboxCleanup('chat -d -y --keep this-month')).toEqual({
+			ok: true,
+			target: 'chat',
+			keep: 'this-month',
+			yes: true
+		});
+		expect(parseSandboxCleanup('log -d --keep this-month -y')).toEqual({
+			ok: true,
+			target: 'log',
+			keep: 'this-month',
+			yes: true
+		});
+		expect(parseSandboxCleanup('log -h 10')).toBeNull();
+	});
+
+	it('rechaza parámetros inválidos en el comando de limpieza', () => {
+		const keepInvalido = parseSandboxCleanup('log -d --keep all');
+		expect(keepInvalido?.ok).toBe(false);
+		if (keepInvalido && !keepInvalido.ok) {
+			expect(keepInvalido.error).toContain('Valor no válido para --keep');
+		}
+
+		const desconocido = parseSandboxCleanup('chat -d -x');
+		expect(desconocido?.ok).toBe(false);
+		if (desconocido && !desconocido.ok) {
+			expect(desconocido.error).toContain('Parámetro no reconocido');
 		}
 	});
 });

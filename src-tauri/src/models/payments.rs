@@ -68,6 +68,9 @@ pub struct CreatePagoPayload {
     pub referencia: Option<String>,
     #[serde(default)]
     pub nota: Option<String>,
+    /// Caja física que registra el cobro (la asigna el backend en cajas HTTP).
+    #[serde(default)]
+    pub caja_id: Option<i64>,
 }
 
 // --- VALIDACIONES ---
@@ -367,6 +370,7 @@ pub fn core_create_pago(
     }
 
     let fecha_pago = normalizar_fecha_pago(payload.fecha_pago.as_deref())?;
+    let caja_id = payload.caja_id;
     let (_, saldo) = saldo_comprobante(db, comprobante_id)?;
 
     if monto > saldo + TOLERANCIA_MONTO {
@@ -407,29 +411,37 @@ pub fn core_create_pago(
     .map_err(|e| format!("No se pudo registrar el pago: {e}"))?;
     let id = tx.last_insert_rowid();
 
-    // Si hay una caja abierta, registrar el cobro de la cuota en los movimientos de caja
-    if let Ok(Some(sesion_id)) = tx
-        .query_row(
-            "SELECT id FROM cajas_sesiones WHERE estado = 'abierta' ORDER BY id DESC LIMIT 1",
-            [],
-            |r| r.get::<_, i64>(0),
-        )
-        .optional()
-    {
-        let nro_comp: String = tx
+    // Registrar el cobro en la caja física que originó el pago (o Admin).
+    let caja_id = match caja_id {
+        Some(id) => Some(id),
+        None => crate::models::cash::core_caja_admin(&tx).ok().map(|c| c.id),
+    };
+    if let Some(caja_id) = caja_id {
+        if let Ok(Some(sesion_id)) = tx
             .query_row(
-                "SELECT numero_comprobante FROM comprobantes WHERE id = ?1",
-                params![comprobante_id],
-                |r| r.get(0),
+                "SELECT id FROM cajas_sesiones
+                 WHERE estado = 'abierta' AND caja_id = ?1
+                 ORDER BY id DESC LIMIT 1",
+                params![caja_id],
+                |r| r.get::<_, i64>(0),
             )
-            .unwrap_or_else(|_| format!("#{comprobante_id}"));
-        let metodo_caja = crate::models::cash::normalizar_metodo_caja(&metodo_pago);
-        let motivo = format!("Cobro abono cuota - Comprobante {nro_comp}");
-        let _ = tx.execute(
-            "INSERT INTO cajas_movimientos (sesion_id, tipo, origen, metodo_pago, monto, comprobante_id, motivo) \
-             VALUES (?1, 'ingreso', 'pago', ?2, ?3, ?4, ?5)",
-            params![sesion_id, metodo_caja, monto, comprobante_id, motivo],
-        );
+            .optional()
+        {
+            let nro_comp: String = tx
+                .query_row(
+                    "SELECT numero_comprobante FROM comprobantes WHERE id = ?1",
+                    params![comprobante_id],
+                    |r| r.get(0),
+                )
+                .unwrap_or_else(|_| format!("#{comprobante_id}"));
+            let metodo_caja = crate::models::cash::normalizar_metodo_caja(&metodo_pago);
+            let motivo = format!("Cobro abono cuota - Comprobante {nro_comp}");
+            let _ = tx.execute(
+                "INSERT INTO cajas_movimientos (sesion_id, tipo, origen, metodo_pago, monto, comprobante_id, motivo) \
+                 VALUES (?1, 'ingreso', 'pago', ?2, ?3, ?4, ?5)",
+                params![sesion_id, metodo_caja, monto, comprobante_id, motivo],
+            );
+        }
     }
 
     tx.commit().map_err(|e| e.to_string())?;
@@ -536,6 +548,7 @@ mod tests {
                 metodo_pago: "Efectivo".into(),
                 referencia: None,
                 nota: None,
+                caja_id: None,
             },
         )
         .unwrap();
@@ -557,6 +570,7 @@ mod tests {
                 metodo_pago: "Yape".into(),
                 referencia: Some("OP-1".into()),
                 nota: None,
+                caja_id: None,
             },
         )
         .unwrap();
@@ -581,6 +595,7 @@ mod tests {
                 metodo_pago: "Efectivo".into(),
                 referencia: None,
                 nota: None,
+                caja_id: None,
             },
         )
         .unwrap_err();
@@ -616,6 +631,7 @@ mod tests {
                 metodo_pago: "Transferencia".into(),
                 referencia: Some("TRX-9".into()),
                 nota: None,
+                caja_id: None,
             },
         )
         .unwrap();

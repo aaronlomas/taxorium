@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { confirm as tauriConfirm } from '@tauri-apps/plugin-dialog';
-	import { IconEdit, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-svelte';
+	import { IconEdit, IconRefresh, IconTrash } from '@tabler/icons-svelte';
 
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
 	import { Hint } from '$lib/components/core/primitives/feedback';
@@ -203,10 +203,9 @@
 		<div>
 			<h1 class="font-bold text-brand-text-secondary">SERIES</h1>
 		</div>
-		<Button variant="primary" onclick={handleAdd}>
+		<Button variant="secondary" onclick={handleAdd}>
 			{#snippet children()}
-				<IconPlus size={16} />
-				Nueva serie
+				+ Nueva Serie
 			{/snippet}
 		</Button>
 	</div>

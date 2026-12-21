@@ -22,7 +22,7 @@
 	import { cajasStore, type CajaTerminal } from '$lib/features/cash';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
 	import { taxoLog } from '$lib/features/taxoLog';
-	import { obtenerIpsLocales, probarServidor } from '$lib/core/red/nodos';
+	import { probarServidor } from '$lib/core/red/nodos';
 
 	// IPv4 o nombre de host con puerto opcional. Sin esquema (http://).
 	const IP_PATTERN = /^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?(:[0-9]{1,5})?$/;
@@ -42,7 +42,6 @@
 	let errorDelete = $state('');
 
 	let ipNodo = $state('');
-	let ipsLocales = $state<string[]>([]);
 
 	let rol = $derived($configStore.role);
 
@@ -112,7 +111,12 @@
 				errorToken = resultado.mensaje;
 				return;
 			}
-			await configStore.setConfig('client', servidor, tokenNodo);
+			await configStore.setConfig(
+				'client',
+				servidor,
+				tokenNodo,
+				resultado.servidor?.id ?? $configStore.server_id ?? null
+			);
 			mensajeToken = 'Código guardado. Esta caja ya puede conectarse.';
 			taxoLog.info('Código de acceso de la caja actualizado', 'red');
 		} catch {
@@ -124,7 +128,6 @@
 
 	onMount(() => {
 		cajasStore.load();
-		void obtenerIpsLocales().then((ips) => (ipsLocales = ips));
 	});
 
 	// Resuelve la dirección del nodo actual: IP local en el servidor o la del
@@ -163,13 +166,10 @@
 		return 'Nodo sin configurar';
 	}
 
-	function hostDe(valor: string): string {
-		return valor.split(':')[0].trim().toLowerCase();
-	}
-
 	function esEquipoActual(caja: CajaTerminal): boolean {
-		if (rol !== 'server' || !caja.ip || !ipNodo) return false;
-		return hostDe(caja.ip) === hostDe(ipNodo);
+		if (rol !== 'server') return false;
+		const nombre = caja.nombre.toLowerCase();
+		return nombre === 'admin' || nombre === 'administrador';
 	}
 
 	function validarIp(valor: string): string {
@@ -281,7 +281,7 @@
 		<div>
 			<h1 class="font-bold text-brand-text-secondary">RED Y PUNTOS DE VENTA</h1>
 			<p class="text-xs text-brand-text-secondary">
-				Cajas, dominios e IP asignadas a cada puesto de la red local.
+				Cajas y vendedores asignados a cada puesto de la red local.
 			</p>
 		</div>
 		<Button type="button" variant="outline" size="sm" double onclick={abrirNueva}>
@@ -290,23 +290,6 @@
 		</Button>
 	</div>
 
-	{#if rol === 'server'}
-		<div class="rounded-md border border-brand-border bg-brand-bg-secondary p-3">
-			<p class="text-xs text-brand-text-secondary">
-				Configure cada caja con la dirección IP del equipo donde se instalará. Luego, en esa caja,
-				elija la opción <span class="text-brand-text-primary">Caja / Terminal</span> e ingrese la
-				dirección de este equipo (<span class="font-mono text-brand-text-primary"
-					>{ipNodo || 'este servidor'}</span
-				>).
-			</p>
-			{#if ipsLocales.length > 0}
-				<p class="mt-1 text-xs text-brand-text-secondary">
-					Direcciones de este equipo en la red:
-					<span class="font-mono text-brand-text-primary">{ipsLocales.join(', ')}</span>
-				</p>
-			{/if}
-		</div>
-	{/if}
 	<div class="grid gap-2 sm:grid-cols-2">
 		<div
 			class="flex items-center gap-3 rounded-md border border-brand-border bg-brand-bg-primary p-3"
@@ -332,11 +315,16 @@
 			</div>
 			<div class="flex min-w-0 flex-col">
 				<span class="text-xs text-brand-text-secondary">
-					{rol === 'client' ? 'Servidor remoto' : 'IP de este equipo'}
+					{rol === 'client' ? 'IP / dirección del servidor' : 'IP de referencia de este equipo'}
 				</span>
 				<span class="truncate font-mono font-semibold text-brand-text-primary">
-					{ipNodo || 'Sin asignar'}
+					{rol === 'client' ? $configStore.server_ip || 'Sin asignar' : ipNodo || 'Sin asignar'}
 				</span>
+				{#if rol === 'client'}
+					<span class="text-[11px] text-brand-text-secondary">
+						Se actualiza automáticamente si el servidor cambia de dirección.
+					</span>
+				{/if}
 			</div>
 		</div>
 	</div>
@@ -456,15 +444,13 @@
 									{caja.ip}
 								</span>
 							{:else}
-								<Hint text="Edite la caja para asignarle una IP o dominio">
-									{#snippet children()}
-										<span
-											class="inline-flex cursor-help items-center gap-1.5 text-xs text-neutral-500"
-										>
-											<IconArrowsExchange size={14} />
-											Sin asignar
-										</span>
-									{/snippet}
+								<Hint text="Edite nombre e IP de referencia del puesto">
+									<span
+										class="inline-flex cursor-help items-center gap-1.5 text-xs text-neutral-500"
+									>
+										<IconArrowsExchange size={14} />
+										Sin asignar
+									</span>
 								</Hint>
 							{/if}
 						{/snippet}
@@ -485,29 +471,25 @@
 
 						{#snippet cellAcciones()}
 							<div class="flex items-center justify-center gap-2">
-								<Hint text="Editar nombre e IP del puesto">
-									{#snippet children()}
-										<button
-											type="button"
-											class="cursor-pointer text-neutral-400 transition-colors hover:text-blue-400"
-											aria-label="Editar caja"
-											onclick={() => abrirEdicion(caja)}
-										>
-											<IconEdit size={16} />
-										</button>
-									{/snippet}
+								<Hint text="Editar nombre e IP de referencia del puesto">
+									<button
+										type="button"
+										class="cursor-pointer text-neutral-400 transition-colors hover:text-blue-400"
+										aria-label="Editar caja"
+										onclick={() => abrirEdicion(caja)}
+									>
+										<IconEdit size={16} />
+									</button>
 								</Hint>
 								<Hint text="Eliminar caja">
-									{#snippet children()}
-										<button
-											type="button"
-											class="cursor-pointer text-neutral-400 transition-colors hover:text-red-400"
-											aria-label="Eliminar caja"
-											onclick={() => pedirEliminar(caja)}
-										>
-											<IconTrash size={16} />
-										</button>
-									{/snippet}
+									<button
+										type="button"
+										class="cursor-pointer text-neutral-400 transition-colors hover:text-red-400"
+										aria-label="Eliminar caja"
+										onclick={() => pedirEliminar(caja)}
+									>
+										<IconTrash size={16} />
+									</button>
 								</Hint>
 							</div>
 						{/snippet}
@@ -534,15 +516,14 @@
 		<div class="flex flex-col gap-1">
 			<Input
 				id="cajaIp"
-				label="IP de la caja (opcional)"
+				label="IP o dominio (opcional, referencia)"
 				bind:value={ip}
 				placeholder="Ej. 192.168.1.50"
 				maxlength={120}
 			/>
 			<span class="text-xs text-brand-text-secondary">
-				Dirección de red del equipo donde se instalará esta caja. Es la IP de la
-				<strong class="text-brand-text-primary">caja</strong>, no la del servidor principal. Déjelo
-				vacío si aún no se asigna.
+				Dato informativo. La caja se identifica por el vendedor asignado y la conexión con el
+				servidor no depende de esta IP.
 			</span>
 		</div>
 	</div>

@@ -192,8 +192,11 @@ class RealtimeClient {
 			Math.min(MAX_BACKOFF_MS, 1000 * 2 ** this.reconnectAttempts) + Math.random() * 400;
 		this.reconnectAttempts += 1;
 
-		this.reconnectTimer = setTimeout(() => {
+		this.reconnectTimer = setTimeout(async () => {
 			this.reconnectTimer = null;
+			if (get(configStore).role === 'client') {
+				await configStore.resolverServidor();
+			}
 			this.connect();
 		}, delay);
 	}

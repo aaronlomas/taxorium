@@ -140,7 +140,7 @@
 {#if data.formato === 'TICKET'}
 	<!-- VISTA TICKET 80mm -->
 	<div
-		class="print-container print-container-ticket relative mx-auto bg-white p-3 font-sans text-xs text-black"
+		class="print-container print-container-ticket relative mx-auto bg-white p-3 text-xs text-black"
 		style="width: 80mm;"
 	>
 		<!-- 1. Encabezado -->
@@ -210,7 +210,7 @@
 {:else}
 	<!-- VISTA COMPROBANTE A4 -->
 	<div
-		class="print-container print-container-a4 mx-auto max-w-4xl bg-white p-4 font-sans text-sm text-black shadow-lg"
+		class="print-container print-container-a4 mx-auto max-w-4xl bg-white p-4 text-sm text-black shadow-lg"
 	>
 		<!-- 1. Encabezado -->
 		{#if headerSnippet}
@@ -279,6 +279,12 @@
 {/if}
 
 <style>
+	.print-container {
+		font-family:
+			ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+			'Segoe UI Symbol', 'Noto Color Emoji';
+	}
+
 	@media print {
 		:global(html),
 		:global(body) {

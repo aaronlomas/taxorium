@@ -21,6 +21,11 @@ class ChatClient extends ApiClient {
 			payload
 		);
 	}
+
+	/** Usuarios con conexión WebSocket activa en el servidor. */
+	async getUsuariosConectados(): Promise<string[]> {
+		return this.request<string[]>('api/chat/usuarios', 'get_usuarios_chat_conectados');
+	}
 }
 
 export const chatClient = new ChatClient();

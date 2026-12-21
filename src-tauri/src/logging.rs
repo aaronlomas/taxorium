@@ -1,7 +1,10 @@
 use std::io::Write;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use chrono::Datelike;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
@@ -308,6 +311,202 @@ pub fn read_audit_logs(app: AppHandle) -> Result<Vec<LogRecord>, String> {
     Ok(records)
 }
 
+/// Resultado de limpiar logs antiguos conservando el mes calendario actual.
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
+pub struct ResultadoLimpiezaLogs {
+    pub archivos_eliminados: usize,
+    pub archivos_actualizados: usize,
+    pub lineas_eliminadas: usize,
+    pub mes_conservado: String,
+}
+
+/// Indica si una línea de log pertenece al año/mes indicados.
+///
+/// Primero intenta leer el `timestamp` RFC 3339 de los registros JSON propios
+/// de Taxorium. Si la línea es de `tauri_plugin_log` con prefijo de fecha
+/// (`[YYYY-MM-DD][...]`), usa ese prefijo. Las líneas sin fecha identificable
+/// se consideran antiguas y se eliminan.
+fn linea_pertenece_al_mes(linea: &str, anio: i32, mes: u32) -> bool {
+    if let Some(inicio) = linea.find('{') {
+        if let Ok(record) = serde_json::from_str::<LogRecord>(&linea[inicio..]) {
+            if let Ok(fecha) = chrono::DateTime::parse_from_rfc3339(&record.timestamp) {
+                let local = fecha.with_timezone(&chrono::Local);
+                return local.year() == anio && local.month() == mes;
+            }
+        }
+    }
+
+    let recortada = linea.trim_start();
+    if let Some(resto) = recortada.strip_prefix('[') {
+        if let Some(fin) = resto.find(']') {
+            if let Ok(fecha) = chrono::NaiveDate::parse_from_str(&resto[..fin], "%Y-%m-%d") {
+                return fecha.year() == anio && fecha.month() == mes;
+            }
+        }
+    }
+
+    false
+}
+
+/// Filtra el contenido de un archivo de log conservando solo las líneas del mes.
+fn filtrar_contenido_mes(contenido: &str, anio: i32, mes: u32) -> (String, usize) {
+    let mut conservadas: Vec<&str> = Vec::new();
+    let mut eliminadas = 0usize;
+
+    for linea in contenido.lines() {
+        if linea_pertenece_al_mes(linea, anio, mes) {
+            conservadas.push(linea);
+        } else {
+            eliminadas += 1;
+        }
+    }
+
+    let mut salida = conservadas.join("\n");
+    if !salida.is_empty() {
+        salida.push('\n');
+    }
+    (salida, eliminadas)
+}
+
+fn es_archivo_log(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let nombre = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
+    if nombre.to_lowercase().ends_with(".log.bak") {
+        return true;
+    }
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("log"))
+}
+
+fn rutas_de_logs(dir: &Path) -> Result<Vec<std::path::PathBuf>, String> {
+    if !dir.exists() {
+        return Ok(Vec::new());
+    }
+    let entries = std::fs::read_dir(dir)
+        .map_err(|e| format!("No se pudo leer el directorio de logs: {e}"))?;
+    let mut rutas: Vec<std::path::PathBuf> = entries
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| es_archivo_log(path))
+        .collect();
+    rutas.sort();
+    Ok(rutas)
+}
+
+/// Limpia los archivos `.log` de `dir`: elimina los que no tienen líneas del
+/// mes actual y reescribe los mixtos conservando únicamente las del mes.
+pub fn limpiar_logs_en_directorio(
+    dir: &Path,
+    anio: i32,
+    mes: u32,
+) -> Result<ResultadoLimpiezaLogs, String> {
+    let mes_conservado = format!("{anio:04}-{mes:02}");
+    let mut resultado = ResultadoLimpiezaLogs {
+        archivos_eliminados: 0,
+        archivos_actualizados: 0,
+        lineas_eliminadas: 0,
+        mes_conservado,
+    };
+
+    let rutas = rutas_de_logs(dir)?;
+    if rutas.is_empty() {
+        return Ok(resultado);
+    }
+
+    for path in rutas {
+        let bytes = std::fs::read(&path)
+            .map_err(|e| format!("No se pudo leer el log {}: {e}", path.display()))?;
+        let contenido = String::from_utf8_lossy(&bytes);
+        let (conservado, eliminadas) = filtrar_contenido_mes(&contenido, anio, mes);
+        if eliminadas == 0 {
+            continue;
+        }
+
+        resultado.lineas_eliminadas += eliminadas;
+        if conservado.is_empty() {
+            match std::fs::remove_file(&path) {
+                Ok(()) => resultado.archivos_eliminados += 1,
+                Err(_) => {
+                    // Si el archivo está abierto por el logger (p. ej. el activo
+                    // en Windows), se vacía manteniendo el archivo.
+                    std::fs::write(&path, b"")
+                        .map_err(|e| format!("No se pudo limpiar el log {}: {e}", path.display()))?;
+                    resultado.archivos_actualizados += 1;
+                }
+            }
+        } else {
+            std::fs::write(&path, conservado)
+                .map_err(|e| format!("No se pudo actualizar el log {}: {e}", path.display()))?;
+            resultado.archivos_actualizados += 1;
+        }
+    }
+
+    Ok(resultado)
+}
+
+/// Borra todos los archivos de log de `dir`. Si un archivo está abierto por el
+/// logger y no se puede eliminar (p. ej. el activo en Windows), lo vacía.
+pub fn limpiar_todos_logs_en_directorio(dir: &Path) -> Result<ResultadoLimpiezaLogs, String> {
+    let mut resultado = ResultadoLimpiezaLogs {
+        archivos_eliminados: 0,
+        archivos_actualizados: 0,
+        lineas_eliminadas: 0,
+        mes_conservado: String::new(),
+    };
+
+    let rutas = rutas_de_logs(dir)?;
+    for path in rutas {
+        let bytes = std::fs::read(&path)
+            .map_err(|e| format!("No se pudo leer el log {}: {e}", path.display()))?;
+        let contenido = String::from_utf8_lossy(&bytes);
+        resultado.lineas_eliminadas += contenido.lines().count();
+
+        match std::fs::remove_file(&path) {
+            Ok(()) => resultado.archivos_eliminados += 1,
+            Err(_) => {
+                std::fs::write(&path, b"")
+                    .map_err(|e| format!("No se pudo limpiar el log {}: {e}", path.display()))?;
+                resultado.archivos_actualizados += 1;
+            }
+        }
+    }
+
+    Ok(resultado)
+}
+
+/// Comando del sandbox `log -d --keep this-month`: limpia todos los logs
+/// persistidos conservando únicamente los del mes calendario actual.
+#[tauri::command]
+pub async fn limpiar_logs_mes_actual(app: AppHandle) -> Result<ResultadoLimpiezaLogs, String> {
+    let log_dir = app
+        .path()
+        .app_log_dir()
+        .map_err(|e| format!("No se pudo resolver el directorio de logs: {e}"))?;
+    let ahora = chrono::Local::now();
+    let anio = ahora.year();
+    let mes = ahora.month();
+
+    tauri::async_runtime::spawn_blocking(move || limpiar_logs_en_directorio(&log_dir, anio, mes))
+        .await
+        .map_err(|e| format!("Error en la tarea de limpieza de logs: {e}"))?
+}
+
+/// Comando del sandbox `log -d`: borra todos los logs persistidos.
+#[tauri::command]
+pub async fn limpiar_todos_logs(app: AppHandle) -> Result<ResultadoLimpiezaLogs, String> {
+    let log_dir = app
+        .path()
+        .app_log_dir()
+        .map_err(|e| format!("No se pudo resolver el directorio de logs: {e}"))?;
+
+    tauri::async_runtime::spawn_blocking(move || limpiar_todos_logs_en_directorio(&log_dir))
+        .await
+        .map_err(|e| format!("Error en la tarea de limpieza de logs: {e}"))?
+}
+
 /// Persiste un evento originado en el frontend (`svelte_ui`) en `tauri_plugin_log`
 /// sin re-emitirlo por `taxo://log` para evitar duplicación en memoria.
 #[tauri::command]
@@ -376,5 +575,81 @@ mod tests {
         assert_eq!(records.len(), 2);
         assert_eq!(records[0].trace_id, "tr-1");
         assert_eq!(records[1].source.as_deref(), Some("caja"));
+    }
+
+    #[test]
+    fn filtra_lineas_conservando_solo_el_mes_indicado() {
+        let sample = "\
+{\"timestamp\":\"2026-11-15T10:00:00.000-05:00\",\"level\":\"info\",\"layer\":\"rust_core\",\"app_version\":\"0.1.0\",\"os_info\":\"linux x86_64\",\"device_id\":\"dev-1\",\"trace_id\":\"tr-1\",\"event\":\"db\",\"message\":\"Noviembre\"}
+{\"timestamp\":\"2026-12-15T10:00:00.000-05:00\",\"level\":\"info\",\"layer\":\"rust_core\",\"app_version\":\"0.1.0\",\"os_info\":\"linux x86_64\",\"device_id\":\"dev-1\",\"trace_id\":\"tr-2\",\"event\":\"db\",\"message\":\"Diciembre\"}
+[2026-12-05][10:00:00][app_lib][INFO] linea con prefijo de diciembre
+[2026-11-05][10:00:00][app_lib][INFO] linea con prefijo de noviembre
+linea sin fecha
+";
+        let (conservado, eliminadas) = filtrar_contenido_mes(sample, 2026, 12);
+        assert_eq!(eliminadas, 3);
+        assert!(conservado.contains("Diciembre"));
+        assert!(conservado.contains("prefijo de diciembre"));
+        assert!(!conservado.contains("Noviembre"));
+        assert!(!conservado.contains("sin fecha"));
+    }
+
+    #[test]
+    fn limpia_archivos_antiguos_y_reescribe_mixtos() {
+        let dir = std::env::temp_dir().join(format!(
+            "taxorium-log-cleanup-{}-{}",
+            std::process::id(),
+            new_trace_id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let viejo = dir.join("Taxorium_2026-11-01.log");
+        let mixto = dir.join("Taxorium.log");
+        std::fs::write(
+            &viejo,
+            "{\"timestamp\":\"2026-11-20T10:00:00.000-05:00\",\"level\":\"info\",\"layer\":\"rust_core\",\"app_version\":\"0.1.0\",\"os_info\":\"linux x86_64\",\"device_id\":\"dev-1\",\"trace_id\":\"old\",\"event\":\"db\",\"message\":\"Viejo\"}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &mixto,
+            "{\"timestamp\":\"2026-11-20T10:00:00.000-05:00\",\"level\":\"info\",\"layer\":\"rust_core\",\"app_version\":\"0.1.0\",\"os_info\":\"linux x86_64\",\"device_id\":\"dev-1\",\"trace_id\":\"old2\",\"event\":\"db\",\"message\":\"Viejo\"}\n{\"timestamp\":\"2026-12-02T10:00:00.000-05:00\",\"level\":\"info\",\"layer\":\"rust_core\",\"app_version\":\"0.1.0\",\"os_info\":\"linux x86_64\",\"device_id\":\"dev-1\",\"trace_id\":\"new\",\"event\":\"db\",\"message\":\"Actual\"}\n",
+        )
+        .unwrap();
+
+        let res = limpiar_logs_en_directorio(&dir, 2026, 12).unwrap();
+        assert_eq!(res.archivos_eliminados, 1);
+        assert_eq!(res.archivos_actualizados, 1);
+        assert_eq!(res.lineas_eliminadas, 2);
+        assert!(!viejo.exists());
+        let contenido = std::fs::read_to_string(&mixto).unwrap();
+        assert!(contenido.contains("Actual"));
+        assert!(!contenido.contains("Viejo"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn borra_todos_los_logs_del_directorio() {
+        let dir = std::env::temp_dir().join(format!(
+            "taxorium-log-delete-all-{}-{}",
+            std::process::id(),
+            new_trace_id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let primero = dir.join("Taxorium.log");
+        let segundo = dir.join("Taxorium_2026-11-01.log");
+        let bak = dir.join("Taxorium_2026-10-01.log.bak");
+        std::fs::write(&primero, "linea 1\nlinea 2\n").unwrap();
+        std::fs::write(&segundo, "linea 3\n").unwrap();
+        std::fs::write(&bak, "linea 4\n").unwrap();
+
+        let res = limpiar_todos_logs_en_directorio(&dir).unwrap();
+        assert_eq!(res.archivos_eliminados, 3);
+        assert_eq!(res.lineas_eliminadas, 4);
+        assert!(!primero.exists());
+        assert!(!segundo.exists());
+        assert!(!bak.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

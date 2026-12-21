@@ -78,14 +78,14 @@
 	{#if view === 'eventos'}
 		<div
 			bind:this={listaLog}
-			class="h-[60vh] w-208 max-w-[80vw] overflow-auto bg-brand-bg-primary font-mono text-xs text-brand-text-primary"
+			class="h-[60vh] w-208 max-w-[80vw] overflow-auto bg-brand-bg-primary text-xs text-brand-text-primary"
 		>
 			{#if $taxoLog.length === 0}
 				<p class="p-2 text-neutral-600">Sin eventos</p>
 			{:else}
 				{#each $taxoLog as entry (entry.id)}
 					<div
-						class="flex flex-wrap gap-x-2 border-b border-brand-border px-2 py-1.5 text-brand-text-secondary"
+						class="flex flex-wrap gap-x-1 border-b border-brand-border px-2 py-1.5 text-brand-text-secondary"
 					>
 						<span>[{fmt(entry.timestamp)}]</span>
 						<span class={levelClass[entry.level]}>[{levelLabel[entry.level]}]</span>

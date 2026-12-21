@@ -4,6 +4,8 @@ import { invoke } from '@tauri-apps/api/core';
  * Servidor de Taxorium detectado en la red local.
  */
 export interface ServidorDescubierto {
+	/** Identidad estable del servidor (sobrevive a cambios de IP por DHCP). */
+	id: string;
 	/** Dirección por la que el servidor responde. */
 	ip: string;
 	/** Puerto HTTP del API del servidor. */

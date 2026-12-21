@@ -77,6 +77,8 @@ export interface CreateVoucherPayload {
 	tipo_operacion: string;
 	/** Tarifa ICBPER por bolsa vigente (S/ 0.50 por defecto). */
 	tasa_icbper: number;
+	/** Caja física que origina la venta (la asigna el backend en cajas HTTP). */
+	caja_id?: number | null;
 	items: VoucherItem[];
 	/** Cronograma de cuotas cuando la venta es al crédito */
 	cuotas?: Array<{
@@ -138,4 +140,6 @@ export interface CreatePagoPayload {
 	metodo_pago: string;
 	referencia?: string;
 	nota?: string;
+	/** Caja física que registra el cobro (la asigna el backend en cajas HTTP). */
+	caja_id?: number | null;
 }

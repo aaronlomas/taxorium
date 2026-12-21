@@ -35,6 +35,9 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
+      dala-scroll:
+        specifier: 0.2.1
+        version: 0.2.1(svelte@5.56.6)
       html-to-image:
         specifier: ^1.11.13
         version: 1.11.13
@@ -690,6 +693,11 @@ packages:
 
   css-line-break@2.1.0:
     resolution: {integrity: sha512-FHcKFCZcAha3LwfVBhCQbW2nCNbkZXn7KVUJcsT5/P8YmfsVja0FMPJr0B903j/E69HUphKiV9iQArX8SDYA4w==}
+
+  dala-scroll@0.2.1:
+    resolution: {integrity: sha512-LmT/UJ8VL9pvCcpgWN3c//+58qAmvErH01ljxQ8b9cf8c34dVjb8izESVdoZsLJgLjhgkYyVSLvnDlPopeXAxg==}
+    peerDependencies:
+      svelte: ^5.0.0
 
   deepmerge@4.3.1:
     resolution: {integrity: sha512-3sUqbMEc77XqpdNO7FRyRog+eW3ph+GYCbj+rK+uYyRMuwsVy0rMiVtPn+QJlKFvWP/1PYpapqYn0Me2knFn+A==}
@@ -1800,6 +1808,10 @@ snapshots:
   css-line-break@2.1.0:
     dependencies:
       utrie: 1.0.2
+
+  dala-scroll@0.2.1(svelte@5.56.6):
+    dependencies:
+      svelte: 5.56.6
 
   deepmerge@4.3.1: {}
 

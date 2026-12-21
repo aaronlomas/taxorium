@@ -42,6 +42,7 @@
 
 	// Formulario de apertura de caja
 	let nombreCaja = $state('Admin');
+	let cajaId = $state<number | null>(null);
 	let cajeroNombre = $state('');
 	let montoApertura = $state<number | string>(0);
 	let notaApertura = $state('');
@@ -57,16 +58,28 @@
 	const movimientos = $derived($cashStore.movimientos);
 	const historial = $derived($cashStore.historial);
 
-	$effect(() => {
-		if ($sellerAuth?.dominio) {
-			nombreCaja = $sellerAuth.dominio;
-		} else if ($cajasStore.length > 0) {
-			const admin = $cajasStore.find(
+	function resolverCajaActual() {
+		const dominio = ($sellerAuth?.dominio ?? '').trim();
+		if (dominio) {
+			return $cajasStore.find((c) => c.nombre.toLowerCase() === dominio.toLowerCase()) ?? null;
+		}
+		return (
+			$cajasStore.find(
 				(c) => c.nombre.toLowerCase() === 'admin' || c.nombre.toLowerCase() === 'administrador'
-			);
-			if (!nombreCaja || nombreCaja === 'CAJA-1') {
-				nombreCaja = admin?.nombre || $cajasStore[0].nombre;
-			}
+			) ??
+			$cajasStore[0] ??
+			null
+		);
+	}
+
+	$effect(() => {
+		const caja = resolverCajaActual();
+		if (caja) {
+			nombreCaja = caja.nombre;
+			cajaId = caja.id;
+		} else if ($sellerAuth?.dominio) {
+			nombreCaja = $sellerAuth.dominio;
+			cajaId = null;
 		}
 	});
 	const movimientosFiltrados = $derived.by(() => {
@@ -84,8 +97,13 @@
 		await cashStore.cargarHistorial(30);
 		await cajasStore.load();
 
-		if ($sellerAuth?.dominio) {
+		const caja = resolverCajaActual();
+		if (caja) {
+			nombreCaja = caja.nombre;
+			cajaId = caja.id;
+		} else if ($sellerAuth?.dominio) {
 			nombreCaja = $sellerAuth.dominio;
+			cajaId = null;
 		} else {
 			// Sin sesión de vendedor: pre-seleccionar la caja "Admin" si existe,
 			// de lo contrario la primera disponible.
@@ -93,6 +111,7 @@
 				(c) => c.nombre.toLowerCase() === 'admin' || c.nombre.toLowerCase() === 'administrador'
 			);
 			nombreCaja = admin?.nombre ?? $cajasStore[0]?.nombre ?? 'Admin';
+			cajaId = admin?.id ?? $cajasStore[0]?.id ?? null;
 		}
 
 		// Sugerir nombre del cajero según sesión activa
@@ -128,11 +147,18 @@
 			return;
 		}
 
+		if (cajaId === null) {
+			errorApertura =
+				'No se pudo identificar la caja física asignada. Pide al administrador que asigne una caja a tu usuario.';
+			return;
+		}
+
 		abriendoCaja = true;
 		errorApertura = null;
 
 		try {
 			await cashStore.abrirCaja({
+				caja_id: cajaId,
 				nombre: nombreCaja.trim() || 'Caja Principal',
 				vendedor_id: $sellerAuth?.id ?? null,
 				vendedor_nombre: cajeroNombre.trim(),
@@ -375,15 +401,16 @@
 							</button>
 						</div>
 					{:else}
-						<button
-							type="button"
-							class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-semibold text-brand-text-sky hover:bg-brand-bg-hover hover:text-white"
-							onclick={() => navegarA('Sesiones de Caja')}
-							title="Ver todas las sesiones de caja en Reportes"
-						>
-							Ver Todo
-							<IconArrowRight size={14} />
-						</button>
+						<Hint text="Ver todas las sesiones de caja en Reportes" side="bottom" align="end">
+							<button
+								type="button"
+								class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-semibold text-brand-text-sky hover:bg-brand-bg-hover hover:text-white"
+								onclick={() => navegarA('Sesiones de Caja')}
+							>
+								Ver Todo
+								<IconArrowRight size={14} />
+							</button>
+						</Hint>
 					{/if}
 				</div>
 
@@ -607,7 +634,12 @@
 								options={$cajasOptions}
 								bind:value={nombreCaja}
 								placeholder="Seleccionar caja o terminal..."
+								disabled
 							/>
+							<span class="mt-1 block text-[11px] text-brand-text-secondary">
+								La caja se asigna al vendedor en Configuración → Administrar Cuentas. La IP ya no se
+								usa para identificar la caja.
+							</span>
 						</div>
 
 						<div>
@@ -660,10 +692,8 @@
 
 						<div class="pt-2">
 							<Button variant="primary" onclick={handleAbrirCaja} disabled={abriendoCaja}>
-								{#snippet children()}
-									<IconLockOpen size={16} />
-									<span>{abriendoCaja ? 'Iniciando turno...' : 'Aperturar'}</span>
-								{/snippet}
+								<IconLockOpen size={16} />
+								<span>{abriendoCaja ? 'Iniciando turno...' : 'Aperturar'}</span>
 							</Button>
 						</div>
 					</div>
@@ -676,15 +706,16 @@
 							<IconHistory size={20} class="text-brand-text-sky" />
 							<h2 class="text-sm font-bold text-brand-text-primary">Últimos Cierres Registrados</h2>
 						</div>
-						<button
-							type="button"
-							class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-semibold text-brand-text-sky hover:bg-brand-bg-hover hover:text-white"
-							onclick={() => navegarA('Sesiones de Caja')}
-							title="Ver todas las sesiones de caja en Reportes"
-						>
-							Ver Todo
-							<IconArrowRight size={14} />
-						</button>
+						<Hint text="Ver todas las sesiones de caja en Reportes" side="bottom" align="end">
+							<button
+								type="button"
+								class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-semibold text-brand-text-sky hover:bg-brand-bg-hover hover:text-white"
+								onclick={() => navegarA('Sesiones de Caja')}
+							>
+								Ver Todo
+								<IconArrowRight size={14} />
+							</button>
+						</Hint>
 					</div>
 
 					<div class="mt-3">

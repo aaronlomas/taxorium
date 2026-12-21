@@ -82,6 +82,8 @@ pub fn run() {
             get_os_info,
             logging::export_diagnostics,
             logging::read_audit_logs,
+            logging::limpiar_logs_mes_actual,
+            logging::limpiar_todos_logs,
             logging::write_ui_log,
             config::get_node_config,
             config::set_node_config,
@@ -98,6 +100,7 @@ pub fn run() {
             license::verificar_lease_licencia,
             red::descubrir_servidores,
             red::probar_servidor,
+            red::resolver_servidor_cliente,
             init_server_db,
             models::customers::get_customers,
             models::customers::create_customer,
@@ -116,6 +119,9 @@ pub fn run() {
             models::sellers::get_seller_password,
             models::chat::enviar_mensaje_chat,
             models::chat::get_chat_mensajes,
+            models::chat::get_usuarios_chat_conectados,
+            models::chat::limpiar_todos_mensajes_chat,
+            models::chat::limpiar_mensajes_chat_mes_actual,
             models::products::get_products,
             models::products::create_product,
             models::products::update_product,
@@ -202,17 +208,37 @@ pub fn run() {
             // Los servidores actualizados desde una versión sin código de
             // acceso deben recibir uno antes de abrir la API; de lo contrario
             // el middleware rechazaría todas las peticiones de las cajas.
-            if node_config.role.as_deref() == Some("server")
-                && node_config
+            // También se asegura una identidad estable para que las cajas lo
+            // encuentren aunque su IP cambie por DHCP.
+            if node_config.role.as_deref() == Some("server") {
+                let mut cambio = false;
+                if node_config
                     .api_token
                     .as_deref()
                     .map(config::normalizar_token)
                     .unwrap_or_default()
                     .is_empty()
-            {
-                node_config.api_token = Some(config::generar_token());
-                if let Err(e) = config::save_config(app.handle(), &node_config) {
-                    log::error!("No se pudo guardar el código de acceso del servidor: {}", e);
+                {
+                    node_config.api_token = Some(config::generar_token());
+                    cambio = true;
+                }
+                if node_config
+                    .server_id
+                    .as_deref()
+                    .map(str::trim)
+                    .unwrap_or_default()
+                    .is_empty()
+                {
+                    node_config.server_id = Some(config::generar_token());
+                    cambio = true;
+                }
+                if cambio {
+                    if let Err(e) = config::save_config(app.handle(), &node_config) {
+                        log::error!(
+                            "No se pudo guardar la identidad/código del servidor: {}",
+                            e
+                        );
+                    }
                 }
             }
 

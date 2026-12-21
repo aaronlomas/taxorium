@@ -6,14 +6,7 @@
 	import Input from '$lib/components/core/primitives/forms/Input.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
-	import {
-		detectarCajaPorIp,
-		filtrarVendedoresPorCaja,
-		normalizarDireccionServidor,
-		obtenerIpsLocales,
-		probarServidor
-	} from '$lib/core/red/nodos';
-	import { cashClient } from '$lib/features/cash';
+	import { normalizarDireccionServidor, probarServidor } from '$lib/core/red/nodos';
 
 	let sellers = $state<Seller[]>([]);
 	let loading = $state(true);
@@ -30,21 +23,6 @@
 	let guardando = $state(false);
 	let errorConfig = $state('');
 
-	// Caja que esta terminal reconoce por su propia IP dentro de la red.
-	let cajaDetectada = $state<string | null>(null);
-	// Permite ver a todos los vendedores aunque la terminal esté identificada.
-	let mostrarTodos = $state(false);
-
-	// Vendedores que corresponden a esta caja, con respaldo a la lista completa.
-	const vendedoresVisibles = $derived(
-		mostrarTodos ? sellers : filtrarVendedoresPorCaja(sellers, cajaDetectada)
-	);
-
-	// Solo se ofrece "ver todos" cuando el filtro realmente ocultó a alguien.
-	const hayFiltroActivo = $derived(
-		cajaDetectada !== null && !mostrarTodos && vendedoresVisibles.length < sellers.length
-	);
-
 	// Reactively wait until the node role is configured before loading sellers
 	$effect(() => {
 		if ($configStore.role) {
@@ -56,14 +34,7 @@
 		loading = true;
 		errorMsg = '';
 		try {
-			const [lista, cajas, ips] = await Promise.all([
-				sellerClient.getPublicSellers(),
-				cashClient.getCajas().catch(() => []),
-				obtenerIpsLocales()
-			]);
-
-			sellers = lista;
-			cajaDetectada = detectarCajaPorIp(cajas, ips)?.nombre ?? null;
+			sellers = await sellerClient.getPublicSellers();
 		} catch (e: any) {
 			errorMsg =
 				e?.message ||
@@ -98,7 +69,12 @@
 				errorConfig = resultado.mensaje;
 				return;
 			}
-			await configStore.setConfig('client', normalizada, serverToken);
+			await configStore.setConfig(
+				'client',
+				normalizada,
+				serverToken,
+				resultado.servidor?.id ?? null
+			);
 			configAbierta = false;
 			await loadSellers();
 		} catch {
@@ -163,11 +139,6 @@
 	<div class="p-8">
 		<div class="mb-8 text-center">
 			<p class="text-brand-text-secondary">Selecciona tu usuario para iniciar turno</p>
-			{#if cajaDetectada}
-				<p class="mt-1 text-sm font-medium text-emerald-400">
-					Terminal identificada como {cajaDetectada}
-				</p>
-			{/if}
 		</div>
 
 		{#if loading}
@@ -188,7 +159,7 @@
 				</div>
 			</div>
 		{:else if !selectedSeller}
-			{#if vendedoresVisibles.length === 0}
+			{#if sellers.length === 0}
 				<div
 					class="rounded-lg border border-amber-500/20 bg-amber-500/10 p-6 text-center text-amber-400"
 				>
@@ -199,22 +170,8 @@
 					</p>
 				</div>
 			{:else}
-				{#if hayFiltroActivo}
-					<div class="mb-4 flex items-center justify-center gap-2 text-xs">
-						<span class="text-brand-text-secondary">
-							Mostrando solo vendedores de {cajaDetectada}
-						</span>
-						<button
-							type="button"
-							class="cursor-pointer text-sky-400 hover:underline"
-							onclick={() => (mostrarTodos = true)}
-						>
-							Ver todos
-						</button>
-					</div>
-				{/if}
 				<div class="grid grid-cols-2 gap-4 sm:grid-cols-3">
-					{#each vendedoresVisibles as seller (seller.id)}
+					{#each sellers as seller (seller.id)}
 						<button
 							onclick={() => selectSeller(seller)}
 							class="group flex flex-col items-center justify-center gap-3 rounded-xl border border-brand-border bg-brand-bg-secondary p-6 transition-all hover:border-blue-500 hover:bg-brand-bg-hover focus:ring-2 focus:ring-blue-500 focus:outline-none"

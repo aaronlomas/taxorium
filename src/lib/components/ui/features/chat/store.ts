@@ -3,12 +3,14 @@ import { notificationsStore } from '$lib/features/notifications';
 import { realtimeClient, type RealtimeEvent } from '$lib/features/realtime';
 import { extractErrorMessage } from '$lib/utilities/errors';
 import { chatClient } from './api';
-import type { ChatMensaje, EnviarMensajeChatPayload } from './types';
+import type { ChatMensaje, ChatPresenciaPayload, EnviarMensajeChatPayload } from './types';
 
 interface ChatState {
 	mensajes: ChatMensaje[];
 	cargando: boolean;
 	error: string | null;
+	/** Usuarios con conexión WebSocket activa en el servidor. */
+	conectados: string[];
 }
 
 const MAX_MENSAJES = 200;
@@ -23,7 +25,8 @@ function createChatStore() {
 	const store = writable<ChatState>({
 		mensajes: [],
 		cargando: false,
-		error: null
+		error: null,
+		conectados: []
 	});
 	const { subscribe, set, update } = store;
 
@@ -33,6 +36,7 @@ function createChatStore() {
 	let desuscribirMensajes: (() => void) | null = null;
 	let desuscribirResync: (() => void) | null = null;
 	let desuscribirConexion: (() => void) | null = null;
+	let desuscribirUsuarios: (() => void) | null = null;
 
 	function notificar(mensaje: ChatMensaje): void {
 		if (mensaje.emisor === usuarioActual) return;
@@ -81,6 +85,30 @@ function createChatStore() {
 		}
 	}
 
+	function normalizarUsuarios(valor: unknown): string[] {
+		if (!Array.isArray(valor)) return [];
+		return valor.filter((usuario): usuario is string => typeof usuario === 'string');
+	}
+
+	async function refrescarUsuariosConectados(): Promise<void> {
+		if (!usuarioActual) return;
+		try {
+			const usuarios = await chatClient.getUsuariosConectados();
+			if (!usuarioActual) return;
+			update((estado) => ({ ...estado, conectados: normalizarUsuarios(usuarios) }));
+		} catch {
+			// La presencia se actualizará cuando llegue el próximo evento del WebSocket.
+		}
+	}
+
+	function manejarUsuarios(evento: RealtimeEvent): void {
+		const payload = (evento.payload ?? {}) as Partial<ChatPresenciaPayload>;
+		update((estado) => ({
+			...estado,
+			conectados: normalizarUsuarios(payload.usuarios)
+		}));
+	}
+
 	function manejarEvento(evento: RealtimeEvent): void {
 		const mensaje = evento.payload as ChatMensaje;
 		if (!mensaje || typeof mensaje.id !== 'number') return;
@@ -98,11 +126,13 @@ function createChatStore() {
 		desuscribirMensajes?.();
 		desuscribirResync?.();
 		desuscribirConexion?.();
+		desuscribirUsuarios?.();
 		desuscribirMensajes = null;
 		desuscribirResync = null;
 		desuscribirConexion = null;
+		desuscribirUsuarios = null;
 		usuarioActual = '';
-		set({ mensajes: [], cargando: false, error: null });
+		set({ mensajes: [], cargando: false, error: null, conectados: [] });
 	}
 
 	/**
@@ -120,17 +150,20 @@ function createChatStore() {
 		detener();
 		usuarioActual = limpio;
 		ultimoId = 0;
-		set({ mensajes: [], cargando: true, error: null });
+		set({ mensajes: [], cargando: true, error: null, conectados: [] });
 
 		desuscribirMensajes = realtimeClient.subscribe('chat.mensaje', manejarEvento);
+		desuscribirUsuarios = realtimeClient.subscribe('chat.usuarios', manejarUsuarios);
 		desuscribirResync = realtimeClient.subscribe('system.resync', () => {
 			void consultar(true);
 		});
 		desuscribirConexion = realtimeClient.subscribe('system.connected', () => {
 			// Al reconectar se recuperan los mensajes perdidos con `desde_id`.
 			void consultar(ultimoId > 0);
+			void refrescarUsuariosConectados();
 		});
 
+		void refrescarUsuariosConectados();
 		void consultar(false).finally(() => {
 			update((estado) => ({ ...estado, cargando: false }));
 		});

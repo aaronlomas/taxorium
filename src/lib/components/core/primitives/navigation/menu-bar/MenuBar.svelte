@@ -357,7 +357,7 @@
 <div
 	bind:this={root}
 	role="menubar"
-	class="relative flex h-full items-center {className}"
+	class="relative flex h-full items-center font-sans {className}"
 	{...rest}
 >
 	{#each entries as entry, index (getTriggerKey(entry, index))}
@@ -371,7 +371,7 @@
 				aria-controls={`menubar-menu-${index}`}
 				aria-disabled={entry.disabled ? 'true' : undefined}
 				disabled={entry.disabled}
-				class="h-full rounded px-1.5 text-xs transition-colors outline-none hover:bg-brand-bg-hover hover:text-brand-text-hover focus-visible:bg-brand-bg-hover focus-visible:text-brand-text-hover {openIndex ===
+				class="h-full rounded px-1.5 text-[13px] transition-colors outline-none hover:bg-brand-bg-hover hover:text-brand-text-hover focus-visible:bg-brand-bg-hover focus-visible:text-brand-text-hover {openIndex ===
 				index
 					? 'bg-brand-bg-hover text-brand-text-hover'
 					: ''}"
@@ -389,7 +389,7 @@
 					tabindex="-1"
 					data-menu-index={index}
 					aria-label={entry.label}
-					class="menu-bar-popup absolute top-full left-0 z-20 w-max border border-brand-border bg-brand-bg-primary px-1 py-1 text-xs text-brand-text-primary shadow-xl"
+					class="menu-bar-popup absolute top-full left-0 z-20 w-max border border-brand-border bg-brand-bg-primary px-1 py-1 text-[13px] text-brand-text-primary shadow-xl"
 					onkeydown={(event) => handleMenuKeydown(event, index)}
 				>
 					{#each entry.items as item, itemIndex (getItemKey(item, itemIndex))}
@@ -460,7 +460,7 @@
 										tabindex="-1"
 										data-submenu-index={`${index}-${itemIndex}`}
 										aria-label={item.label}
-										class="menu-bar-popup absolute top-0 left-full z-20 ml-1 w-max border border-brand-border bg-brand-bg-primary px-1 py-1 text-xs text-brand-text-primary shadow-xl"
+										class="menu-bar-popup absolute top-0 left-full z-20 ml-1 w-max border border-brand-border bg-brand-bg-primary px-1 py-1 text-[13px] text-brand-text-primary shadow-xl"
 										onkeydown={(event) => handleSubmenuKeydown(event, itemIndex)}
 									>
 										{#each item.items as subItem, subItemIndex (getItemKey(subItem, subItemIndex))}

@@ -21,6 +21,10 @@ pub struct NodeConfig {
     /// anteriores, que no tenían este campo.
     #[serde(default)]
     pub api_token: Option<String>,
+    /// Identidad estable del servidor en la red local. Las cajas la guardan
+    /// para volver a encontrarlo por descubrimiento si su IP cambia por DHCP.
+    #[serde(default)]
+    pub server_id: Option<String>,
 }
 
 /// Caracteres del código de acceso. Se excluyen los ambiguos (0/O, 1/I/L)
@@ -217,6 +221,7 @@ pub fn set_node_config(
     role: String,
     server_ip: Option<String>,
     api_token: Option<String>,
+    server_id: Option<String>,
     app: AppHandle,
 ) -> Result<(), String> {
     let actual = load_config(&app);
@@ -239,10 +244,22 @@ pub fn set_node_config(
         otro => return Err(format!("Rol de nodo desconocido: {otro}")),
     };
 
+    let server_id = match role.as_str() {
+        "server" => actual
+            .server_id
+            .filter(|id| !id.trim().is_empty())
+            .or_else(|| Some(generar_token())),
+        "client" => server_id
+            .map(|id| id.trim().to_string())
+            .filter(|id| !id.is_empty()),
+        _ => None,
+    };
+
     let config = NodeConfig {
         role: Some(role),
         server_ip,
         api_token,
+        server_id,
     };
     save_config(&app, &config)
 }
@@ -467,5 +484,6 @@ mod tests {
         let config: NodeConfig =
             serde_json::from_str(r#"{"role":"client","server_ip":"192.168.1.10:3000"}"#).unwrap();
         assert_eq!(config.api_token, None);
+        assert_eq!(config.server_id, None);
     }
 }

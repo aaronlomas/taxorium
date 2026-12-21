@@ -1376,6 +1376,7 @@ fn asegurar_esquema_caja(conn: &Connection) -> Result<(), String> {
         CREATE TABLE IF NOT EXISTS cajas_sesiones (
             id                          INTEGER PRIMARY KEY AUTOINCREMENT,
             nombre                      TEXT NOT NULL DEFAULT 'Caja Principal',
+            caja_id                     INTEGER REFERENCES cajas(id),
             vendedor_id                 INTEGER REFERENCES vendedores(id),
             vendedor_nombre             TEXT NOT NULL,
             fecha_apertura              TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -1430,19 +1431,54 @@ fn asegurar_esquema_caja(conn: &Connection) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
     }
 
+    // Bases antiguas no tenían caja_id en las sesiones: el turno era global.
+    // Se vincula cada sesión histórica a la caja de su nombre (o a Admin).
+    let sesiones_tiene_caja_id: bool = conn
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('cajas_sesiones') WHERE name = 'caja_id'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .map(|n| n > 0)
+        .map_err(|e| e.to_string())?;
+
+    if !sesiones_tiene_caja_id {
+        conn.execute(
+            "ALTER TABLE cajas_sesiones ADD COLUMN caja_id INTEGER REFERENCES cajas(id)",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    let _ = conn.execute(
+        "UPDATE cajas_sesiones
+         SET caja_id = (
+             SELECT c.id FROM cajas c
+             WHERE lower(c.nombre) = lower(cajas_sesiones.nombre)
+             LIMIT 1
+         )
+         WHERE caja_id IS NULL",
+        [],
+    );
+    let _ = conn.execute(
+        "UPDATE cajas_sesiones
+         SET caja_id = (SELECT id FROM cajas WHERE lower(nombre) = 'admin' LIMIT 1)
+         WHERE caja_id IS NULL",
+        [],
+    );
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_cajas_sesiones_abierta_por_caja
+         ON cajas_sesiones(caja_id) WHERE estado = 'abierta'",
+        [],
+    )
+    .map_err(|e| format!("Error creando índice de caja abierta por terminal: {e}"))?;
+
     // Asegurar que la caja principal 'Admin' exista y tenga la IP real del nodo
     let _ = conn.execute(
         "UPDATE OR IGNORE cajas SET nombre = 'Admin' WHERE LOWER(nombre) = 'administrador'",
         [],
     );
     let _ = conn.execute("INSERT OR IGNORE INTO cajas (nombre) VALUES ('Admin')", []);
-
-    if let Ok(local_ip) = crate::config::get_local_ip() {
-        let _ = conn.execute(
-            "UPDATE cajas SET ip = ?1 WHERE LOWER(nombre) = 'admin' AND (ip IS NULL OR ip = '' OR ip != ?1)",
-            params![local_ip],
-        );
-    }
 
     Ok(())
 }

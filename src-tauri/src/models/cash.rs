@@ -7,6 +7,7 @@ use tauri::State;
 pub struct CajaSesion {
     pub id: i64,
     pub nombre: String,
+    pub caja_id: Option<i64>,
     pub vendedor_id: Option<i64>,
     pub vendedor_nombre: String,
     pub fecha_apertura: String,
@@ -68,6 +69,10 @@ pub struct ActualizarCajaTerminalPayload {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AbrirCajaPayload {
+    /// Caja física a la que pertenece el turno. En el servidor local se usa
+    /// la caja Admin si se omite; en una caja HTTP se deriva de la sesión.
+    #[serde(default)]
+    pub caja_id: Option<i64>,
     pub nombre: Option<String>,
     pub vendedor_id: Option<i64>,
     pub vendedor_nombre: String,
@@ -80,11 +85,15 @@ pub struct CerrarCajaPayload {
     pub sesion_id: i64,
     pub monto_cierre_efectivo: f64,
     pub nota_cierre: Option<String>,
+    #[serde(default)]
+    pub caja_id: Option<i64>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct CrearMovimientoPayload {
     pub sesion_id: Option<i64>,
+    #[serde(default)]
+    pub caja_id: Option<i64>,
     pub tipo: String,
     pub origen: Option<String>,
     pub metodo_pago: Option<String>,
@@ -151,6 +160,7 @@ fn hidratar_sesion(
     estado: String,
     nota_apertura: Option<String>,
     nota_cierre: Option<String>,
+    caja_id: Option<i64>,
 ) -> Result<CajaSesion, String> {
     if estado == "cerrada" {
         let total_devoluciones_efectivo: f64 = db
@@ -170,6 +180,7 @@ fn hidratar_sesion(
         return Ok(CajaSesion {
             id,
             nombre,
+            caja_id,
             vendedor_id,
             vendedor_nombre,
             fecha_apertura,
@@ -273,6 +284,7 @@ fn hidratar_sesion(
     Ok(CajaSesion {
         id,
         nombre,
+        caja_id,
         vendedor_id,
         vendedor_nombre,
         fecha_apertura,
@@ -301,7 +313,7 @@ const SESION_SELECT_COLS: &str =
     "id, nombre, vendedor_id, vendedor_nombre, fecha_apertura, monto_apertura, \
      fecha_cierre, monto_cierre_efectivo, monto_esperado_efectivo, diferencia_efectivo, \
      total_ventas_efectivo, total_ventas_tarjeta, total_ventas_billetera, total_ventas_transferencia, \
-     total_ingresos_manuales, total_egresos_manuales, estado, nota_apertura, nota_cierre";
+     total_ingresos_manuales, total_egresos_manuales, estado, nota_apertura, nota_cierre, caja_id";
 
 /// Columnas crudas de una sesión, en el orden de `SESION_SELECT_COLS`.
 type FilaSesion = (
@@ -324,6 +336,7 @@ type FilaSesion = (
     String,
     Option<String>,
     Option<String>,
+    Option<i64>,
 );
 
 fn mapear_fila_sesion(r: &rusqlite::Row<'_>) -> rusqlite::Result<FilaSesion> {
@@ -347,24 +360,68 @@ fn mapear_fila_sesion(r: &rusqlite::Row<'_>) -> rusqlite::Result<FilaSesion> {
         r.get(16)?,
         r.get(17)?,
         r.get(18)?,
+        r.get(19)?,
     ))
 }
 
 fn hidratar_fila(db: &Connection, t: FilaSesion) -> Result<CajaSesion, String> {
     hidratar_sesion(
         db, t.0, t.1, t.2, t.3, t.4, t.5, t.6, t.7, t.8, t.9, t.10, t.11, t.12, t.13, t.14, t.15,
-        t.16, t.17, t.18,
+        t.16, t.17, t.18, t.19,
     )
 }
 
-pub fn core_get_sesion_activa(db: &Connection) -> Result<Option<CajaSesion>, String> {
+/// Resuelve una caja física activa por id.
+fn core_caja_por_id(db: &Connection, id: i64) -> Result<CajaTerminal, String> {
+    db.query_row(
+        "SELECT id, nombre, ip, activo, creado_en FROM cajas WHERE id = ?1 AND activo = 1",
+        params![id],
+        |row| {
+            let activo_int: i64 = row.get(3)?;
+            Ok(CajaTerminal {
+                id: row.get(0)?,
+                nombre: row.get(1)?,
+                ip: row.get(2)?,
+                activo: activo_int == 1,
+                creado_en: row.get(4)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(|e| e.to_string())?
+    .ok_or_else(|| "La caja seleccionada no existe o está inactiva.".to_string())
+}
+
+/// Devuelve la caja principal `Admin`, creándola si hace falta.
+pub(crate) fn core_caja_admin(db: &Connection) -> Result<CajaTerminal, String> {
+    let _ = db.execute("INSERT OR IGNORE INTO cajas (nombre) VALUES ('Admin')", []);
+    db.query_row(
+        "SELECT id, nombre, ip, activo, creado_en FROM cajas
+         WHERE lower(nombre) = 'admin' AND activo = 1
+         LIMIT 1",
+        [],
+        |row| {
+            let activo_int: i64 = row.get(3)?;
+            Ok(CajaTerminal {
+                id: row.get(0)?,
+                nombre: row.get(1)?,
+                ip: row.get(2)?,
+                activo: activo_int == 1,
+                creado_en: row.get(4)?,
+            })
+        },
+    )
+    .map_err(|e| format!("No se pudo resolver la caja principal Admin: {e}"))
+}
+
+pub fn core_get_sesion_activa(db: &Connection, caja_id: i64) -> Result<Option<CajaSesion>, String> {
     let sql = format!(
-        "SELECT {} FROM cajas_sesiones WHERE estado = 'abierta' ORDER BY id DESC LIMIT 1",
+        "SELECT {} FROM cajas_sesiones WHERE estado = 'abierta' AND caja_id = ?1 ORDER BY id DESC LIMIT 1",
         SESION_SELECT_COLS
     );
 
     let row_data = db
-        .query_row(&sql, [], |r| {
+        .query_row(&sql, params![caja_id], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
@@ -385,6 +442,7 @@ pub fn core_get_sesion_activa(db: &Connection) -> Result<Option<CajaSesion>, Str
                 r.get::<_, String>(16)?,
                 r.get::<_, Option<String>>(17)?,
                 r.get::<_, Option<String>>(18)?,
+                r.get::<_, Option<i64>>(19)?,
             ))
         })
         .optional()
@@ -394,7 +452,7 @@ pub fn core_get_sesion_activa(db: &Connection) -> Result<Option<CajaSesion>, Str
         Some(t) => {
             let sesion = hidratar_sesion(
                 db, t.0, t.1, t.2, t.3, t.4, t.5, t.6, t.7, t.8, t.9, t.10, t.11, t.12, t.13, t.14,
-                t.15, t.16, t.17, t.18,
+                t.15, t.16, t.17, t.18, t.19,
             )?;
             Ok(Some(sesion))
         }
@@ -430,13 +488,14 @@ pub fn core_get_sesion_por_id(db: &Connection, id: i64) -> Result<CajaSesion, St
                 r.get::<_, String>(16)?,
                 r.get::<_, Option<String>>(17)?,
                 r.get::<_, Option<String>>(18)?,
+                r.get::<_, Option<i64>>(19)?,
             ))
         })
         .map_err(|e| format!("Sesión de caja no encontrada: {e}"))?;
 
     hidratar_sesion(
         db, t.0, t.1, t.2, t.3, t.4, t.5, t.6, t.7, t.8, t.9, t.10, t.11, t.12, t.13, t.14, t.15,
-        t.16, t.17, t.18,
+        t.16, t.17, t.18, t.19,
     )
 }
 
@@ -444,11 +503,16 @@ pub fn core_abrir_caja(
     db: &mut Connection,
     payload: AbrirCajaPayload,
 ) -> Result<CajaSesion, String> {
-    // Validar si ya hay una sesión abierta
-    if let Some(activa) = core_get_sesion_activa(db)? {
+    let caja = match payload.caja_id {
+        Some(id) => core_caja_por_id(db, id)?,
+        None => core_caja_admin(db)?,
+    };
+
+    // Validar si ya hay una sesión abierta en esta caja física
+    if let Some(activa) = core_get_sesion_activa(db, caja.id)? {
         return Err(format!(
-            "Ya existe una caja abierta (#{}, iniciada por {}). Debe cerrarla antes de abrir una nueva.",
-            activa.id, activa.vendedor_nombre
+            "Ya existe una caja abierta en {} (#{}, iniciada por {}). Debe cerrarla antes de abrir una nueva.",
+            caja.nombre, activa.id, activa.vendedor_nombre
         ));
     }
 
@@ -456,23 +520,36 @@ pub fn core_abrir_caja(
         return Err("El monto de apertura no puede ser negativo.".into());
     }
 
-    let vendedor_nombre = payload.vendedor_nombre.trim();
+    let vendedor_nombre = if let Some(vendedor_id) = payload.vendedor_id {
+        db.query_row(
+            "SELECT COALESCE(
+                 NULLIF(TRIM(COALESCE(nombres, '') || ' ' || COALESCE(apellidos, '')), ''),
+                 usuario
+             )
+             FROM vendedores WHERE id = ?1 AND activo = 1",
+            params![vendedor_id],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+        .unwrap_or_else(|| payload.vendedor_nombre.trim().to_string())
+    } else {
+        payload.vendedor_nombre.trim().to_string()
+    };
     if vendedor_nombre.is_empty() {
         return Err("Debe indicar el nombre del cajero o vendedor.".into());
     }
 
-    let nombre_caja = payload
-        .nombre
-        .filter(|n| !n.trim().is_empty())
-        .unwrap_or_else(|| "Caja Principal".to_string());
+    let nombre_caja = caja.nombre;
 
     let tx = db.transaction().map_err(|e| e.to_string())?;
 
     tx.execute(
-        "INSERT INTO cajas_sesiones (nombre, vendedor_id, vendedor_nombre, monto_apertura, estado, nota_apertura) \
-         VALUES (?1, ?2, ?3, ?4, 'abierta', ?5)",
+        "INSERT INTO cajas_sesiones (nombre, caja_id, vendedor_id, vendedor_nombre, monto_apertura, estado, nota_apertura) \
+         VALUES (?1, ?2, ?3, ?4, ?5, 'abierta', ?6)",
         params![
             nombre_caja,
+            caja.id,
             payload.vendedor_id,
             vendedor_nombre,
             payload.monto_apertura,
@@ -505,6 +582,11 @@ pub fn core_cerrar_caja(
     let sesion = core_get_sesion_por_id(db, payload.sesion_id)?;
     if sesion.estado != "abierta" {
         return Err("La caja ya se encuentra cerrada.".into());
+    }
+    if let (Some(caja_esperada), Some(caja_sesion)) = (payload.caja_id, sesion.caja_id) {
+        if caja_esperada != caja_sesion {
+            return Err("La sesión de caja pertenece a otra terminal.".into());
+        }
     }
 
     if payload.monto_cierre_efectivo < 0.0 {
@@ -576,10 +658,19 @@ pub fn core_registrar_movimiento(
             if sesion.estado != "abierta" {
                 return Err("No se pueden registrar movimientos en una caja cerrada.".into());
             }
+            if let (Some(caja_esperada), Some(caja_sesion)) = (payload.caja_id, sesion.caja_id) {
+                if caja_esperada != caja_sesion {
+                    return Err("La sesión de caja pertenece a otra terminal.".into());
+                }
+            }
             id
         }
         None => {
-            let activa = core_get_sesion_activa(db)?
+            let caja_id = match payload.caja_id {
+                Some(id) => id,
+                None => core_caja_admin(db)?.id,
+            };
+            let activa = core_get_sesion_activa(db, caja_id)?
                 .ok_or_else(|| "No hay ninguna caja abierta en este momento.".to_string())?;
             activa.id
         }
@@ -794,12 +885,17 @@ pub fn core_vincular_venta_a_caja_activa(
     monto: f64,
     metodo_pago: &str,
     usuario: &str,
+    caja_id: Option<i64>,
 ) -> Result<(), String> {
     if monto <= 0.0 {
         return Ok(());
     }
 
-    let sesion_activa = core_get_sesion_activa(conn)?;
+    let caja_id = match caja_id {
+        Some(id) => id,
+        None => core_caja_admin(conn)?.id,
+    };
+    let sesion_activa = core_get_sesion_activa(conn, caja_id)?;
     if let Some(sesion) = sesion_activa {
         let metodo = normalizar_metodo_caja(metodo_pago);
         let motivo = format!("Venta {} - {}", numero_comprobante, cliente);
@@ -866,12 +962,6 @@ pub fn core_get_cajas(db: &Connection) -> Result<Vec<CajaTerminal>, String> {
         [],
     );
     let _ = db.execute("INSERT OR IGNORE INTO cajas (nombre) VALUES ('Admin')", []);
-    if let Ok(local_ip) = crate::config::get_local_ip() {
-        let _ = db.execute(
-            "UPDATE cajas SET ip = ?1 WHERE LOWER(nombre) = 'admin' AND (ip IS NULL OR ip = '' OR ip != ?1)",
-            params![local_ip],
-        );
-    }
 
     let mut stmt = db
         .prepare(
@@ -942,6 +1032,16 @@ pub fn core_actualizar_caja(
     }
     let ip = normalizar_ip(payload.ip)?;
 
+    let nombre_anterior: String = db
+        .query_row(
+            "SELECT nombre FROM cajas WHERE id = ?1",
+            params![id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+        .ok_or("La caja no existe o fue eliminada.")?;
+
     let actualizada = db
         .execute(
             "UPDATE cajas SET nombre = ?1, ip = ?2 WHERE id = ?3",
@@ -957,6 +1057,14 @@ pub fn core_actualizar_caja(
 
     if actualizada == 0 {
         return Err("La caja no existe o fue eliminada.".into());
+    }
+
+    if !nombre_anterior.eq_ignore_ascii_case(nombre) {
+        db.execute(
+            "UPDATE vendedores SET dominio = ?1 WHERE lower(dominio) = lower(?2)",
+            params![nombre, nombre_anterior],
+        )
+        .map_err(|e| e.to_string())?;
     }
 
     db.query_row(
@@ -994,8 +1102,10 @@ pub fn core_eliminar_caja(db: &Connection, id: i64) -> Result<(), String> {
     // Un turno abierto dejaría su arqueo sin punto de venta al que pertenecer.
     let turno_abierto: i64 = db
         .query_row(
-            "SELECT COUNT(*) FROM cajas_sesiones WHERE estado = 'abierta' AND nombre = ?1",
-            params![nombre],
+            "SELECT COUNT(*) FROM cajas_sesiones
+             WHERE estado = 'abierta'
+               AND (caja_id = ?1 OR (caja_id IS NULL AND nombre = ?2))",
+            params![id, nombre],
             |row| row.get(0),
         )
         .map_err(|e| e.to_string())?;
@@ -1033,16 +1143,20 @@ pub fn core_eliminar_caja(db: &Connection, id: i64) -> Result<(), String> {
 pub fn get_sesion_caja_activa(state: State<'_, AppState>) -> Result<Option<CajaSesion>, String> {
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Database not initialized.")?;
-    core_get_sesion_activa(db)
+    let caja = core_caja_admin(db)?;
+    core_get_sesion_activa(db, caja.id)
 }
 
 #[tauri::command]
 pub fn abrir_caja(
-    payload: AbrirCajaPayload,
+    mut payload: AbrirCajaPayload,
     state: State<'_, AppState>,
 ) -> Result<CajaSesion, String> {
     let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_mut().ok_or("Database not initialized.")?;
+    if payload.caja_id.is_none() {
+        payload.caja_id = Some(core_caja_admin(db)?.id);
+    }
     core_abrir_caja(db, payload)
 }
 
@@ -1183,6 +1297,7 @@ mod tests {
             "CREATE TABLE cajas_sesiones (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 nombre TEXT NOT NULL DEFAULT 'Caja Principal',
+                caja_id INTEGER,
                 vendedor_id INTEGER,
                 vendedor_nombre TEXT NOT NULL,
                 fecha_apertura TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -1233,5 +1348,91 @@ mod tests {
         let sesion = core_get_sesion_por_id(&db, 1).unwrap();
 
         assert!((sesion.total_egresos - 50.0).abs() < 0.0001);
+    }
+
+    #[test]
+    fn permite_una_sesion_abierta_por_cada_caja_fisica() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE cajas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nombre TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                ip TEXT,
+                activo INTEGER NOT NULL DEFAULT 1,
+                creado_en TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+            );
+            INSERT INTO cajas (id, nombre) VALUES (1, 'Admin'), (2, 'CAJA-1'), (3, 'CAJA-2');
+            CREATE TABLE vendedores (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nombres TEXT,
+                apellidos TEXT,
+                usuario TEXT NOT NULL UNIQUE,
+                activo INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE TABLE cajas_sesiones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nombre TEXT NOT NULL DEFAULT 'Caja Principal',
+                caja_id INTEGER REFERENCES cajas(id),
+                vendedor_id INTEGER,
+                vendedor_nombre TEXT NOT NULL,
+                fecha_apertura TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                monto_apertura REAL NOT NULL DEFAULT 0.0,
+                fecha_cierre TEXT,
+                monto_cierre_efectivo REAL,
+                monto_esperado_efectivo REAL,
+                diferencia_efectivo REAL,
+                total_ventas_efectivo REAL NOT NULL DEFAULT 0.0,
+                total_ventas_tarjeta REAL NOT NULL DEFAULT 0.0,
+                total_ventas_billetera REAL NOT NULL DEFAULT 0.0,
+                total_ventas_transferencia REAL NOT NULL DEFAULT 0.0,
+                total_ingresos_manuales REAL NOT NULL DEFAULT 0.0,
+                total_egresos_manuales REAL NOT NULL DEFAULT 0.0,
+                estado TEXT NOT NULL DEFAULT 'abierta' CHECK (estado IN ('abierta', 'cerrada')),
+                nota_apertura TEXT,
+                nota_cierre TEXT
+            );
+            CREATE TABLE cajas_movimientos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sesion_id INTEGER NOT NULL,
+                tipo TEXT NOT NULL CHECK (tipo IN ('ingreso', 'egreso')),
+                origen TEXT NOT NULL CHECK (origen IN ('apertura', 'venta', 'pago', 'devolucion', 'manual')),
+                metodo_pago TEXT NOT NULL DEFAULT 'Efectivo',
+                monto REAL NOT NULL CHECK (monto > 0),
+                comprobante_id INTEGER,
+                motivo TEXT NOT NULL,
+                fecha TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                usuario TEXT
+            );",
+        )
+        .unwrap();
+
+        let abrir = |db: &mut Connection, caja_id: i64, cajero: &str| {
+            core_abrir_caja(
+                db,
+                AbrirCajaPayload {
+                    caja_id: Some(caja_id),
+                    nombre: None,
+                    vendedor_id: None,
+                    vendedor_nombre: cajero.to_string(),
+                    monto_apertura: 50.0,
+                    nota_apertura: None,
+                },
+            )
+        };
+
+        let s1 = abrir(&mut db, 2, "Ana").unwrap();
+        let s2 = abrir(&mut db, 3, "Luis").unwrap();
+        assert_eq!(s1.caja_id, Some(2));
+        assert_eq!(s2.caja_id, Some(3));
+        assert_eq!(s1.nombre, "CAJA-1");
+        assert_eq!(s2.nombre, "CAJA-2");
+
+        let repetida = abrir(&mut db, 2, "Otra").unwrap_err();
+        assert!(repetida.contains("Ya existe una caja abierta en CAJA-1"));
+
+        let activa_caja_2 = core_get_sesion_activa(&db, 2).unwrap().unwrap();
+        let activa_caja_3 = core_get_sesion_activa(&db, 3).unwrap().unwrap();
+        assert_eq!(activa_caja_2.id, s1.id);
+        assert_eq!(activa_caja_3.id, s2.id);
     }
 }

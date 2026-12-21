@@ -10,6 +10,8 @@
 	import { templateEditor } from '$lib/features/print';
 	import { info } from '$lib/features/info';
 	import AboutModal from '$lib/components/ui/features/info/AboutModal.svelte';
+	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
+	import SttsSupport from '$lib/components/ui/features/settings/SttsSupport.svelte';
 	import { showRubrosSection, toggleShowRubrosSection } from '$lib/features/navigation';
 	import { barraLateralVisible } from '$lib/features/settings';
 	import MenuBar, {
@@ -28,6 +30,7 @@
 	let backupBusy = $state(false);
 	let backupModalOpen = $state(false);
 	let backupMode = $state<'export' | 'import'>('export');
+	let supportOpen = $state(false);
 
 	onMount(() => {
 		void info.init();
@@ -123,10 +126,10 @@
 
 		const entries: MenuBarEntry[] = [];
 
-		if (esDueno) {
-			entries.push({
-				label: 'Archivo',
-				items: [
+		if (haySesion) {
+			const archivoItems: MenuBarItem[] = [];
+			if (esDueno) {
+				archivoItems.push(
 					{
 						label: 'Generar Copia de Seguridad',
 						disabled: backupBusy,
@@ -137,7 +140,18 @@
 						disabled: backupBusy,
 						onclick: () => void importarCopia()
 					}
-				]
+				);
+			}
+			if (archivoItems.length > 0) {
+				archivoItems.push({ type: 'divider' });
+			}
+			archivoItems.push({
+				label: 'Soporte y Diagnóstico',
+				onclick: () => (supportOpen = true)
+			});
+			entries.push({
+				label: 'Archivo',
+				items: archivoItems
 			});
 		}
 
@@ -316,6 +330,13 @@
 </div>
 
 <AboutModal isOpen={info.aboutOpen} onClose={() => info.cerrarAcercaDe()} />
+<Modal
+	bind:isOpen={supportOpen}
+	onClose={() => (supportOpen = false)}
+	title="Soporte y diagnóstico"
+>
+	<SttsSupport />
+</Modal>
 {#if backupModalOpen}
 	<BackupPassphraseModal
 		bind:isOpen={backupModalOpen}

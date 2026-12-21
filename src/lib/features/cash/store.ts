@@ -1,5 +1,4 @@
 import { writable, derived, get } from 'svelte/store';
-import { invoke } from '@tauri-apps/api/core';
 import { cashClient } from './api';
 import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
 import type {
@@ -183,30 +182,8 @@ function createCajasStore() {
 		load: async () => {
 			try {
 				const data = await cashClient.getCajas();
-
-				// Asegurar que la caja "Admin" tenga la IP real del nodo
-				let localIp: string | null = null;
-				try {
-					if (
-						typeof window !== 'undefined' &&
-						(window.__TAURI_INTERNALS__ || (window as any).__TAURI__)
-					) {
-						localIp = await invoke<string>('get_local_ip');
-					}
-				} catch {
-					// fuera de Tauri o sin red local
-				}
-
-				const enriched = data.map((c) =>
-					(c.nombre.toLowerCase() === 'admin' || c.nombre.toLowerCase() === 'administrador') &&
-					localIp &&
-					!c.ip
-						? { ...c, ip: localIp }
-						: c
-				);
-
-				set(enriched);
-				return enriched;
+				set(data);
+				return data;
 			} catch (e) {
 				console.error('Error cargando terminales de caja:', e);
 				return [];

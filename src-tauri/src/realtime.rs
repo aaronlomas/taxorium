@@ -6,7 +6,8 @@
 //! depende de él: mañana caja, inventario o notificaciones pueden publicar y
 //! consumir sus propios topics.
 
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
 use tokio::sync::broadcast;
@@ -64,6 +65,51 @@ pub fn hub() -> &'static RealtimeHub {
     HUB.get_or_init(RealtimeHub::new)
 }
 
+/// Conexiones WebSocket activas por usuario (un usuario puede tener más de una).
+static USUARIOS_CONECTADOS: OnceLock<Mutex<HashMap<String, usize>>> = OnceLock::new();
+
+fn mapa_conectados() -> &'static Mutex<HashMap<String, usize>> {
+    USUARIOS_CONECTADOS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub(crate) fn registrar_usuario_conectado(usuario: &str) {
+    let limpio = usuario.trim();
+    if limpio.is_empty() {
+        return;
+    }
+    let mut guard = mapa_conectados()
+        .lock()
+        .unwrap_or_else(|envenenado| envenenado.into_inner());
+    *guard.entry(limpio.to_string()).or_insert(0) += 1;
+}
+
+pub(crate) fn quitar_usuario_conectado(usuario: &str) {
+    let limpio = usuario.trim();
+    if limpio.is_empty() {
+        return;
+    }
+    let mut guard = mapa_conectados()
+        .lock()
+        .unwrap_or_else(|envenenado| envenenado.into_inner());
+    if let Some(cantidad) = guard.get_mut(limpio) {
+        if *cantidad <= 1 {
+            guard.remove(limpio);
+        } else {
+            *cantidad -= 1;
+        }
+    }
+}
+
+/// Usuarios con al menos una conexión WebSocket activa, ordenados.
+pub fn usuarios_conectados() -> Vec<String> {
+    let guard = mapa_conectados()
+        .lock()
+        .unwrap_or_else(|envenenado| envenenado.into_inner());
+    let mut usuarios: Vec<String> = guard.keys().cloned().collect();
+    usuarios.sort_by_key(|usuario| usuario.to_lowercase());
+    usuarios
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,5 +131,19 @@ mod tests {
     fn publicar_sin_suscritos_no_falla() {
         let hub = RealtimeHub::new();
         assert_eq!(hub.publish("sistema", serde_json::json!({})), 0);
+    }
+
+    #[test]
+    fn cuenta_conexiones_por_usuario() {
+        let usuario = format!("presencia-test-{}", std::process::id());
+        registrar_usuario_conectado(&usuario);
+        registrar_usuario_conectado(&usuario);
+        assert!(usuarios_conectados().contains(&usuario));
+
+        quitar_usuario_conectado(&usuario);
+        assert!(usuarios_conectados().contains(&usuario));
+
+        quitar_usuario_conectado(&usuario);
+        assert!(!usuarios_conectados().contains(&usuario));
     }
 }

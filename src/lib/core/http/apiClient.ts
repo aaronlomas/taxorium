@@ -95,12 +95,26 @@ export class ApiClient {
 			try {
 				response = await fetch(url, fetchOptions);
 			} catch {
-				// `fetch` rechaza con un TypeError opaco cuando el servidor no
-				// responde. Sin este mensaje el usuario solo ve "Failed to fetch",
-				// que no indica qué revisar.
-				throw new Error(
-					`No se pudo conectar con el servidor ${baseUrl}. Verifique que la dirección sea la del SERVIDOR principal (no la de esta caja), que esté encendido y que el puerto 3000 esté abierto en el firewall.`
-				);
+				// La IP del servidor pudo cambiar por DHCP. Reencuéntralo por su
+				// identidad estable y reintenta una vez con la nueva dirección.
+				const direccion = await configStore.resolverServidor();
+				if (direccion) {
+					try {
+						const nuevaBase = await this.getBaseUrl();
+						response = await fetch(`${nuevaBase}/${cleanEndpoint}`, fetchOptions);
+					} catch {
+						throw new Error(
+							`No se pudo conectar con el servidor ${baseUrl}. Verifique que el SERVIDOR principal esté encendido y que el puerto 3000 esté abierto en el firewall.`
+						);
+					}
+				} else {
+					// `fetch` rechaza con un TypeError opaco cuando el servidor no
+					// responde. Sin este mensaje el usuario solo ve "Failed to fetch",
+					// que no indica qué revisar.
+					throw new Error(
+						`No se pudo conectar con el servidor ${baseUrl}. Verifique que la dirección sea la del SERVIDOR principal (no la de esta caja), que esté encendido y que el puerto 3000 esté abierto en el firewall.`
+					);
+				}
 			}
 
 			if (response.status === 401) {
@@ -128,7 +142,7 @@ export class ApiClient {
 						'La sesión del vendedor expiró o ya no es válida. Inicia sesión nuevamente.'
 					);
 				}
-				throw new Error('El servidor rechazó esta operación.');
+				throw new Error(text.trim() || 'El servidor rechazó esta operación.');
 			}
 
 			if (response.status === 503) {
