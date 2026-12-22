@@ -264,6 +264,15 @@
 	function mensajeDestino(mensaje: ChatMensaje): string {
 		return mensaje.destino === 'todos' ? 'Todos' : `@${mensaje.destino}`;
 	}
+
+	function esMensajeParaMi(mensaje: ChatMensaje): boolean {
+		if (!emisor) return false;
+		const destino = mensaje.destino.trim().toLowerCase();
+		const yo = emisor.trim().toLowerCase();
+		if (destino === 'todos') return false;
+		if (mensaje.emisor.trim().toLowerCase() === yo) return false;
+		return destino === yo;
+	}
 </script>
 
 <div class="flex h-[60vh] w-208 max-w-[80vw] bg-brand-bg-primary text-sm text-brand-text-primary">
@@ -292,15 +301,35 @@
 				<p class="p-3 text-xs text-brand-text-secondary">No hay mensajes para mostrar.</p>
 			{:else}
 				{#each $chatStore.mensajes as mensaje (mensaje.id)}
-					<div class="p-2">
+					{@const paraMi = esMensajeParaMi(mensaje)}
+					<div
+						class={[
+							'p-2',
+							paraMi ? 'border-l-2 border-brand-text-success bg-brand-bg-emerald/10' : ''
+						]}
+					>
 						<div class="flex flex-wrap items-center gap-x-2 text-xs">
-							<span class="font-semibold text-brand-text-primary">{mensaje.emisor}</span>
-							<span class="text-brand-text-secondary">→ {mensajeDestino(mensaje)}</span>
+							<span
+								class={[
+									'font-semibold',
+									paraMi ? 'text-brand-text-success' : 'text-brand-text-primary'
+								]}
+							>
+								{mensaje.emisor}
+							</span>
+							<span class={paraMi ? 'text-brand-text-success' : 'text-brand-text-secondary'}>
+								→ {mensajeDestino(mensaje)}
+							</span>
 							<span class="ml-auto text-[10px] text-brand-text-secondary">
 								{fmt(mensaje.fecha)}
 							</span>
 						</div>
-						<p class="mt-0.5 text-xs wrap-break-word whitespace-pre-wrap text-brand-text-primary">
+						<p
+							class={[
+								'mt-0.5 text-xs wrap-break-word whitespace-pre-wrap',
+								paraMi ? 'text-brand-text-success' : 'text-brand-text-primary'
+							]}
+						>
 							{mensaje.mensaje}
 						</p>
 					</div>

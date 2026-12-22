@@ -8,10 +8,14 @@
 		IconUserPlus,
 		IconLogout,
 		IconDeviceDesktopPin,
-		IconAdjustments
+		IconAdjustments,
+		IconPuzzle
 	} from '@tabler/icons-svelte';
 	import { isAuthenticated, isLoading, auth } from '$lib/features/auth';
 	import { sellerAuth } from '$lib/features/sellerAuth';
+	import { activePlugins } from '$lib/core/plugins';
+	import { claveAccesoExtension } from '$lib/core/plugins/access';
+	import { permiteAcceso } from '$lib/features/sellers';
 	import { currentTenant, tenantLoading } from '$lib/features/tenant';
 	import { licenseStore, licenseValid } from '$lib/features/license';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
@@ -46,6 +50,23 @@
 	let cuentaPendiente = $derived(authPendiente || tenantPendiente);
 	let licenciaBloqueada = $derived(
 		!esCaja && $isAuthenticated && (!$licenseStore.initialized || !$licenseValid)
+	);
+	let esVendedor = $derived(Boolean($sellerAuth));
+	let extensionesVendedor = $derived.by(() => {
+		if (!esVendedor) return [];
+		const accesos = $sellerAuth?.accesos;
+		return $activePlugins
+			.map((plugin) => ({
+				plugin,
+				vistas: plugin.vistas.filter((vista) =>
+					permiteAcceso(accesos, vista.accesoRequerido ?? claveAccesoExtension(plugin.id))
+				)
+			}))
+			.filter((item) => item.vistas.length > 0);
+	});
+	let extensionVendedor = $derived(extensionesVendedor[0]?.plugin ?? null);
+	let IconoExtension = $derived(
+		extensionVendedor?.icono ?? extensionVendedor?.vistas[0]?.icono ?? IconPuzzle
 	);
 
 	// Modales
@@ -164,33 +185,63 @@
 			</button>
 		</Hint>
 		<!-- SECCIÓN DE categorías -->
-		<Hint text="Extensiones / Categorías" side="right">
-			{#if $showRubrosSection}
-				<button
-					type="button"
-					disabled={cuentaPendiente || licenciaBloqueada}
-					class="flex justify-center p-2 text-brand-text-secondary transition-colors {cuentaPendiente ||
-					licenciaBloqueada
-						? 'cursor-not-allowed opacity-30'
-						: 'cursor-pointer hover:text-brand-text-hover'} {seccionActiva === 'rubros'
-						? $barraLateralDerecha
-							? 'border-r-2 border-r-blue-500'
-							: 'border-l-2 border-l-blue-500'
-						: ''}"
-					aria-label="Toggle Panel Rubros"
-					onclick={() => {
-						if (!cuentaPendiente && !licenciaBloqueada) cambiarSeccion('rubros');
-					}}
-				>
-					<IconTag
-						size={24}
-						class="pointer-events-none {seccionActiva === 'rubros'
-							? 'text-brand-text-primary'
+		{#if esVendedor}
+			{#if $showRubrosSection && extensionVendedor}
+				<Hint text={extensionVendedor.nombre} side="right">
+					<button
+						type="button"
+						disabled={cuentaPendiente || licenciaBloqueada}
+						class="flex justify-center p-2 text-brand-text-secondary transition-colors {cuentaPendiente ||
+						licenciaBloqueada
+							? 'cursor-not-allowed opacity-30'
+							: 'cursor-pointer hover:text-brand-text-hover'} {seccionActiva === 'rubros'
+							? $barraLateralDerecha
+								? 'border-r-2 border-r-blue-500'
+								: 'border-l-2 border-l-blue-500'
 							: ''}"
-					/>
-				</button>
+						aria-label={`Abrir ${extensionVendedor.nombre}`}
+						onclick={() => {
+							if (!cuentaPendiente && !licenciaBloqueada) cambiarSeccion('rubros');
+						}}
+					>
+						<IconoExtension
+							size={24}
+							class="pointer-events-none {seccionActiva === 'rubros'
+								? 'text-brand-text-primary'
+								: ''}"
+						/>
+					</button>
+				</Hint>
 			{/if}
-		</Hint>
+		{:else}
+			<Hint text="Extensiones / Categorías" side="right">
+				{#if $showRubrosSection}
+					<button
+						type="button"
+						disabled={cuentaPendiente || licenciaBloqueada}
+						class="flex justify-center p-2 text-brand-text-secondary transition-colors {cuentaPendiente ||
+						licenciaBloqueada
+							? 'cursor-not-allowed opacity-30'
+							: 'cursor-pointer hover:text-brand-text-hover'} {seccionActiva === 'rubros'
+							? $barraLateralDerecha
+								? 'border-r-2 border-r-blue-500'
+								: 'border-l-2 border-l-blue-500'
+							: ''}"
+						aria-label="Toggle Panel Rubros"
+						onclick={() => {
+							if (!cuentaPendiente && !licenciaBloqueada) cambiarSeccion('rubros');
+						}}
+					>
+						<IconTag
+							size={24}
+							class="pointer-events-none {seccionActiva === 'rubros'
+								? 'text-brand-text-primary'
+								: ''}"
+						/>
+					</button>
+				{/if}
+			</Hint>
+		{/if}
 	</div>
 
 	<!-- ACCESO Y CONFIGURACIONES -->

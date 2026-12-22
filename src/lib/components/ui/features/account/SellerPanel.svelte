@@ -8,6 +8,7 @@
 	import { sellersStore, editingSeller, sellerPasswordCache } from '$lib/features/sellers';
 	import { MODULOS_ACCESO, parseAccesos, serializeAccesos } from '$lib/features/sellers';
 	import { cajasStore, cajasOptions } from '$lib/features/cash';
+	import { pluginsInstalados, claveAccesoExtension } from '$lib/core/plugins';
 	import SellerModal from './SellerModal.svelte';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import { extractErrorMessage } from '$lib/utilities/errors';
@@ -29,6 +30,14 @@
 	let clavePlana = $state('');
 	let accesosSeleccionados = $state<(string | number)[]>([]);
 	let dominioSeleccionado = $state<string>('');
+
+	let opcionesAccesos = $derived([
+		...MODULOS_ACCESO,
+		...$pluginsInstalados.map((plugin) => ({
+			value: claveAccesoExtension(plugin.id),
+			label: `Extensión: ${plugin.nombre}`
+		}))
+	]);
 
 	// Sync editing state
 	$effect(() => {
@@ -138,7 +147,7 @@
 		<div class="flex flex-col">
 			<Select
 				label="Asignar Accesos"
-				options={MODULOS_ACCESO}
+				options={opcionesAccesos}
 				bind:value={accesosSeleccionados}
 				check
 			/>

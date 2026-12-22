@@ -94,6 +94,8 @@ pub fn run() {
             config::set_device_config,
             config::get_empresa_local,
             config::guardar_empresa_local,
+            config::get_extensiones_locales,
+            config::guardar_extensiones_locales,
             factiliza::factiliza_token_configurado,
             factiliza::guardar_factiliza_token,
             factiliza::lookup_documento,

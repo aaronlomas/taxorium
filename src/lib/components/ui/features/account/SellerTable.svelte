@@ -7,6 +7,7 @@
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
 	import { sellersStore, editingSeller, sellerPasswordCache } from '$lib/features/sellers';
 	import { sellerClient, etiquetaModulo, parseAccesos, type Seller } from '$lib/features/sellers';
+	import { pluginsInstalados } from '$lib/core/plugins';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import { extractErrorMessage } from '$lib/utilities/errors';
 
@@ -43,10 +44,13 @@
 		editingSeller.set(seller);
 	}
 
-	function accessLabel(accesos?: string): string {
+	function accessLabel(
+		accesos: string | undefined,
+		extensiones: readonly { id: string; nombre: string }[] = []
+	): string {
 		const lista = parseAccesos(accesos);
 		if (lista.length === 0) return 'Todos';
-		return lista.map((acceso) => etiquetaModulo(acceso)).join(', ');
+		return lista.map((acceso) => etiquetaModulo(acceso, extensiones)).join(', ');
 	}
 
 	let visibleKeys = $state<Record<number, boolean>>({});
@@ -193,7 +197,8 @@
 						{@render cell({ class: 'px-2 py-2', children: cellPass })}
 						{#snippet cellDomain()}{seller.dominio ?? '—'}{/snippet}
 						{@render cell({ class: 'px-2 py-2', children: cellDomain })}
-						{#snippet cellAccess()}<span class="text-xs">{accessLabel(seller.accesos)}</span
+						{#snippet cellAccess()}<span class="text-xs"
+								>{accessLabel(seller.accesos, $pluginsInstalados)}</span
 							>{/snippet}
 						{@render cell({ class: 'px-2 py-2', children: cellAccess })}
 						{#snippet cellStatus()}

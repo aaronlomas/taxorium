@@ -61,18 +61,18 @@
 		// Estado de la ventana principal (maximizado → esquinas rectas)
 		await initWindowState();
 
-		// Sincronizar el catálogo de extensiones con los manifest.json locales.
-		// Se vuelve a leer al enfocar la ventana para recoger cambios del manifest
-		// sin necesidad de reiniciar la aplicación.
-		const sincronizarPlugins = () => void pluginCatalog.sincronizarDesdeManifiestos();
-		await pluginCatalog.sincronizarDesdeManifiestos();
-		window.addEventListener('focus', sincronizarPlugins);
-		disposePluginSync = () => window.removeEventListener('focus', sincronizarPlugins);
-
 		// Inicializar listener de logs del backend
 		taxoLog.initListener();
 		// Inicializar configuración del nodo (Servidor/Cliente)
 		await configStore.init();
+
+		// Sincronizar extensiones según el rol del nodo: el servidor lee sus
+		// manifests locales y publica las instaladas; la caja las carga del servidor.
+		// Se repite al enfocar para recoger cambios sin reiniciar la aplicación.
+		const sincronizarPlugins = () => void pluginCatalog.sincronizarEntorno();
+		await pluginCatalog.sincronizarEntorno();
+		window.addEventListener('focus', sincronizarPlugins);
+		disposePluginSync = () => window.removeEventListener('focus', sincronizarPlugins);
 		// Tarifa ICBPER configurable (Ajustes), usada en el cálculo de ventas
 		await icbperStore.load();
 		// Copia local del logo para que las plantillas lo tengan incluso sin red
@@ -131,6 +131,14 @@
 		} else {
 			chatStore.detener();
 		}
+	});
+
+	// En una caja, al iniciar sesión el vendedor debe ver las extensiones que el
+	// servidor tiene instaladas (por ejemplo tx-comensal).
+	$effect(() => {
+		const vendedor = $sellerAuth;
+		if ($configStore.role !== 'client' || !vendedor) return;
+		void pluginCatalog.cargarExtensionesServidor();
 	});
 
 	$effect(() => {

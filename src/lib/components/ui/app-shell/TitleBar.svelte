@@ -119,7 +119,7 @@
 		});
 
 		vistaItems.push({
-			label: 'Mostrar Categorías',
+			label: $sellerAuth ? 'Mostrar Extensiones' : 'Mostrar Categorías',
 			checked: $showRubrosSection,
 			onclick: toggleShowRubrosSection
 		});

@@ -1,5 +1,6 @@
 import { writable, get, derived } from 'svelte/store';
 import type { ComponentType } from 'svelte';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { pluginRegistry } from './registry';
 import {
 	cargarInstalados,
@@ -8,6 +9,7 @@ import {
 	guardarFuentePlugins
 } from './persistence';
 import { taxorNotify } from '$lib/core/notify';
+import { configStore } from '$lib/integrations/tauri/nodeConfig';
 import ExtensionHostView from '$lib/components/ui/features/plugins/ExtensionHostView.svelte';
 import { localPluginViews } from 'virtual:taxorium-local-plugins';
 import {
@@ -17,6 +19,8 @@ import {
 	type ManifestLocal
 } from './manifest';
 import { descubrirPluginsGithub, type FuentePlugins } from './sources';
+import { claveAccesoExtension } from './access';
+import { extensionesClient, type ExtensionServidor } from './server';
 
 export interface CatalogPlugin {
 	id: string;
@@ -31,12 +35,15 @@ export interface CatalogPlugin {
 	/** URL del repositorio GitHub (si se conoce). Vacío en plugins 100% locales. */
 	repository?: string;
 	icono: ComponentType;
+	/** Nombre del icono tal como aparece en el manifest (para compartirlo con las cajas). */
+	iconoNombre?: string;
 	permisos: string[];
 	vistas: Array<{
 		id: string;
 		nombre: string;
 		ubicacion: string;
 		icono?: ComponentType;
+		iconoNombre?: string;
 	}>;
 	comandos: Array<{ id: string; titulo: string; categoria?: string }>;
 	schemaFile: string;
@@ -83,18 +90,115 @@ function catalogPluginDesdeManifest(manifest: ManifestLocal, instalado: boolean)
 		rutaLocal: manifest.rutaLocal,
 		repository: manifest.repository,
 		icono: resolverIcono(manifest.iconoNombre),
+		iconoNombre: manifest.iconoNombre,
 		permisos: manifest.permisos,
 		vistas: manifest.vistas.map((vista) => ({
 			id: vista.id,
 			nombre: vista.nombre,
 			ubicacion: vista.ubicacion,
-			icono: resolverIcono(vista.iconoNombre ?? manifest.iconoNombre)
+			icono: resolverIcono(vista.iconoNombre ?? manifest.iconoNombre),
+			iconoNombre: vista.iconoNombre ?? manifest.iconoNombre
 		})),
 		comandos: manifest.comandos,
 		schemaFile: manifest.schemaFile,
 		detailsFile: manifest.detailsFile,
 		instalado
 	};
+}
+
+function textoNoVacio(valor: unknown, fallback: string): string {
+	return typeof valor === 'string' && valor.trim() ? valor.trim() : fallback;
+}
+
+/** Convierte los metadatos que envía el servidor en un plugin del catálogo local. */
+function catalogPluginDesdeServidor(extension: ExtensionServidor): CatalogPlugin {
+	const id = extension.id.trim();
+	const iconoNombre =
+		typeof extension.icono === 'string' && extension.icono.trim()
+			? extension.icono.trim()
+			: undefined;
+	const categoria = textoNoVacio(extension.categoria ?? extension.category, 'Rubro');
+
+	return {
+		id,
+		nombre: textoNoVacio(extension.nombre, id),
+		rubro: textoNoVacio(extension.rubro, id),
+		categoria,
+		category: categoria,
+		version: textoNoVacio(extension.version, '0.0.0'),
+		descripcion: typeof extension.descripcion === 'string' ? extension.descripcion : '',
+		autor: textoNoVacio(extension.autor, 'Desconocido'),
+		rutaLocal: '',
+		repository:
+			typeof extension.repository === 'string' && extension.repository.trim()
+				? extension.repository.trim()
+				: undefined,
+		icono: resolverIcono(iconoNombre),
+		iconoNombre,
+		permisos: Array.isArray(extension.permisos)
+			? extension.permisos.filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+			: [],
+		vistas: Array.isArray(extension.vistas)
+			? extension.vistas
+					.filter((vista) => vista && typeof vista.id === 'string' && vista.id.trim().length > 0)
+					.map((vista) => {
+						const iconoVista =
+							typeof vista.icono === 'string' && vista.icono.trim()
+								? vista.icono.trim()
+								: iconoNombre;
+						return {
+							id: vista.id,
+							nombre: textoNoVacio(vista.nombre, vista.id),
+							ubicacion: textoNoVacio(vista.ubicacion, 'sidebar:rubros'),
+							icono: resolverIcono(iconoVista),
+							iconoNombre: iconoVista
+						};
+					})
+			: [],
+		comandos: Array.isArray(extension.comandos)
+			? extension.comandos
+					.filter((comando) => comando && typeof comando.id === 'string' && comando.id.trim())
+					.map((comando) => ({
+						id: comando.id,
+						titulo: textoNoVacio(comando.titulo, comando.id),
+						categoria:
+							typeof comando.categoria === 'string' && comando.categoria.trim()
+								? comando.categoria.trim()
+								: undefined
+					}))
+			: [],
+		schemaFile: textoNoVacio(extension.schemaFile, 'schema.sql'),
+		detailsFile: textoNoVacio(extension.detailsFile, 'DETAILS.md'),
+		instalado: true
+	};
+}
+
+/** Metadatos que el servidor expone a las cajas (sin rutas ni código local). */
+function serializarExtensionesServidor(plugins: readonly CatalogPlugin[]) {
+	return plugins
+		.filter((plugin) => plugin.instalado)
+		.map((plugin) => ({
+			id: plugin.id,
+			nombre: plugin.nombre,
+			rubro: plugin.rubro,
+			categoria: plugin.categoria,
+			category: plugin.category,
+			version: plugin.version,
+			descripcion: plugin.descripcion,
+			autor: plugin.autor,
+			repository: plugin.repository,
+			icono: plugin.iconoNombre,
+			permisos: plugin.permisos,
+			vistas: plugin.vistas.map((vista) => ({
+				id: vista.id,
+				nombre: vista.nombre,
+				ubicacion: vista.ubicacion,
+				icono: vista.iconoNombre
+			})),
+			comandos: plugin.comandos,
+			schemaFile: plugin.schemaFile,
+			detailsFile: plugin.detailsFile
+		}));
 }
 
 function registrarEnRegistry(plugin: CatalogPlugin) {
@@ -123,6 +227,7 @@ function registrarEnRegistry(plugin: CatalogPlugin) {
 			nombre: vista.nombre,
 			icono: vista.icono ?? plugin.icono,
 			vista: ComponenteVista,
+			accesoRequerido: claveAccesoExtension(plugin.id),
 			props: {
 				pluginId: plugin.id,
 				pluginNombre: plugin.nombre,
@@ -141,6 +246,45 @@ function createPluginCatalogStore() {
 	const store = writable<CatalogPlugin[]>([]);
 
 	let syncVersion = 0;
+	/** IDs de extensiones que esta caja recibió del servidor. */
+	let idsServidor = new Set<string>();
+
+	/** Publica en el equipo servidor las extensiones instaladas para que las cajas las vean. */
+	async function publicarExtensionesServidor() {
+		if (!isTauri()) return;
+		if (get(configStore).role !== 'server') return;
+
+		const extensiones = serializarExtensionesServidor(get(store));
+		try {
+			await invoke('guardar_extensiones_locales', { extensiones });
+		} catch (err) {
+			console.warn('[plugins] No se pudieron publicar las extensiones del servidor:', err);
+		}
+	}
+
+	/** Reemplaza las extensiones remotas por la lista actual del servidor. */
+	function aplicarExtensionesServidor(extensiones: ExtensionServidor[]) {
+		const validas = extensiones.filter(
+			(extension) => extension && typeof extension.id === 'string' && extension.id.trim().length > 0
+		);
+		const nuevas = validas.map(catalogPluginDesdeServidor);
+		const nuevosIds = new Set(nuevas.map((plugin) => plugin.id));
+		const anteriores = idsServidor;
+
+		for (const id of anteriores) {
+			if (!nuevosIds.has(id)) pluginRegistry.unregister(id);
+		}
+		idsServidor = nuevosIds;
+
+		store.update((actuales) => [
+			...actuales.filter((plugin) => !anteriores.has(plugin.id) && !nuevosIds.has(plugin.id)),
+			...nuevas
+		]);
+
+		for (const plugin of nuevas) {
+			registrarEnRegistry(plugin);
+		}
+	}
 
 	async function ejecutarSincronizacion() {
 		const miVersion = ++syncVersion;
@@ -199,6 +343,8 @@ function createPluginCatalogStore() {
 			for (const plugin of plugins.filter((p) => p.instalado)) {
 				registrarEnRegistry(plugin);
 			}
+
+			await publicarExtensionesServidor();
 		} finally {
 			if (miVersion === syncVersion) {
 				sincronizandoCatalogo.set(false);
@@ -215,6 +361,10 @@ function createPluginCatalogStore() {
 		 * Relee los manifests segun la fuente activa (local o exterior) y actualiza el catalogo.
 		 */
 		sincronizarDesdeManifiestos(forzar = false): Promise<void> {
+			// Una caja nunca descubre ni instala extensiones desde su propio disco.
+			if (get(configStore).role === 'client') {
+				return Promise.resolve();
+			}
 			if (forzar || !sincronizando) {
 				sincronizando = ejecutarSincronizacion().finally(() => {
 					sincronizando = undefined;
@@ -224,9 +374,37 @@ function createPluginCatalogStore() {
 		},
 
 		/**
+		 * Sincroniza según el rol del nodo: el servidor lee sus manifests locales
+		 * y publica las instaladas; la caja carga las extensiones del servidor.
+		 */
+		sincronizarEntorno(forzar = false): Promise<void> {
+			if (get(configStore).role === 'client') {
+				return this.cargarExtensionesServidor();
+			}
+			return this.sincronizarDesdeManifiestos(forzar);
+		},
+
+		/**
+		 * Obtiene del servidor las extensiones instaladas y las registra como
+		 * vistas disponibles en esta caja. Solo aplica al rol cliente.
+		 */
+		async cargarExtensionesServidor(): Promise<void> {
+			if (get(configStore).role !== 'client') return;
+			try {
+				const extensiones = await extensionesClient.getExtensionesServidor();
+				aplicarExtensionesServidor(extensiones);
+			} catch (err) {
+				console.warn('[plugins] No se pudieron cargar las extensiones del servidor:', err);
+			}
+		},
+
+		/**
 		 * Alterna la busqueda de extensiones entre local (disco) y exterior (GitHub).
 		 */
 		cambiarFuente(nuevaFuente: FuentePlugins): Promise<void> {
+			if (get(configStore).role === 'client') {
+				return Promise.resolve();
+			}
 			fuentePlugins.set(nuevaFuente);
 			guardarFuentePlugins(nuevaFuente);
 			return this.sincronizarDesdeManifiestos(true);
@@ -237,6 +415,11 @@ function createPluginCatalogStore() {
 		 * Ejecuta el hook onInstall si esta definido.
 		 */
 		async instalar(pluginId: string) {
+			if (get(configStore).role === 'client') {
+				taxorNotify.error('Solo el servidor puede administrar extensiones.');
+				return;
+			}
+
 			const plugin = get(store).find((p) => p.id === pluginId);
 			if (!plugin) return;
 
@@ -248,6 +431,8 @@ function createPluginCatalogStore() {
 				persistirEstado(actualizados);
 				return actualizados;
 			});
+
+			await publicarExtensionesServidor();
 
 			// Ejecutar hook de instalacion
 			const hooks = lifecycleHooks.get(pluginId);
@@ -267,6 +452,11 @@ function createPluginCatalogStore() {
 		 * Ejecuta el hook onUninstall si esta definido.
 		 */
 		async desinstalar(pluginId: string) {
+			if (get(configStore).role === 'client') {
+				taxorNotify.error('Solo el servidor puede administrar extensiones.');
+				return;
+			}
+
 			const plugin = get(store).find((p) => p.id === pluginId);
 
 			// Ejecutar hook de desinstalacion antes de retirar
@@ -287,6 +477,8 @@ function createPluginCatalogStore() {
 				persistirEstado(actualizados);
 				return actualizados;
 			});
+
+			await publicarExtensionesServidor();
 
 			taxorNotify.info(`${plugin?.nombre ?? pluginId} desinstalado`);
 		},

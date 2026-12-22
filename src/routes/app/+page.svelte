@@ -36,7 +36,7 @@
 		});
 
 		// Sincronizar manifiestos de plugins locales al arrancar
-		pluginCatalog.sincronizarDesdeManifiestos().catch(console.warn);
+		pluginCatalog.sincronizarEntorno().catch(console.warn);
 
 		return () => {
 			unregisterRubros();

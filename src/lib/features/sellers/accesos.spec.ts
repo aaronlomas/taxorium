@@ -74,4 +74,12 @@ describe('permiteAcceso', () => {
 	it('ignora formato y mayúsculas', () => {
 		expect(permiteAcceso(' Sales , CASH ', 'cash')).toBe(true);
 	});
+
+	it('permite claves de extensión junto a los módulos base', () => {
+		const accesos = 'sales,extension:tx-comensal';
+		expect(permiteAcceso(accesos, 'sales')).toBe(true);
+		expect(permiteAcceso(accesos, 'extension:tx-comensal')).toBe(true);
+		expect(permiteAcceso(accesos, 'extension:tx-otra')).toBe(false);
+		expect(permiteAcceso(' SALES , EXTENSION:TX-COMENSAL ', 'extension:tx-comensal')).toBe(true);
+	});
 });

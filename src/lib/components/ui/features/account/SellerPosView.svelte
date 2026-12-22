@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { sellerAuth } from '$lib/features/sellerAuth';
+	import { pluginsInstalados } from '$lib/core/plugins';
 	import { parseAccesos, etiquetaModulo } from '$lib/features/sellers';
 	import Badge from '$lib/components/core/primitives/feedback/Badge.svelte';
 
@@ -67,7 +68,7 @@
 				{#if accesos.length > 0}
 					<div class="flex flex-wrap gap-2">
 						{#each accesos as modulo (modulo)}
-							<Badge variant="info">{etiquetaModulo(modulo)}</Badge>
+							<Badge variant="info">{etiquetaModulo(modulo, $pluginsInstalados)}</Badge>
 						{/each}
 					</div>
 				{:else}

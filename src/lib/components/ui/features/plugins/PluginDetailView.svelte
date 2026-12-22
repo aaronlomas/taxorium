@@ -14,6 +14,7 @@
 	import { idVistaPlugin } from '$lib/core/plugins/ids';
 	import { activeOption, solicitudNavegacion } from '$lib/features/navigation';
 	import { activePlugins } from '$lib/core/plugins';
+	import { sellerAuth } from '$lib/features/sellerAuth';
 	import PluginDetailsMarkdown from './PluginDetailsMarkdown.svelte';
 
 	interface Props {
@@ -30,6 +31,7 @@
 	let plugin = $derived<CatalogPlugin | undefined>($pluginCatalog.find((p) => p.id === pluginId));
 
 	let estaInstalado = $derived(Boolean(plugin?.instalado));
+	let esVendedor = $derived(Boolean($sellerAuth));
 
 	let detailsMarkdown = $state<string | null>(null);
 	let detailsLoading = $state(false);
@@ -68,11 +70,13 @@
 	});
 
 	function handleInstalar() {
+		if (esVendedor) return;
 		if (!plugin) return;
 		pluginCatalog.instalar(plugin.id);
 	}
 
 	function handleDesinstalar() {
+		if (esVendedor) return;
 		if (!plugin) return;
 		pluginCatalog.desinstalar(plugin.id);
 	}
@@ -88,7 +92,8 @@
 				pluginId: plugin.id,
 				icono: primeraVista.icono ?? plugin.icono,
 				vista: primeraVista.vista,
-				props: primeraVista.props
+				props: primeraVista.props,
+				accesoRequerido: primeraVista.accesoRequerido
 			});
 		}
 	}
@@ -152,20 +157,24 @@
 						</a>
 					{/if}
 					{#if !estaInstalado}
-						<Button variant="primary" size="sm" onclick={handleInstalar}>
-							<IconDownload class="size-4" />
-							Instalar
-						</Button>
+						{#if !esVendedor}
+							<Button variant="primary" size="sm" onclick={handleInstalar}>
+								<IconDownload class="size-4" />
+								Instalar
+							</Button>
+						{/if}
 					{:else}
 						<Button variant="outline" size="sm" onclick={handleAbrirVistaPrincipal}>
 							<IconLayoutDashboard class="size-4" />
 							<span>Abrir Rubro</span>
 						</Button>
 
-						<Button variant="danger" size="sm" onclick={handleDesinstalar}>
-							<IconTrash class="size-4" />
-							<span>Desinstalar</span>
-						</Button>
+						{#if !esVendedor}
+							<Button variant="danger" size="sm" onclick={handleDesinstalar}>
+								<IconTrash class="size-4" />
+								<span>Desinstalar</span>
+							</Button>
+						{/if}
 					{/if}
 				</div>
 			</div>

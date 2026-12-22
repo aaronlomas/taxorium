@@ -423,6 +423,48 @@ pub fn get_empresa_local(app: AppHandle) -> Option<EmpresaEmisor> {
     empresa_local(&app)
 }
 
+/// Clave del `device_config.json` donde el servidor guarda las extensiones
+/// instaladas que comparte con las cajas.
+const EXTENSIONES_KEY: &str = "extensiones_instaladas";
+
+/// Metadatos de las extensiones instaladas en el servidor.
+///
+/// Se conservan como JSON tal como los serializa el frontend para reenviarlos a
+/// las cajas sin duplicar aquí el esquema de manifests. Nunca incluye rutas del
+/// disco ni código de la extensión.
+pub fn extensiones_locales(app: &AppHandle) -> serde_json::Value {
+    load_device_config(app)
+        .get(EXTENSIONES_KEY)
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+        .filter(|valor| valor.is_array())
+        .unwrap_or_else(|| serde_json::Value::Array(Vec::new()))
+}
+
+/// Guarda las extensiones instaladas en este equipo para compartirlas por
+/// `/api/extensions`. El frontend del servidor lo llama tras sincronizar o
+/// cambiar el estado de instalación.
+#[tauri::command]
+pub fn guardar_extensiones_locales(
+    app: AppHandle,
+    extensiones: serde_json::Value,
+) -> Result<(), String> {
+    if !extensiones.is_array() {
+        return Err("Las extensiones deben enviarse como una lista.".to_string());
+    }
+
+    let json = serde_json::to_string(&extensiones)
+        .map_err(|e| format!("No se pudieron serializar las extensiones: {e}"))?;
+    let mut config = load_device_config(&app);
+    config.insert(EXTENSIONES_KEY.to_string(), json);
+    save_device_config(&app, &config)
+}
+
+/// Devuelve las extensiones instaladas guardadas localmente en este equipo.
+#[tauri::command]
+pub fn get_extensiones_locales(app: AppHandle) -> serde_json::Value {
+    extensiones_locales(&app)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

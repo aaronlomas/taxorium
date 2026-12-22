@@ -231,7 +231,11 @@ fn es_ruta_solo_servidor(metodo: &Method, path: &str) -> bool {
 /// Módulos que autorizan una ruta HTTP. `None` significa que la ruta no está
 /// mapeada y se rechaza por defecto.
 fn modulos_para(metodo: &Method, path: &str) -> Option<&'static [&'static str]> {
-    if path == "/api/sellers" || path == "/api/sellers/me" || path.starts_with("/api/chat/") {
+    if path == "/api/sellers"
+        || path == "/api/sellers/me"
+        || path == "/api/extensions"
+        || path.starts_with("/api/chat/")
+    {
         return Some(MOD_NINGUNO);
     }
     if path.starts_with("/api/customers") {
@@ -541,6 +545,8 @@ pub fn build_router(app: AppHandle) -> Router {
         // Identidad del emisor para que las cajas impriman sin depender de
         // Supabase ni de internet. No expone credenciales ni el certificado.
         .route("/api/company", get(get_company_api))
+        // Extensiones instaladas en el servidor que las cajas pueden usar.
+        .route("/api/extensions", get(get_extensiones_api))
         // Consulta de DNI/RUC/CE. El token de Factiliza vive solo en el servidor.
         .route("/api/factiliza/:tipo/:numero", get(lookup_documento_api))
         // La autorización por vendedor corre dentro del código de acceso: el
@@ -611,6 +617,54 @@ async fn get_company_api(
     crate::config::empresa_local(&state.app).map(Json).ok_or((
         StatusCode::NOT_FOUND,
         "El servidor todavía no tiene configurados los datos de la empresa.".to_string(),
+    ))
+}
+
+/// Filtra las extensiones instaladas según los accesos del vendedor.
+///
+/// Se usa la misma convención que el frontend: `extension:<id>`. Un vendedor
+/// sin accesos configurados conserva acceso a todas las extensiones.
+fn filtrar_extensiones_por_accesos(
+    extensiones: &serde_json::Value,
+    accesos: Option<&str>,
+) -> serde_json::Value {
+    let Some(lista) = extensiones.as_array() else {
+        return serde_json::Value::Array(Vec::new());
+    };
+
+    let permitidos = parse_accesos(accesos);
+    if permitidos.is_empty() {
+        return serde_json::Value::Array(lista.clone());
+    }
+
+    let filtradas = lista
+        .iter()
+        .filter(|extension| {
+            let Some(id) = extension.get("id").and_then(|valor| valor.as_str()) else {
+                return false;
+            };
+            let clave = format!("extension:{}", id.trim().to_ascii_lowercase());
+            permitidos.iter().any(|acceso| acceso == &clave)
+        })
+        .cloned()
+        .collect();
+
+    serde_json::Value::Array(filtradas)
+}
+
+/// Devuelve los metadatos de las extensiones instaladas en el servidor que el
+/// vendedor de la sesión tiene asignadas.
+///
+/// Requiere sesión de vendedor válida. Solo viajan metadatos del manifest
+/// (iconos, vistas, permisos), nunca rutas ni archivos del equipo.
+async fn get_extensiones_api(
+    State(state): State<ApiState>,
+    Extension(sesion): Extension<SessionVendedor>,
+) -> Json<serde_json::Value> {
+    let extensiones = crate::config::extensiones_locales(&state.app);
+    Json(filtrar_extensiones_por_accesos(
+        &extensiones,
+        sesion.accesos.as_deref(),
     ))
 }
 
@@ -1566,6 +1620,7 @@ mod auth_tests {
         assert!(es_ruta_solo_codigo(&Method::GET, "/api/caja/cajas"));
         assert!(!es_ruta_solo_codigo(&Method::GET, "/api/sellers"));
         assert!(!es_ruta_solo_codigo(&Method::GET, "/api/customers"));
+        assert!(!es_ruta_solo_codigo(&Method::GET, "/api/extensions"));
 
         assert!(es_ruta_solo_servidor(&Method::POST, "/api/sellers"));
         assert!(es_ruta_solo_servidor(&Method::PUT, "/api/sellers/2"));
@@ -1577,6 +1632,7 @@ mod auth_tests {
         assert!(es_ruta_solo_servidor(&Method::PUT, "/api/series/3"));
         assert!(!es_ruta_solo_servidor(&Method::GET, "/api/sellers"));
         assert!(!es_ruta_solo_servidor(&Method::GET, "/api/sellers/me"));
+        assert!(!es_ruta_solo_servidor(&Method::GET, "/api/extensions"));
     }
 
     #[test]
@@ -1603,6 +1659,34 @@ mod auth_tests {
             modulos_para(&Method::POST, "/api/customers"),
             Some(MOD_VENTAS_CLIENTES)
         );
+        assert_eq!(
+            modulos_para(&Method::GET, "/api/extensions"),
+            Some(MOD_NINGUNO)
+        );
         assert_eq!(modulos_para(&Method::GET, "/api/desconocida"), None);
+    }
+
+    #[test]
+    fn filtra_extensiones_segun_accesos_del_vendedor() {
+        let extensiones = serde_json::json!([
+            { "id": "tx-comensal", "nombre": "Comensal" },
+            { "id": "tx-otra", "nombre": "Otra" }
+        ]);
+
+        assert_eq!(
+            filtrar_extensiones_por_accesos(&extensiones, None),
+            extensiones
+        );
+        assert_eq!(
+            filtrar_extensiones_por_accesos(&extensiones, Some("sales")),
+            serde_json::json!([])
+        );
+        assert_eq!(
+            filtrar_extensiones_por_accesos(
+                &extensiones,
+                Some("sales, EXTENSION:TX-COMENSAL")
+            ),
+            serde_json::json!([{ "id": "tx-comensal", "nombre": "Comensal" }])
+        );
     }
 }
