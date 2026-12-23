@@ -305,31 +305,21 @@
 					<div
 						class={[
 							'p-2',
-							paraMi ? 'border-l-2 border-brand-text-success bg-brand-bg-emerald/10' : ''
+							paraMi ? 'border-l-2 border-l-brand-text-success bg-brand-bg-emerald/10' : ''
 						]}
 					>
 						<div class="flex flex-wrap items-center gap-x-2 text-xs">
-							<span
-								class={[
-									'font-semibold',
-									paraMi ? 'text-brand-text-success' : 'text-brand-text-primary'
-								]}
-							>
+							<span class="font-semibold text-brand-text-primary">
 								{mensaje.emisor}
 							</span>
-							<span class={paraMi ? 'text-brand-text-success' : 'text-brand-text-secondary'}>
+							<span class="text-brand-text-secondary">
 								→ {mensajeDestino(mensaje)}
 							</span>
 							<span class="ml-auto text-[10px] text-brand-text-secondary">
 								{fmt(mensaje.fecha)}
 							</span>
 						</div>
-						<p
-							class={[
-								'mt-0.5 text-xs wrap-break-word whitespace-pre-wrap',
-								paraMi ? 'text-brand-text-success' : 'text-brand-text-primary'
-							]}
-						>
+						<p class="mt-0.5 text-xs wrap-break-word whitespace-pre-wrap text-brand-text-primary">
 							{mensaje.mensaje}
 						</p>
 					</div>

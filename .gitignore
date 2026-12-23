@@ -38,6 +38,9 @@ Thumbs.db
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
+# Extensiones externas clonadas para el build (no se versionan)
+/plugins/
+
 # Cargo local
 /.cargo
 

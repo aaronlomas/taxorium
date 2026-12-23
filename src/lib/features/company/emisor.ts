@@ -109,11 +109,14 @@ export async function cargarEmpresaRemota(): Promise<EmpresaEmisor | null> {
 		const empresa = await empresaClient.getCompany();
 		if (empresa?.ruc) {
 			empresaStore.set(empresa);
+			tenantStore.hydrateLocalEmpresa(empresa);
 			return empresa;
 		}
 	} catch {
 		// Servidor caído o sin código de acceso: usar la copia local.
 	}
 
-	return get(empresaStore);
+	const cache = get(empresaStore);
+	if (cache?.ruc) tenantStore.hydrateLocalEmpresa(cache);
+	return cache;
 }

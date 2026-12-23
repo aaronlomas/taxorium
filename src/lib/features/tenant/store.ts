@@ -113,6 +113,36 @@ function createTenantStore() {
 			return data;
 		},
 
+		/**
+		 * En una caja no hay sesión Supabase: se adopta la copia local del emisor
+		 * que llega del servidor para que los módulos que leen `tenantStore`
+		 * (como las extensiones) tengan RUC y datos fiscales.
+		 */
+		hydrateLocalEmpresa(empresa: {
+			ruc: string;
+			razon_social: string;
+			nombre_comercial?: string | null;
+			ubigeo?: string | null;
+			direccion?: string | null;
+			departamento?: string | null;
+			provincia?: string | null;
+			distrito?: string | null;
+			telefono?: string | null;
+			telefono2?: string | null;
+			email?: string | null;
+			logo_url?: string | null;
+		}) {
+			if (!empresa?.ruc) return;
+			update((s) => {
+				if (s.tenant) return s;
+				return {
+					...s,
+					tenant: { ...empresa } as unknown as Tenant
+				};
+			});
+			companyLogoActions.hydrateFromTenant(empresa.logo_url);
+		},
+
 		/** Guarda los datos de empresa para crearlos cuando el usuario confirme su correo. */
 		savePending(userId: string, data: Partial<Tenant>) {
 			try {

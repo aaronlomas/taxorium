@@ -2,11 +2,10 @@
 
 @plugin '@tailwindcss/forms';
 
-/* El plugin Comensal (tx-comensal) vive fuera del root de Taxorium.
-   Tailwind v4 detecta fuentes automáticamente solo dentro del proyecto,
-   así que hay que registrar su carpeta para que genere también las
-   utilidades usadas exclusivamente por sus componentes. */
-@source '../../../tx-comensal/src';
+/* Las extensiones viven fuera de Taxorium, en sus propios repositorios.
+   Tailwind genera las utilidades de sus componentes a partir de las rutas
+   @source que inyecta vite.config.ts al descubrir los plugins del build/dev. */
+/*__TAXORIUM_PLUGIN_SOURCES__*/
 
 /* Roboto — Copyright 2011 The Roboto Project Authors.
    Licenciada bajo Apache License 2.0. Ver static/fonts/roboto/LICENSE. */

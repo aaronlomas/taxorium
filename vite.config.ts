@@ -4,15 +4,23 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const host = process.env.TAURI_DEV_HOST;
+const PROJECT_PLUGINS_DIR = path.resolve(fileURLToPath(new URL('./plugins', import.meta.url)));
 
-interface DiscoveredDesktopPlugin {
+interface DiscoveredPlugin {
 	id: string;
 	pluginDir: string;
 	rutaLocal: string;
 	rawJson: string;
 	componentePath: string | null;
+}
+
+interface FuentesPlugins {
+	plugins: DiscoveredPlugin[];
+	raices: string[];
+	directos: string[];
 }
 
 /**
@@ -67,66 +75,123 @@ function resolverEscritorioLocal(): string | null {
 	return null;
 }
 
-/**
- * Escanea las subcarpetas directas del Escritorio buscando paquetes con `manifest.json`.
- */
-function escanearPluginsEscritorio(desktopDir: string | null): DiscoveredDesktopPlugin[] {
-	if (!desktopDir) return [];
-
-	const encontrados: DiscoveredDesktopPlugin[] = [];
-	let entradas: fs.Dirent[];
+function esDirectorio(dir: string): boolean {
 	try {
-		entradas = fs.readdirSync(desktopDir, { withFileTypes: true });
+		return fs.existsSync(dir) && fs.statSync(dir).isDirectory();
 	} catch {
-		return [];
+		return false;
 	}
+}
 
-	for (const entrada of entradas) {
-		if (!entrada.isDirectory()) continue;
-		if (
-			entrada.name.startsWith('.') ||
-			entrada.name === 'node_modules' ||
-			entrada.name === 'taxorium'
-		) {
-			continue;
-		}
+/** Lee una carpeta de extensión externa sin copiarla al repo de Taxorium. */
+function leerPluginDesdeCarpeta(pluginDir: string): DiscoveredPlugin | null {
+	const manifestFile = path.join(pluginDir, 'manifest.json');
+	if (!fs.existsSync(manifestFile)) return null;
 
-		const pluginDir = path.join(desktopDir, entrada.name);
-		const manifestFile = path.join(pluginDir, 'manifest.json');
-		if (!fs.existsSync(manifestFile)) continue;
+	try {
+		const rawJson = fs.readFileSync(manifestFile, 'utf-8');
+		const parsed = JSON.parse(rawJson) as {
+			id?: string;
+			contributes?: { views?: Array<{ componente?: string; component?: string }> };
+		};
+		if (!parsed?.id || typeof parsed.id !== 'string') return null;
 
-		try {
-			const rawJson = fs.readFileSync(manifestFile, 'utf-8');
-			const parsed = JSON.parse(rawJson) as {
-				id?: string;
-				contributes?: { views?: Array<{ componente?: string; component?: string }> };
-			};
-			if (!parsed?.id || typeof parsed.id !== 'string') continue;
+		const primeraVista = parsed.contributes?.views?.[0];
+		const compRel = primeraVista?.componente || primeraVista?.component;
+		const compAbs = compRel ? path.resolve(pluginDir, compRel) : null;
+		const componentePath = compAbs && fs.existsSync(compAbs) ? compAbs : null;
 
-			const primeraVista = parsed.contributes?.views?.[0];
-			const compRel = primeraVista?.componente || primeraVista?.component;
-			const compAbs = compRel ? path.resolve(pluginDir, compRel) : null;
-			const componentePath = compAbs && fs.existsSync(compAbs) ? compAbs : null;
-
-			const rutaNormalizada = `${pluginDir.replace(/\\/g, '/').replace(/\/+$/, '')}/`;
-			encontrados.push({
-				id: parsed.id.trim(),
-				pluginDir,
-				rutaLocal: rutaNormalizada,
-				rawJson,
-				componentePath
-			});
-		} catch {
-			// ignorar carpetas con manifest.json invalido
-		}
+		const rutaNormalizada = `${pluginDir.replace(/\\/g, '/').replace(/\/+$/, '')}/`;
+		return {
+			id: parsed.id.trim(),
+			pluginDir,
+			rutaLocal: rutaNormalizada,
+			rawJson,
+			componentePath
+		};
+	} catch {
+		// ignorar carpetas con manifest.json invalido
+		return null;
 	}
-
-	return encontrados;
 }
 
 /**
- * Expone de forma opcional los componentes Svelte de plugins en el Escritorio local
- * y sirve un endpoint dev para listar los `manifest.json` encontrados tanto en Windows como en Linux.
+ * Carpetas de plugins que se incluyen en el build:
+ * - `TAXORIUM_PLUGIN_DIRS` (lista separada por el delimitador del SO)
+ * - carpeta `plugins/` del proyecto (clonada automáticamente en CI)
+ * - Escritorio del usuario (desarrollo local)
+ *
+ * Las extensiones nunca se copian dentro de `src/`.
+ */
+function resolverFuentesPlugins(desktopDir: string | null): FuentesPlugins {
+	const raices: string[] = [];
+	const directos: string[] = [];
+
+	const agregarDirecto = (dir: string) => {
+		const abs = path.resolve(dir);
+		if (!esDirectorio(abs) || directos.includes(abs)) return;
+		if (fs.existsSync(path.join(abs, 'manifest.json'))) directos.push(abs);
+	};
+
+	const agregarRaiz = (dir: string | null) => {
+		if (!dir) return;
+		const abs = path.resolve(dir);
+		if (!esDirectorio(abs) || raices.includes(abs)) return;
+		raices.push(abs);
+	};
+
+	for (const entrada of (process.env.TAXORIUM_PLUGIN_DIRS ?? '').split(path.delimiter)) {
+		const limpio = entrada.trim();
+		if (!limpio) continue;
+		const abs = path.resolve(limpio);
+		if (fs.existsSync(path.join(abs, 'manifest.json'))) agregarDirecto(abs);
+		else agregarRaiz(abs);
+	}
+
+	agregarRaiz(PROJECT_PLUGINS_DIR);
+	agregarRaiz(desktopDir);
+
+	const plugins: DiscoveredPlugin[] = [];
+	const vistos = new Set<string>();
+	const registrar = (plugin: DiscoveredPlugin | null) => {
+		if (!plugin || vistos.has(plugin.id)) return;
+		vistos.add(plugin.id);
+		plugins.push(plugin);
+	};
+
+	for (const dir of directos) registrar(leerPluginDesdeCarpeta(dir));
+
+	for (const raiz of raices) {
+		let entradas: fs.Dirent[];
+		try {
+			entradas = fs.readdirSync(raiz, { withFileTypes: true });
+		} catch {
+			continue;
+		}
+
+		for (const entrada of entradas) {
+			if (!entrada.isDirectory()) continue;
+			if (
+				entrada.name.startsWith('.') ||
+				entrada.name === 'node_modules' ||
+				entrada.name === 'taxorium'
+			) {
+				continue;
+			}
+			registrar(leerPluginDesdeCarpeta(path.join(raiz, entrada.name)));
+		}
+	}
+
+	return { plugins, raices, directos };
+}
+
+function descubrirPluginsExternos(desktopDir: string | null): FuentesPlugins {
+	return resolverFuentesPlugins(desktopDir);
+}
+
+/**
+ * Expone los componentes Svelte de extensiones externas desde su propio
+ * paquete y sirve un endpoint dev para listar sus `manifest.json`.
  */
 function taxoriumLocalPlugins(): Plugin {
 	const virtualId = 'virtual:taxorium-local-plugins';
@@ -139,7 +204,7 @@ function taxoriumLocalPlugins(): Plugin {
 		},
 		load(id) {
 			if (id !== resolvedVirtualId) return;
-			const plugins = escanearPluginsEscritorio(resolverEscritorioLocal()).filter(
+			const plugins = descubrirPluginsExternos(resolverEscritorioLocal()).plugins.filter(
 				(p) => p.componentePath !== null
 			);
 			if (plugins.length === 0) {
@@ -161,13 +226,43 @@ function taxoriumLocalPlugins(): Plugin {
 		configureServer(server) {
 			server.middlewares.use('/__taxorium/local-plugins', (_req, res) => {
 				const desktopDir = resolverEscritorioLocal();
-				const plugins = escanearPluginsEscritorio(desktopDir).map((p) => ({
+				const plugins = descubrirPluginsExternos(desktopDir).plugins.map((p) => ({
 					rutaLocal: p.rutaLocal,
 					rawJson: p.rawJson
 				}));
 				res.setHeader('Content-Type', 'application/json; charset=utf-8');
 				res.end(JSON.stringify({ desktopDir, plugins }));
 			});
+		}
+	};
+}
+
+/**
+ * Inyecta en el CSS de Tailwind las rutas `@source` de las extensiones
+ * descubiertas, estén en el Escritorio, en `plugins/` o en
+ * `TAXORIUM_PLUGIN_DIRS`. Así sus utilidades se generan sin copiar código.
+ */
+function taxoriumPluginSources(): Plugin {
+	return {
+		name: 'taxorium:plugin-sources',
+		enforce: 'pre',
+		transform(code, id) {
+			if (!id.replace(/\\/g, '/').endsWith('/src/routes/layout.css')) return;
+			if (!code.includes('/*__TAXORIUM_PLUGIN_SOURCES__*/')) return;
+
+			const dirs = Array.from(
+				new Set(
+					descubrirPluginsExternos(resolverEscritorioLocal()).plugins.map((plugin) => {
+						const srcDir = path.join(plugin.pluginDir, 'src');
+						return esDirectorio(srcDir) ? srcDir : plugin.pluginDir;
+					})
+				)
+			);
+
+			const reglas = dirs
+				.map((dir) => `@source ${JSON.stringify(dir.replace(/\\/g, '/'))};`)
+				.join('\n');
+			return code.replace('/*__TAXORIUM_PLUGIN_SOURCES__*/', reglas);
 		}
 	};
 }
@@ -189,17 +284,33 @@ function svelteVirtualCssGuard(): Plugin {
 }
 
 const desktopDir = resolverEscritorioLocal();
-const desktopPlugins = escanearPluginsEscritorio(desktopDir);
+const fuentesPlugins = descubrirPluginsExternos(desktopDir);
 const dynamicAliases: Record<string, string> = {};
-for (const plugin of desktopPlugins) {
+for (const plugin of fuentesPlugins.plugins) {
 	const srcDir = path.join(plugin.pluginDir, 'src');
 	if (fs.existsSync(srcDir)) {
 		dynamicAliases[plugin.id] = srcDir;
 	}
 }
 
+const fsAllow = Array.from(
+	new Set([
+		'.',
+		...(desktopDir ? [desktopDir] : []),
+		...fuentesPlugins.raices,
+		...fuentesPlugins.directos,
+		...fuentesPlugins.plugins.map((plugin) => plugin.pluginDir)
+	])
+);
+
 export default defineConfig({
-	plugins: [tailwindcss(), sveltekit(), taxoriumLocalPlugins(), svelteVirtualCssGuard()],
+	plugins: [
+		taxoriumPluginSources(),
+		tailwindcss(),
+		sveltekit(),
+		taxoriumLocalPlugins(),
+		svelteVirtualCssGuard()
+	],
 
 	resolve: {
 		alias: dynamicAliases
@@ -212,7 +323,7 @@ export default defineConfig({
 		strictPort: true,
 		host: host || false,
 		fs: {
-			allow: desktopDir ? ['.', desktopDir] : ['.']
+			allow: fsAllow
 		},
 		hmr: host
 			? {

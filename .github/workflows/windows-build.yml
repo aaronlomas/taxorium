@@ -33,6 +33,11 @@ jobs:
         with:
           workspaces: './src-tauri -> target'
 
+      - name: Fetch external extensions
+        run: node scripts/fetch-plugins.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Install frontend dependencies
         run: pnpm install
 

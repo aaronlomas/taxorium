@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import { taxoLog, type LogEntry } from '$lib/features/taxoLog';
+	import { sellerAuth } from '$lib/features/sellerAuth';
 	import Sandbox from './sandbox/Sandbox.svelte';
 	import { ChatPanel } from '$lib/components/ui/features/chat';
 
@@ -11,6 +12,7 @@
 	let { isOpen = $bindable() }: Props = $props();
 	let listaLog: HTMLDivElement | undefined = $state();
 	let view = $state<'eventos' | 'sandbox' | 'chat'>('eventos');
+	let esVendedor = $derived(Boolean($sellerAuth));
 
 	const levelClass: Record<LogEntry['level'], string> = {
 		error: 'text-brand-text-error',
@@ -40,6 +42,12 @@
 			listaLog.scrollTop = listaLog.scrollHeight;
 		}
 	});
+
+	$effect(() => {
+		if (esVendedor && view === 'sandbox') {
+			view = 'eventos';
+		}
+	});
 </script>
 
 <Modal bind:isOpen onClose={() => (isOpen = false)}>
@@ -54,15 +62,17 @@
 			>
 				Eventos
 			</button>
-			<button
-				type="button"
-				onclick={() => (view = 'sandbox')}
-				class="cursor-pointer rounded px-2 py-0.5 text-xs {view === 'sandbox'
-					? 'bg-brand-bg-primary text-brand-text-sky'
-					: 'text-brand-text-secondary hover:text-brand-text-primary'}"
-			>
-				SandBox
-			</button>
+			{#if !esVendedor}
+				<button
+					type="button"
+					onclick={() => (view = 'sandbox')}
+					class="cursor-pointer rounded px-2 py-0.5 text-xs {view === 'sandbox'
+						? 'bg-brand-bg-primary text-brand-text-sky'
+						: 'text-brand-text-secondary hover:text-brand-text-primary'}"
+				>
+					SandBox
+				</button>
+			{/if}
 			<button
 				type="button"
 				onclick={() => (view = 'chat')}
@@ -98,7 +108,7 @@
 				{/each}
 			{/if}
 		</div>
-	{:else if view === 'sandbox'}
+	{:else if view === 'sandbox' && !esVendedor}
 		<Sandbox />
 	{:else}
 		<ChatPanel />
