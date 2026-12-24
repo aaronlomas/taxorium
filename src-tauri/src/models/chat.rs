@@ -46,13 +46,22 @@ pub struct MensajeChat {
     pub destino: String,
     pub mensaje: String,
     pub fecha: String,
+    /// `true` cuando se envió con una mención explícita (`@usuario`, `@todos`
+    /// o `@all`). Un mensaje libre también va a `"todos"`, pero no se resalta.
+    #[serde(default)]
+    pub es_mencion: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrearMensajeChat {
     pub emisor: String,
+    /// Vacío u omitido significa mensaje libre para todos (`"todos"`).
+    #[serde(default)]
     pub destino: String,
     pub mensaje: String,
+    /// Indica si el mensaje usa una mención explícita en el texto.
+    #[serde(default)]
+    pub es_mencion: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -64,7 +73,8 @@ pub struct ResultadoLimpiezaChat {
 fn normalizar_destino(destino: &str) -> String {
     let limpio = destino.trim().trim_start_matches('@');
     if limpio.is_empty() {
-        return String::new();
+        // Sin mención el mensaje es libre y lo ve todo el equipo.
+        return "todos".to_string();
     }
 
     let minusculas = limpio.to_lowercase();
@@ -105,9 +115,6 @@ pub fn core_enviar_mensaje(
     }
 
     let destino = normalizar_destino(&payload.destino);
-    if destino.is_empty() {
-        return Err("Indica un vendedor o usa @todos.".to_string());
-    }
 
     let destino = if destino == "todos" {
         destino
@@ -133,14 +140,16 @@ pub fn core_enviar_mensaje(
     }
 
     db.execute(
-        "INSERT INTO chat_mensajes (emisor, destino, mensaje) VALUES (?1, ?2, ?3)",
-        params![emisor, destino, mensaje],
+        "INSERT INTO chat_mensajes (emisor, destino, mensaje, es_mencion)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![emisor, destino, mensaje, payload.es_mencion],
     )
     .map_err(|e| e.to_string())?;
 
     let id = db.last_insert_rowid();
     db.query_row(
-        "SELECT id, emisor, destino, mensaje, fecha FROM chat_mensajes WHERE id = ?1",
+        "SELECT id, emisor, destino, mensaje, fecha, es_mencion
+         FROM chat_mensajes WHERE id = ?1",
         params![id],
         |row| {
             Ok(MensajeChat {
@@ -149,6 +158,7 @@ pub fn core_enviar_mensaje(
                 destino: row.get(2)?,
                 mensaje: row.get(3)?,
                 fecha: row.get(4)?,
+                es_mencion: row.get::<_, bool>(5)?,
             })
         },
     )
@@ -171,8 +181,8 @@ pub fn core_get_mensajes(
     let desde = desde_id.max(0);
     let mut stmt = db
         .prepare(
-            "SELECT id, emisor, destino, mensaje, fecha FROM (
-                 SELECT id, emisor, destino, mensaje, fecha
+            "SELECT id, emisor, destino, mensaje, fecha, es_mencion FROM (
+                 SELECT id, emisor, destino, mensaje, fecha, es_mencion
                  FROM chat_mensajes
                  WHERE id > ?1
                    AND (destino = 'todos' OR destino = ?2 OR emisor = ?2)
@@ -191,6 +201,7 @@ pub fn core_get_mensajes(
                 destino: row.get(2)?,
                 mensaje: row.get(3)?,
                 fecha: row.get(4)?,
+                es_mencion: row.get::<_, bool>(5)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -319,7 +330,8 @@ mod tests {
                  emisor TEXT NOT NULL,
                  destino TEXT NOT NULL,
                  mensaje TEXT NOT NULL,
-                 fecha TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+                 fecha TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                 es_mencion INTEGER NOT NULL DEFAULT 0
              );
              INSERT INTO vendedores (usuario) VALUES ('max');
              INSERT INTO vendedores (usuario) VALUES ('ana');",
@@ -333,6 +345,7 @@ mod tests {
             emisor: "Administrador".to_string(),
             destino: destino.to_string(),
             mensaje: mensaje.to_string(),
+            es_mencion: !destino.trim().is_empty(),
         }
     }
 
@@ -341,13 +354,31 @@ mod tests {
         assert_eq!(normalizar_destino("@todos"), "todos");
         assert_eq!(normalizar_destino("ALL"), "todos");
         assert_eq!(normalizar_destino(" @max "), "max");
+        assert_eq!(normalizar_destino(""), "todos");
+        assert_eq!(normalizar_destino("   "), "todos");
+    }
+
+    #[test]
+    fn mensaje_sin_mencion_lo_ven_todos() {
+        let conn = setup_db();
+        let creado = core_enviar_mensaje(&conn, payload("", "Mensaje libre")).unwrap();
+        assert_eq!(creado.destino, "todos");
+        assert!(!creado.es_mencion);
+
+        let de_max = core_get_mensajes(&conn, "max".to_string(), 0).unwrap();
+        let de_ana = core_get_mensajes(&conn, "ana".to_string(), 0).unwrap();
+        assert_eq!(de_max.len(), 1);
+        assert_eq!(de_ana.len(), 1);
+        assert_eq!(de_ana[0].mensaje, "Mensaje libre");
+        assert!(!de_ana[0].es_mencion);
     }
 
     #[test]
     fn envia_y_filtra_por_destinatario() {
         let conn = setup_db();
 
-        core_enviar_mensaje(&conn, payload("@todos", "Hola a todos")).unwrap();
+        let para_todos = core_enviar_mensaje(&conn, payload("@todos", "Hola a todos")).unwrap();
+        assert!(para_todos.es_mencion);
         core_enviar_mensaje(&conn, payload("max", "Solo para Max")).unwrap();
 
         let de_max = core_get_mensajes(&conn, "max".to_string(), 0).unwrap();
@@ -381,6 +412,7 @@ mod tests {
             emisor: "max".to_string(),
             destino: "administrador".to_string(),
             mensaje: "Recibido, jefe".to_string(),
+            es_mencion: true,
         };
 
         let creado = core_enviar_mensaje(&conn, respuesta).unwrap();

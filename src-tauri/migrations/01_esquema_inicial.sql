@@ -771,11 +771,13 @@ CREATE INDEX IF NOT EXISTS idx_cajas_movimientos_fecha ON cajas_movimientos(fech
 -- `destino` es el usuario de un vendedor o 'todos'. El emisor es el usuario
 -- del vendedor que escribe o 'Administrador' cuando se envía desde el servidor.
 CREATE TABLE IF NOT EXISTS chat_mensajes (
-    id      INTEGER PRIMARY KEY AUTOINCREMENT,
-    emisor  TEXT NOT NULL,
-    destino TEXT NOT NULL,
-    mensaje TEXT NOT NULL,
-    fecha   TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    emisor     TEXT NOT NULL,
+    destino    TEXT NOT NULL,
+    mensaje    TEXT NOT NULL,
+    fecha      TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    -- 1 si el mensaje se envió con una mención explícita (@usuario, @todos/all).
+    es_mencion INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_mensajes_destino ON chat_mensajes(destino, id);

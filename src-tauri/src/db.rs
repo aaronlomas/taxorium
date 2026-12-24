@@ -702,6 +702,33 @@ fn run_migrations(conn: &mut Connection, app: &AppHandle) -> Result<(), String> 
         msg
     })?;
 
+    // Bases creadas antes de distinguir mensajes libres de menciones no tienen
+    // `es_mencion` en `chat_mensajes`. Se agrega de forma idempotente.
+    let tiene_es_mencion: bool = conn
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('chat_mensajes') WHERE name = 'es_mencion'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .map(|n| n > 0)
+        .map_err(|e| e.to_string())?;
+
+    if !tiene_es_mencion {
+        conn.execute(
+            "ALTER TABLE chat_mensajes ADD COLUMN es_mencion INTEGER NOT NULL DEFAULT 0",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        // Antes del mensaje libre, los mensajes del servidor dirigidos a todos
+        // siempre provenían de una mención @todos/@all.
+        conn.execute(
+            "UPDATE chat_mensajes SET es_mencion = 1
+             WHERE destino = 'todos' AND emisor = 'Administrador'",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
     // Bases creadas antes de la migración 6 no tienen `descripcion` en `series`.
     // La migración inicial sí la incluye, así que se agrega de forma idempotente.
     let series_tiene_descripcion: bool = conn

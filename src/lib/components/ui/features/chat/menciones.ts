@@ -19,6 +19,77 @@ export function parteLocalUsuario(usuario: string): string {
 	return limpio.slice(0, arroba);
 }
 
+export type ResultadoMensajeChat =
+	{ ok: true; destino: string; mensaje: string; esMencion: boolean } | { ok: false; error: string };
+
+/**
+ * Interpreta el texto del chat con menciones opcionales.
+ *
+ * - Si no hay mención, el mensaje va para todos y conserva el texto íntegro.
+ * - Una mención `@usuario`, `@todos` o `@all` puede ir al inicio o dentro del
+ *   texto; se extrae como destino y se quita del cuerpo del mensaje.
+ */
+export function interpretarMensajeChat(
+	texto: string,
+	destinatarios: DestinatarioChat[]
+): ResultadoMensajeChat {
+	const limpio = texto.trim();
+	if (!limpio) {
+		return { ok: false, error: 'Escribe un mensaje antes de enviar.' };
+	}
+
+	const limpiarToken = (token: string): string => token.replace(/[.,;:!?)\]]+$/, '');
+
+	const resolverDestino = (token: string): string | null => {
+		const minusculas = token.toLowerCase();
+		if (minusculas === 'todos' || minusculas === 'all') return 'todos';
+		const destinatario = destinatarios.find(
+			(candidato) =>
+				candidato.usuario.toLowerCase() === minusculas ||
+				candidato.mencion.toLowerCase() === minusculas
+		);
+		return destinatario?.usuario ?? null;
+	};
+
+	const inicial = /^@(\S+)(?:\s+([\s\S]*))?$/.exec(limpio);
+	if (inicial) {
+		const token = limpiarToken(inicial[1]);
+		const mensaje = (inicial[2] ?? '').trim();
+		if (!mensaje) {
+			return { ok: false, error: 'Escribe el mensaje después de la mención.' };
+		}
+		// Si aún no se cargó la lista de vendedores, el backend valida y
+		// canonicaliza el usuario desconocido.
+		return { ok: true, destino: resolverDestino(token) ?? token, mensaje, esMencion: true };
+	}
+
+	for (const coincidencia of limpio.matchAll(/(^|\s)@(\S+)/g)) {
+		const token = limpiarToken(coincidencia[2] ?? '');
+		if (!token) continue;
+		const destino = resolverDestino(token);
+		if (!destino) continue;
+
+		const inicio = coincidencia.index ?? 0;
+		const prefijo = coincidencia[1]?.length ?? 0;
+		const fin = inicio + prefijo + 1 + token.length;
+		const antes = limpio.slice(0, inicio).trimEnd();
+		const despues = limpio.slice(fin).trimStart();
+		const pegar = (a: string, b: string): string => {
+			if (!a) return b;
+			if (!b) return a;
+			// Si el mensaje continúa con puntuación, no se agrega espacio antes.
+			return /^[,.;:!?]/.test(b) ? `${a}${b}` : `${a} ${b}`;
+		};
+		const mensaje = pegar(antes, despues);
+		if (!mensaje) {
+			return { ok: false, error: 'Escribe el mensaje después de la mención.' };
+		}
+		return { ok: true, destino, mensaje, esMencion: true };
+	}
+
+	return { ok: true, destino: 'todos', mensaje: limpio, esMencion: false };
+}
+
 /**
  * Construye destinatarios con una mención única y corta.
  *

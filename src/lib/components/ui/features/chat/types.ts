@@ -5,12 +5,15 @@ export interface ChatMensaje {
 	destino: string;
 	mensaje: string;
 	fecha: string;
+	/** `true` cuando se envió con una mención explícita (`@usuario`, `@todos`/`@all`). */
+	es_mencion?: boolean;
 }
 
 export interface EnviarMensajeChatPayload {
 	emisor: string;
 	destino: string;
 	mensaje: string;
+	es_mencion?: boolean;
 }
 
 export interface ChatPresenciaPayload {

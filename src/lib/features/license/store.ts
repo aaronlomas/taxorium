@@ -2,10 +2,19 @@ import { get, writable, derived } from 'svelte/store';
 import { invoke } from '@tauri-apps/api/core';
 import { supabase } from '$lib/integrations/supabase/client';
 import { notificationsStore } from '$lib/features/notifications';
+import { configLocalClient } from '$lib/integrations/tauri/deviceConfig';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
 const LEASE_KEY = 'taxorium_lease';
+/**
+ * Copia del lease en `device_config.json` (vía Tauri). El `localStorage` del
+ * WebView depende del origen (`localhost:1420`, `localhost:1421`, app
+ * empaquetada...), así que cambiar de puerto o entre dev/build perdía la
+ * licencia. Esta copia vive en los datos de la app y es compartida por todos
+ * los orígenes del equipo.
+ */
+const DEVICE_LEASE_KEY = 'license_lease';
 
 // Constantes de temporización optimizadas para rendimiento y seguridad:
 // 1. Renovación normal de lease en segundo plano cada 4 horas (solo 6 peticiones al día por equipo)
@@ -188,30 +197,93 @@ function createLicenseStore() {
 		return leaseActual;
 	}
 
-	/**
-	 * Lee el lease de localStorage y verifica su firma RSA en Rust antes de
-	 * confiar en su contenido. Un token manipulado o sin firma se descarta.
-	 */
-	async function leerLeaseLocal(): Promise<{ token: string; payload: LeasePayload } | null> {
+	function leerLeaseNavegador(): string | null {
 		try {
-			const raw = localStorage.getItem(LEASE_KEY);
-			if (!raw) return null;
-			const payload = await invoke<LeasePayload>('verificar_lease_licencia', { token: raw });
-			return { token: raw, payload };
+			const raw = localStorage.getItem(LEASE_KEY)?.trim();
+			return raw || null;
 		} catch {
-			localStorage.removeItem(LEASE_KEY);
 			return null;
 		}
 	}
 
-	function guardarLeaseLocal(token: string, payload: LeasePayload) {
-		localStorage.setItem(LEASE_KEY, token);
+	function guardarLeaseNavegador(token: string | null) {
+		try {
+			if (token) localStorage.setItem(LEASE_KEY, token);
+			else localStorage.removeItem(LEASE_KEY);
+		} catch {
+			// Sin localStorage el lease sigue en device_config.
+		}
+	}
+
+	async function leerLeaseDispositivo(): Promise<string | null> {
+		try {
+			const config = await configLocalClient.getAll();
+			const raw = config[DEVICE_LEASE_KEY]?.trim();
+			return raw || null;
+		} catch {
+			return null;
+		}
+	}
+
+	async function guardarLeaseDispositivo(token: string | null) {
+		try {
+			await configLocalClient.set(DEVICE_LEASE_KEY, token ?? '');
+		} catch {
+			// Sin backend disponible se conserva la copia en localStorage.
+		}
+	}
+
+	/**
+	 * Lee el lease desde `device_config` y/o localStorage y verifica su firma
+	 * RSA en Rust antes de confiar en su contenido. Un token manipulado o sin
+	 * firma se descarta. Si ambos orígenes tienen copias, se conserva la más
+	 * reciente y se sincronizan.
+	 */
+	async function leerLeaseLocal(): Promise<{ token: string; payload: LeasePayload } | null> {
+		const enNavegador = leerLeaseNavegador();
+		const enDispositivo = await leerLeaseDispositivo();
+		const candidatos = Array.from(
+			new Set([enNavegador, enDispositivo].filter((valor): valor is string => Boolean(valor)))
+		);
+
+		let mejor: { token: string; payload: LeasePayload } | null = null;
+		for (const raw of candidatos) {
+			try {
+				const payload = await invoke<LeasePayload>('verificar_lease_licencia', { token: raw });
+				if (
+					!mejor ||
+					Date.parse(payload.issued_at || '') >= Date.parse(mejor.payload.issued_at || '')
+				) {
+					mejor = { token: raw, payload };
+				}
+			} catch {
+				// Token inválido o de otro dispositivo: se ignora.
+			}
+		}
+
+		if (mejor) {
+			if (mejor.token !== enDispositivo) await guardarLeaseDispositivo(mejor.token);
+			if (mejor.token !== enNavegador) guardarLeaseNavegador(mejor.token);
+			return mejor;
+		}
+
+		if (enNavegador || enDispositivo) {
+			guardarLeaseNavegador(null);
+			await guardarLeaseDispositivo(null);
+		}
+		return null;
+	}
+
+	async function guardarLeaseLocal(token: string, payload: LeasePayload) {
+		guardarLeaseNavegador(token);
 		leaseActual = { token, payload };
+		await guardarLeaseDispositivo(token);
 	}
 
 	function borrarLeaseLocal() {
-		localStorage.removeItem(LEASE_KEY);
+		guardarLeaseNavegador(null);
 		leaseActual = null;
+		void guardarLeaseDispositivo(null);
 	}
 
 	/**
@@ -304,7 +376,7 @@ function createLicenseStore() {
 				return;
 			}
 
-			guardarLeaseLocal(json.lease_token, payload);
+			await guardarLeaseLocal(json.lease_token, payload);
 
 			const expiresAt = new Date(payload.expires_at);
 			const licenseExpiresAt = fechaOpcional(payload.license_expiry_at);
@@ -501,7 +573,7 @@ function createLicenseStore() {
 					return false;
 				}
 
-				guardarLeaseLocal(json.lease_token, payload);
+				await guardarLeaseLocal(json.lease_token, payload);
 				estadoAviso = null;
 
 				const expiresAt = new Date(payload.expires_at);

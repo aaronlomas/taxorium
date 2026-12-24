@@ -8,3 +8,6 @@ bun.lockb
 # Miscellaneous
 /static/
 /plugins/
+
+# Proyecto Android generado por Tauri
+/src-tauri/gen/

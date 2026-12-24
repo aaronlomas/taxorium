@@ -9,7 +9,7 @@ use tokio::net::{TcpStream, UdpSocket};
 use crate::emit;
 
 /// Puerto HTTP en el que escucha el API del Servidor Principal.
-pub const PUERTO_API: u16 = crate::api::API_PORT;
+pub const PUERTO_API: u16 = crate::API_PORT;
 /// Puerto UDP empleado para descubrir servidores en la red local.
 pub const PUERTO_DESCUBRIMIENTO: u16 = 3999;
 /// Token con el que se validez una consulta de descubrimiento.
@@ -170,6 +170,7 @@ fn segmentos_locales() -> Vec<Ipv4Addr> {
 // ─── Descubrimiento ─────────────────────────────────────────────────────────
 
 /// Servidor que responde consultas de descubrimiento en la red local.
+#[cfg(desktop)]
 pub fn spawn_discovery_responder(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let socket = match UdpSocket::bind(("0.0.0.0", PUERTO_DESCUBRIMIENTO)).await {

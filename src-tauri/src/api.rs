@@ -568,7 +568,7 @@ pub fn build_router(app: AppHandle) -> Router {
         .layer(cors)
 }
 
-pub const API_PORT: u16 = 3000;
+pub use crate::API_PORT;
 
 // --- Salud / diagnóstico de conectividad ---
 

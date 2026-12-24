@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::hash::{BuildHasher, Hasher};
 use std::path::PathBuf;
+#[cfg(desktop)]
 use subtle::ConstantTimeEq;
 use tauri::{AppHandle, Manager};
 
@@ -72,6 +73,7 @@ pub fn formatear_token(valor: &str) -> String {
 }
 
 /// Compara dos códigos en tiempo constante, ignorando formato y mayúsculas.
+#[cfg(desktop)]
 pub fn token_coincide(esperado: &str, recibido: &str) -> bool {
     let esperado = normalizar_token(esperado);
     let recibido = normalizar_token(recibido);
@@ -199,7 +201,7 @@ pub fn get_local_ip() -> Result<String, String> {
     // Se prefiere una interfaz privada de la red local; el truco de UDP se
     // conserva como respaldo para equipos con una configuración de red inusual.
     if let Some(ip) = ip_local_preferida() {
-        return Ok(format!("{}:{}", ip, crate::api::API_PORT));
+        return Ok(format!("{}:{}", ip, crate::API_PORT));
     }
 
     // El connect de un UDP socket no envía paquetes: solo hace que el sistema
@@ -213,7 +215,7 @@ pub fn get_local_ip() -> Result<String, String> {
         .local_addr()
         .map_err(|e| format!("No se pudo leer la dirección local: {e}"))?
         .ip();
-    Ok(format!("{}:{}", ip, crate::api::API_PORT))
+    Ok(format!("{}:{}", ip, crate::API_PORT))
 }
 
 #[tauri::command]
@@ -224,6 +226,15 @@ pub fn set_node_config(
     server_id: Option<String>,
     app: AppHandle,
 ) -> Result<(), String> {
+    // En Android/iOS la app solo funciona como caja/terminal cliente.
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    if role == "server" {
+        return Err(
+            "El servidor principal solo puede ejecutarse en una computadora con Taxorium de escritorio."
+                .to_string(),
+        );
+    }
+
     let actual = load_config(&app);
 
     let api_token = match role.as_str() {
@@ -421,6 +432,28 @@ pub fn guardar_empresa_local(app: AppHandle, empresa: EmpresaEmisor) -> Result<(
 #[tauri::command]
 pub fn get_empresa_local(app: AppHandle) -> Option<EmpresaEmisor> {
     empresa_local(&app)
+}
+
+/// Identificador local estable para una caja móvil (no existe un
+/// `machine_uid` portable en Android/iOS). Se guarda en `device_config.json`.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn mobile_device_id(app: &AppHandle) -> String {
+    const MOBILE_DEVICE_KEY: &str = "mobile_device_id";
+    let mut config = load_device_config(app);
+    if let Some(existente) = config
+        .get(MOBILE_DEVICE_KEY)
+        .map(|valor| valor.trim().to_string())
+        .filter(|valor| !valor.is_empty())
+    {
+        return existente;
+    }
+
+    let generado = generar_token();
+    config.insert(MOBILE_DEVICE_KEY.to_string(), generado.clone());
+    if let Err(e) = save_device_config(app, &config) {
+        log::warn!("No se pudo persistir el id estable del dispositivo móvil: {e}");
+    }
+    generado
 }
 
 /// Clave del `device_config.json` donde el servidor guarda las extensiones

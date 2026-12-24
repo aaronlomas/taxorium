@@ -1,0 +1,8 @@
+{
+	"$schema": "../gen/schemas/mobile-schema.json",
+	"identifier": "mobile",
+	"description": "Permisos mínimos para la caja móvil (Android/iOS).",
+	"platforms": ["android", "iOS"],
+	"windows": ["main"],
+	"permissions": ["core:default", "os:default"]
+}

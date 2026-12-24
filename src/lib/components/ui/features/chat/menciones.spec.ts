@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { construirDestinatarios, parteLocalUsuario } from './menciones';
+import { construirDestinatarios, interpretarMensajeChat, parteLocalUsuario } from './menciones';
 
 describe('menciones de chat', () => {
 	it('extrae la parte local de un usuario tipo correo', () => {
@@ -40,5 +40,73 @@ describe('menciones de chat', () => {
 			{ usuario: 'todos@empresa.pe', etiqueta: 'Todos' }
 		]);
 		expect(destinatario.mencion).toBe('todos@empresa.pe');
+	});
+
+	describe('interpretarMensajeChat', () => {
+		const destinatarios = construirDestinatarios([
+			{ usuario: 'alex@gmail.com', etiqueta: 'Alex Torres' },
+			{ usuario: 'ana@empresa.pe', etiqueta: 'Ana' }
+		]);
+
+		it('envía el mensaje libre a todos cuando no hay mención', () => {
+			expect(interpretarMensajeChat('Hola equipo', destinatarios)).toEqual({
+				ok: true,
+				destino: 'todos',
+				mensaje: 'Hola equipo',
+				esMencion: false
+			});
+		});
+
+		it('extrae una mención al inicio o dentro del texto', () => {
+			expect(interpretarMensajeChat('@alex Hola', destinatarios)).toEqual({
+				ok: true,
+				destino: 'alex@gmail.com',
+				mensaje: 'Hola',
+				esMencion: true
+			});
+			expect(interpretarMensajeChat('Hola @Alex, revisa esto', destinatarios)).toEqual({
+				ok: true,
+				destino: 'alex@gmail.com',
+				mensaje: 'Hola, revisa esto',
+				esMencion: true
+			});
+			expect(interpretarMensajeChat('@ana, revisa esto', destinatarios)).toEqual({
+				ok: true,
+				destino: 'ana@empresa.pe',
+				mensaje: 'revisa esto',
+				esMencion: true
+			});
+		});
+
+		it('mantiene @todos y @all como destino general', () => {
+			expect(interpretarMensajeChat('@todos Aviso importante', destinatarios)).toEqual({
+				ok: true,
+				destino: 'todos',
+				mensaje: 'Aviso importante',
+				esMencion: true
+			});
+			expect(interpretarMensajeChat('Aviso @all', destinatarios)).toEqual({
+				ok: true,
+				destino: 'todos',
+				mensaje: 'Aviso',
+				esMencion: true
+			});
+		});
+
+		it('no confunde correos electrónicos con menciones', () => {
+			expect(interpretarMensajeChat('Escribe a soporte@empresa.pe', destinatarios)).toEqual({
+				ok: true,
+				destino: 'todos',
+				mensaje: 'Escribe a soporte@empresa.pe',
+				esMencion: false
+			});
+		});
+
+		it('exige el cuerpo del mensaje cuando solo se escribe una mención', () => {
+			expect(interpretarMensajeChat('@alex', destinatarios)).toEqual({
+				ok: false,
+				error: 'Escribe el mensaje después de la mención.'
+			});
+		});
 	});
 });

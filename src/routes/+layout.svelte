@@ -12,14 +12,11 @@
 	import { cargarEmpresaRemota, sincronizarEmpresa } from '$lib/features/company';
 	import { companyLogoActions } from '$lib/features/companyLogo';
 	import { licenseStore } from '$lib/features/license';
-	import { isMaximized, initWindowState, destroyWindowState } from '$lib/features/window';
 	import { icbperStore } from '$lib/features/settings';
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
 	import { taxoLog, initGlobalLogHandlers } from '$lib/features/taxoLog';
-	import TitleBar from '$lib/components/ui/app-shell/TitleBar.svelte';
-	import ResizeBorder from '$lib/components/ui/app-shell/ResizeBorder.svelte';
-	import EventBar from '$lib/components/event-bar/EventBar.svelte';
 	import { pluginCatalog } from '$lib/core/plugins';
+	import { esMovil, sincronizarBarrasSistema } from '$lib/features/platform';
 
 	let { children } = $props();
 	let themeMode = $state<'dark' | 'light'>('dark');
@@ -58,9 +55,6 @@
 		// La ventana de impresión es standalone — no inicializa nada del sistema.
 		if (isPrintRoute) return;
 
-		// Estado de la ventana principal (maximizado → esquinas rectas)
-		await initWindowState();
-
 		// Inicializar listener de logs del backend
 		taxoLog.initListener();
 		// Inicializar configuración del nodo (Servidor/Cliente)
@@ -78,28 +72,38 @@
 		// Copia local del logo para que las plantillas lo tengan incluso sin red
 		await companyLogoActions.restore();
 
-		let unsub = configStore.subscribe((config) => {
-			if (config.role === null && $page.url.pathname !== '/setup-node') {
-				goto(resolve('/setup-node'));
-			}
-		});
+		configStore.subscribe((config) => {
+			if (config.role !== null) return;
 
-		// La cuenta del negocio y la licencia viven en el nodo servidor. Una caja
-		// solo autentica al vendedor contra la API del servidor, así que aquí no
-		// se consulta Supabase ni se valida licencia.
-		if ($configStore.role === 'client') {
-			auth.marcarSinSesion();
-			// La caja no inicia sesión en Supabase: la identidad del emisor se
-			// pide al servidor y se cachea para emitir aunque no haya internet.
-			await cargarEmpresaRemota();
-		} else {
-			// Inicializar licencia (lee lease local y renueva silenciosamente si hay internet)
-			await licenseStore.init();
-			await auth.init();
-			// Cargar datos del tenant si el usuario ya está autenticado
-			if ($auth.user) {
-				await tenantStore.load($auth.user.id);
+			const path = $page.url.pathname;
+			if ($esMovil) {
+				if (!path.startsWith('/m')) goto(resolve('/m'));
+				return;
 			}
+			if (path !== '/setup-node') goto(resolve('/setup-node'));
+		});
+	});
+
+	// Inicializa el entorno de negocio cuando se conoce el rol del nodo. Se hace
+	// de forma reactiva porque en el primer arranque el rol se elige en /setup
+	// (escritorio) o /m (móvil) después de montar el layout.
+	let rolPreparado: 'server' | 'client' | null = null;
+	$effect(() => {
+		const rol = $configStore.role;
+		if (!rol || rol === rolPreparado || isPrintRoute) return;
+		rolPreparado = rol;
+
+		if (rol === 'client') {
+			auth.marcarSinSesion();
+			void cargarEmpresaRemota();
+		} else {
+			void (async () => {
+				await licenseStore.init();
+				await auth.init();
+				if ($auth.user) {
+					await tenantStore.load($auth.user.id);
+				}
+			})();
 		}
 	});
 
@@ -148,6 +152,7 @@
 		document.documentElement.classList.toggle('dark', themeMode === 'dark');
 		document.documentElement.classList.toggle('light', themeMode === 'light');
 		localStorage.setItem('taxorium-theme', themeMode);
+		sincronizarBarrasSistema(themeMode === 'dark');
 	});
 
 	onDestroy(() => {
@@ -155,25 +160,8 @@
 		disposePluginSync?.();
 		realtimeClient.disconnect();
 	});
-	onDestroy(destroyWindowState);
 </script>
 
 <svelte:head><link rel="icon" href="/txr.png" /></svelte:head>
 
-{#if isPrintRoute}
-	<!-- Ventana de impresión standalone: sin shell, sin fondo oscuro, solo el comprobante -->
-	{@render children()}
-{:else}
-	<div
-		class="flex h-screen w-full flex-col overflow-hidden border border-brand-border bg-brand-bg-primary {$isMaximized
-			? ''
-			: 'rounded-md'}"
-	>
-		<ResizeBorder />
-		<TitleBar />
-		<div class="relative min-h-0 w-full flex-1 overflow-hidden">
-			{@render children()}
-		</div>
-		<EventBar />
-	</div>
-{/if}
+{@render children()}

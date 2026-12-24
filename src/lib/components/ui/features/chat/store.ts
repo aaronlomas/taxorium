@@ -11,9 +11,43 @@ interface ChatState {
 	error: string | null;
 	/** Usuarios con conexión WebSocket activa en el servidor. */
 	conectados: string[];
+	/** Mensajes visibles para el usuario que aún no ha leído. */
+	noLeidos: number;
 }
 
 const MAX_MENSAJES = 200;
+const LECTURAS_KEY = 'taxorium_chat_lecturas_v1';
+
+function leerMapaLecturas(): Record<string, number> {
+	if (typeof localStorage === 'undefined') return {};
+	try {
+		const raw = localStorage.getItem(LECTURAS_KEY);
+		if (!raw) return {};
+		const parsed = JSON.parse(raw);
+		return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+			? (parsed as Record<string, number>)
+			: {};
+	} catch {
+		return {};
+	}
+}
+
+function leerUltimoLeido(usuario: string): number {
+	const clave = usuario.trim().toLowerCase();
+	const valor = Number(leerMapaLecturas()[clave]);
+	return Number.isFinite(valor) && valor > 0 ? valor : 0;
+}
+
+function guardarUltimoLeido(usuario: string, id: number): void {
+	if (typeof localStorage === 'undefined') return;
+	try {
+		const mapa = leerMapaLecturas();
+		mapa[usuario.trim().toLowerCase()] = id;
+		localStorage.setItem(LECTURAS_KEY, JSON.stringify(mapa));
+	} catch {
+		// Sin localStorage la lectura solo se recuerda durante la sesión actual.
+	}
+}
 
 function fusionar(actuales: ChatMensaje[], nuevos: ChatMensaje[]): ChatMensaje[] {
 	const ids = new Set(actuales.map((mensaje) => mensaje.id));
@@ -26,20 +60,41 @@ function createChatStore() {
 		mensajes: [],
 		cargando: false,
 		error: null,
-		conectados: []
+		conectados: [],
+		noLeidos: 0
 	});
 	const { subscribe, set, update } = store;
 
 	let usuarioActual = '';
 	let ultimoId = 0;
+	let ultimoLeido = 0;
+	let lectoresActivos = 0;
 	let consultando = false;
 	let desuscribirMensajes: (() => void) | null = null;
 	let desuscribirResync: (() => void) | null = null;
 	let desuscribirConexion: (() => void) | null = null;
 	let desuscribirUsuarios: (() => void) | null = null;
 
+	function normalizar(usuario: string): string {
+		return usuario.trim().toLowerCase();
+	}
+
+	function esMensajeNoLeido(mensaje: ChatMensaje): boolean {
+		if (!usuarioActual || mensaje.id <= ultimoLeido) return false;
+		// Solo las menciones explícitas (@usuario, @todos/@all) marcan la pestaña.
+		if (mensaje.es_mencion !== true) return false;
+		const yo = normalizar(usuarioActual);
+		if (normalizar(mensaje.emisor) === yo) return false;
+		const destino = normalizar(mensaje.destino);
+		return destino === 'todos' || destino === yo;
+	}
+
+	function contarNoLeidos(mensajes: ChatMensaje[]): number {
+		return mensajes.filter(esMensajeNoLeido).length;
+	}
+
 	function notificar(mensaje: ChatMensaje): void {
-		if (mensaje.emisor === usuarioActual) return;
+		if (normalizar(mensaje.emisor) === normalizar(usuarioActual)) return;
 		notificationsStore.add({
 			title: `Mensaje de ${mensaje.emisor}`,
 			message: mensaje.mensaje,
@@ -48,16 +103,39 @@ function createChatStore() {
 		});
 	}
 
+	function registrarLecturaHasta(id: number): void {
+		if (!usuarioActual || id <= ultimoLeido) return;
+		ultimoLeido = id;
+		guardarUltimoLeido(usuarioActual, id);
+	}
+
+	function marcarLeidosAhora(): void {
+		if (!usuarioActual) return;
+		const estado = get(store);
+		const maxId = estado.mensajes.reduce((maximo, mensaje) => Math.max(maximo, mensaje.id), 0);
+		registrarLecturaHasta(maxId);
+		const noLeidos = contarNoLeidos(estado.mensajes);
+		if (noLeidos !== estado.noLeidos) {
+			update((actual) => ({ ...actual, noLeidos }));
+		}
+	}
+
 	function incorporar(nuevos: ChatMensaje[], avisar: boolean): void {
 		const existentes = new Set(get(store).mensajes.map((mensaje) => mensaje.id));
 		const realmenteNuevos = nuevos.filter((mensaje) => !existentes.has(mensaje.id));
 
 		if (realmenteNuevos.length > 0) {
 			ultimoId = Math.max(ultimoId, ...realmenteNuevos.map((mensaje) => mensaje.id));
+			const mensajes = fusionar(get(store).mensajes, realmenteNuevos);
+			if (lectoresActivos > 0) {
+				const maxId = mensajes.reduce((maximo, mensaje) => Math.max(maximo, mensaje.id), 0);
+				registrarLecturaHasta(maxId);
+			}
 			update((estado) => ({
 				...estado,
-				mensajes: fusionar(estado.mensajes, realmenteNuevos),
-				error: null
+				mensajes,
+				error: null,
+				noLeidos: lectoresActivos > 0 ? 0 : contarNoLeidos(mensajes)
 			}));
 
 			if (avisar) {
@@ -113,10 +191,10 @@ function createChatStore() {
 		const mensaje = evento.payload as ChatMensaje;
 		if (!mensaje || typeof mensaje.id !== 'number') return;
 
-		const visible =
-			mensaje.destino === 'todos' ||
-			mensaje.destino === usuarioActual ||
-			mensaje.emisor === usuarioActual;
+		const yo = normalizar(usuarioActual);
+		const destino = normalizar(mensaje.destino);
+		const emisor = normalizar(mensaje.emisor);
+		const visible = destino === 'todos' || destino === yo || emisor === yo;
 		if (!visible) return;
 
 		incorporar([mensaje], true);
@@ -132,7 +210,8 @@ function createChatStore() {
 		desuscribirConexion = null;
 		desuscribirUsuarios = null;
 		usuarioActual = '';
-		set({ mensajes: [], cargando: false, error: null, conectados: [] });
+		ultimoLeido = 0;
+		set({ mensajes: [], cargando: false, error: null, conectados: [], noLeidos: 0 });
 	}
 
 	/**
@@ -150,7 +229,8 @@ function createChatStore() {
 		detener();
 		usuarioActual = limpio;
 		ultimoId = 0;
-		set({ mensajes: [], cargando: true, error: null, conectados: [] });
+		ultimoLeido = leerUltimoLeido(limpio);
+		set({ mensajes: [], cargando: true, error: null, conectados: [], noLeidos: 0 });
 
 		desuscribirMensajes = realtimeClient.subscribe('chat.mensaje', manejarEvento);
 		desuscribirUsuarios = realtimeClient.subscribe('chat.usuarios', manejarUsuarios);
@@ -186,7 +266,17 @@ function createChatStore() {
 		return creado;
 	}
 
-	return { subscribe, iniciar, detener, cargar, enviar };
+	/** El chat está visible: los mensajes actuales y los que lleguen se leen. */
+	function iniciarLectura(): void {
+		lectoresActivos += 1;
+		marcarLeidosAhora();
+	}
+
+	function detenerLectura(): void {
+		lectoresActivos = Math.max(0, lectoresActivos - 1);
+	}
+
+	return { subscribe, iniciar, detener, cargar, enviar, iniciarLectura, detenerLectura };
 }
 
 export const chatStore = createChatStore();

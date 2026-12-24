@@ -9,7 +9,7 @@
 	import { configStore } from '$lib/integrations/tauri/nodeConfig';
 	import { extractErrorMessage } from '$lib/utilities/errors';
 	import { realtimeStatus } from '$lib/features/realtime';
-	import { construirDestinatarios, parteLocalUsuario } from './menciones';
+	import { construirDestinatarios, interpretarMensajeChat, parteLocalUsuario } from './menciones';
 	import { chatStore } from './store';
 	import type { ChatMensaje, OpcionMencion } from './types';
 
@@ -110,9 +110,11 @@
 
 	onMount(() => {
 		sellersStore.load();
+		chatStore.iniciarLectura();
 	});
 
 	onDestroy(() => {
+		chatStore.detenerLectura();
 		// En el servidor el chat solo se consume mientras el panel está abierto.
 		// En una caja, el layout mantiene la suscripción para recibir notificaciones.
 		if ($configStore.role === 'server') chatStore.detener();
@@ -196,40 +198,6 @@
 		}
 	}
 
-	function interpretarMensaje(): { destino: string; mensaje: string } | null {
-		const coincidencia = /^\s*@(\S+)\s+([\s\S]+)$/.exec(texto.trim());
-		if (!coincidencia) {
-			error = 'Debe mencionar @nombre y escribir un mensaje.';
-			return null;
-		}
-
-		const destinoTexto = coincidencia[1];
-		const mensaje = coincidencia[2].trim();
-		if (!mensaje) {
-			error = 'Escribe el mensaje después de la mención.';
-			return null;
-		}
-
-		const minusculas = destinoTexto.toLowerCase();
-		if (minusculas === 'todos' || minusculas === 'all') {
-			return { destino: 'todos', mensaje };
-		}
-
-		const destinatario = destinatarios.find(
-			(candidato) =>
-				candidato.usuario.toLowerCase() === minusculas ||
-				candidato.mencion.toLowerCase() === minusculas
-		);
-		if (!destinatario && $sellersStore.length > 0) {
-			error = `El vendedor @${destinoTexto} no existe o no está activo.`;
-			return null;
-		}
-
-		// Si la lista aún no se cargó, el backend valida y devuelve el usuario
-		// canónico antes de guardar el mensaje.
-		return { destino: destinatario?.usuario ?? destinoTexto, mensaje };
-	}
-
 	async function enviar() {
 		if (enviando) return;
 		if (!emisor) {
@@ -241,15 +209,19 @@
 
 		error = '';
 		exito = '';
-		const interpretado = interpretarMensaje();
-		if (!interpretado) return;
+		const interpretado = interpretarMensajeChat(texto, destinatarios);
+		if (!interpretado.ok) {
+			error = interpretado.error;
+			return;
+		}
 
 		enviando = true;
 		try {
 			await chatStore.enviar({
 				emisor,
 				destino: interpretado.destino,
-				mensaje: interpretado.mensaje
+				mensaje: interpretado.mensaje,
+				es_mencion: interpretado.esMencion
 			});
 			texto = '';
 			exito = 'Mensaje enviado.';
@@ -272,6 +244,10 @@
 		if (destino === 'todos') return false;
 		if (mensaje.emisor.trim().toLowerCase() === yo) return false;
 		return destino === yo;
+	}
+
+	function esMensajeParaTodos(mensaje: ChatMensaje): boolean {
+		return mensaje.es_mencion === true && mensaje.destino.trim().toLowerCase() === 'todos';
 	}
 </script>
 
@@ -302,10 +278,15 @@
 			{:else}
 				{#each $chatStore.mensajes as mensaje (mensaje.id)}
 					{@const paraMi = esMensajeParaMi(mensaje)}
+					{@const paraTodos = esMensajeParaTodos(mensaje)}
 					<div
 						class={[
 							'p-2',
-							paraMi ? 'border-l-2 border-l-brand-text-success bg-brand-bg-emerald/10' : ''
+							paraTodos
+								? 'border-l-2 border-l-purple-400 bg-purple-500/10'
+								: paraMi
+									? 'border-l-2 border-l-brand-text-success bg-brand-bg-emerald/10'
+									: ''
 						]}
 					>
 						<div class="flex flex-wrap items-center gap-x-2 text-xs">
@@ -356,7 +337,7 @@
 						bind:value={texto}
 						oninput={handleInput}
 						onkeydown={handleKeydown}
-						placeholder="Escriba '@' para mencionar o selecciona un resposable de caja."
+						placeholder="Escribe un mensaje o @menciona..."
 						disabled={!puedeEscribir}
 						autocomplete="off"
 					/>

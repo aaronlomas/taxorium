@@ -31,6 +31,7 @@ pub struct LogRecord {
     pub error: Option<serde_json::Value>,
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn raw_machine_uid() -> Option<String> {
     static RAW: OnceLock<Option<String>> = OnceLock::new();
     RAW.get_or_init(|| {
@@ -40,6 +41,13 @@ fn raw_machine_uid() -> Option<String> {
             .filter(|valor| !valor.is_empty())
     })
     .clone()
+}
+
+/// En móvil no existe `machine_uid`; el identificador de telemetría usa el
+/// respaldo estable del propio sistema.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn raw_machine_uid() -> Option<String> {
+    None
 }
 
 fn hash_telemetry(value: &str) -> String {
