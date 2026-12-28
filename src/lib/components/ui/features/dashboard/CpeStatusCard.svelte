@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { EstadoCpe } from '$lib/features/reports/types';
+	import { Scroll } from '$lib/components/core/primitives';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/shadcn/card';
 	import { IconShieldCheck, IconShieldX, IconClock, IconCircleCheck } from '@tabler/icons-svelte';
 
@@ -109,7 +110,12 @@
 				<p class="text-xs text-brand-text-secondary">Sin comprobantes en el período</p>
 			</div>
 		{:else}
-			<div class="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+			<Scroll
+				orientation="vertical"
+				class="max-h-44 min-h-0"
+				contentClass="space-y-1.5 pr-1"
+				ariaLabel="Últimos comprobantes"
+			>
 				{#each data.slice(0, 8) as cpe (cpe.id)}
 					<div
 						class="flex items-center gap-2 rounded-md border border-brand-border bg-brand-bg-secondary px-2.5 py-1.5"
@@ -132,7 +138,7 @@
 						</span>
 					</div>
 				{/each}
-			</div>
+			</Scroll>
 		{/if}
 	</CardContent>
 </Card>

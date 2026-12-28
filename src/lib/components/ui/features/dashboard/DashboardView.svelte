@@ -9,6 +9,7 @@
 		IconAlertTriangle
 	} from '@tabler/icons-svelte';
 
+	import { Scroll } from '$lib/components/core/primitives';
 	import { dashboardStore } from '$lib/features/dashboard';
 
 	import KpiCard from './KpiCard.svelte';
@@ -75,7 +76,7 @@
 	</header>
 
 	<!-- Main content -->
-	<div class="min-h-0 flex-1 overflow-y-auto">
+	<Scroll orientation="vertical" class="min-h-0 flex-1" ariaLabel="Contenido del dashboard">
 		{#if state.error}
 			<div
 				class="m-4 flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-4"
@@ -144,5 +145,5 @@
 				<CpeStatusCard data={estadoCpe} />
 			</div>
 		</div>
-	</div>
+	</Scroll>
 </div>
