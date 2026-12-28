@@ -3,7 +3,7 @@ use axum::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         ConnectInfo, Extension, Path, Query, Request, State,
     },
-    http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode},
+    http::{header, HeaderMap, HeaderName, Method, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{delete, get, post, put},
@@ -410,19 +410,32 @@ const ORIGENES_PERMITIDOS: [&str; 8] = [
 ];
 
 fn origen_permitido(origen: &str) -> bool {
-    ORIGENES_PERMITIDOS.contains(&origen)
-}
+    if ORIGENES_PERMITIDOS.contains(&origen) {
+        return true;
+    }
 
-fn origenes_permitidos() -> Vec<HeaderValue> {
-    ORIGENES_PERMITIDOS
-        .iter()
-        .filter_map(|origen| HeaderValue::from_str(origen).ok())
-        .collect()
+    // En desarrollo el wrapper de Tauri puede levantar Vite en cualquier
+    // puerto libre (1420, 1421, ...). Solo se aceptan orígenes loopback.
+    let Some(puerto) = origen
+        .strip_prefix("http://localhost:")
+        .or_else(|| origen.strip_prefix("http://127.0.0.1:"))
+    else {
+        return false;
+    };
+    puerto
+        .parse::<u16>()
+        .map(|numero| numero > 0)
+        .unwrap_or(false)
 }
 
 pub fn build_router(app: AppHandle) -> Router {
     let cors = CorsLayer::new()
-        .allow_origin(AllowOrigin::list(origenes_permitidos()))
+        .allow_origin(AllowOrigin::predicate(|origin, _| {
+            origin
+                .to_str()
+                .map(origen_permitido)
+                .unwrap_or(false)
+        }))
         .allow_methods([
             Method::GET,
             Method::POST,
@@ -1633,6 +1646,22 @@ mod auth_tests {
         assert!(!es_ruta_solo_servidor(&Method::GET, "/api/sellers"));
         assert!(!es_ruta_solo_servidor(&Method::GET, "/api/sellers/me"));
         assert!(!es_ruta_solo_servidor(&Method::GET, "/api/extensions"));
+    }
+
+    #[test]
+    fn origenes_locales_de_desarrollo() {
+        assert!(origen_permitido("http://localhost:1420"));
+        assert!(origen_permitido("http://localhost:1421"));
+        assert!(origen_permitido("http://127.0.0.1:5173"));
+        assert!(origen_permitido("http://tauri.localhost"));
+        assert!(origen_permitido("tauri://localhost"));
+
+        assert!(!origen_permitido("http://localhost"));
+        assert!(!origen_permitido("http://localhost:"));
+        assert!(!origen_permitido("http://localhost:1421.evil.com"));
+        assert!(!origen_permitido("http://localhost.evil.com:1421"));
+        assert!(!origen_permitido("http://192.168.1.50:1421"));
+        assert!(!origen_permitido("https://evil.com"));
     }
 
     #[test]

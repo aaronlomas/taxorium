@@ -89,10 +89,8 @@ fn init_server_db(app: AppHandle, state: State<'_, AppState>) -> Result<(), Stri
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
+    // En móvil solo se registran los plugins que la caja realmente usa.
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_os::init())
         .plugin(
             tauri_plugin_log::Builder::default()
@@ -107,10 +105,19 @@ pub fn run() {
                 .max_file_size(10 * 1024 * 1024)
                 .timezone_strategy(tauri_plugin_log::TimezoneStrategy::UseLocal)
                 .build(),
-        )
+        );
+
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init());
+
+    builder
         .invoke_handler(tauri::generate_handler![
             get_device_id,
             get_os_info,
+            #[cfg(desktop)]
             logging::export_diagnostics,
             logging::read_audit_logs,
             logging::limpiar_logs_mes_actual,

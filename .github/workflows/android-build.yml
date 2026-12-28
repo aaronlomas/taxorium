@@ -1,13 +1,38 @@
-name: Android build (APK debug)
+name: Android build
 
-# Compila la caja móvil Android en modo debug y la deja como artefacto.
+# Valida y compila la caja móvil Android.
+# - Push/PR/manual (debug): ejecuta lint, check, tests y genera APK debug.
+# - Tag v* o manual (release): genera APK release firmado con los secrets de Android.
 # El nodo móvil solo funciona como caja/cliente conectado al servidor principal.
 on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
+  pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Tipo de APK a compilar'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
 
 jobs:
-  build-android:
+  android:
     runs-on: ubuntu-latest
+    env:
+      BUILD_TYPE: ${{ (github.ref_type == 'tag' || inputs.build_type == 'release') && 'release' || 'debug' }}
 
     steps:
       - name: Checkout repository
@@ -23,6 +48,23 @@ jobs:
         with:
           node-version: 24
           cache: 'pnpm'
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Fetch external extensions
+        run: node scripts/fetch-plugins.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prettier lint
+        run: pnpm lint
+
+      - name: Svelte check
+        run: pnpm check
+
+      - name: Unit tests
+        run: pnpm test
 
       - name: Install Java
         uses: actions/setup-java@v4
@@ -48,23 +90,66 @@ jobs:
         with:
           workspaces: './src-tauri -> target'
 
-      - name: Fetch external extensions
-        run: node scripts/fetch-plugins.mjs
+      - name: Validate Android signing secrets
+        if: env.BUILD_TYPE == 'release'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEY_BASE64" || { echo "::error::Falta el secreto ANDROID_KEY_BASE64"; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "::error::Falta el secreto ANDROID_KEY_ALIAS"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "::error::Falta el secreto ANDROID_KEY_PASSWORD"; exit 1; }
 
-      - name: Install frontend dependencies
-        run: pnpm install
+      - name: Setup Android signing
+        if: env.BUILD_TYPE == 'release'
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/android-keystore"
+          printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/android-keystore/upload-keystore.jks"
+          {
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "password=$ANDROID_KEY_PASSWORD"
+            echo "storeFile=$RUNNER_TEMP/android-keystore/upload-keystore.jks"
+          } > src-tauri/gen/android/keystore.properties
 
-      - name: Build Android debug APK
-        run: pnpm tauri android build --debug --apk --target aarch64
+      - name: Build Android APK
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ "$BUILD_TYPE" = "release" ]; then
+            pnpm tauri android build --apk --target aarch64
+          else
+            pnpm tauri android build --debug --apk --target aarch64
+          fi
 
-      - name: Upload APK
+      - name: Verify signed release APK
+        if: env.BUILD_TYPE == 'release'
+        run: |
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -path '*/release/*.apk' ! -name '*unsigned*' | head -n 1)
+          test -n "$APK" || { echo "::error::No se generó ningún APK release firmado"; exit 1; }
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+
+      - name: Upload debug APK
+        if: env.BUILD_TYPE == 'debug'
         uses: actions/upload-artifact@v4
         with:
           name: taxorium-android-debug
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          path: src-tauri/gen/android/app/build/outputs/apk/**/debug/*.apk
           if-no-files-found: error
+
+      - name: Upload release APK
+        if: env.BUILD_TYPE == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: taxorium-android-release
+          path: src-tauri/gen/android/app/build/outputs/apk/**/release/*.apk
+          if-no-files-found: error
+
+      - name: Clean signing files
+        if: always()
+        run: rm -rf src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/android-keystore"

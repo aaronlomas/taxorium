@@ -1,3 +1,4 @@
+#[cfg(desktop)]
 use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -8,6 +9,7 @@ use chrono::Datelike;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
+#[cfg(desktop)]
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 /// Registro estructurado de telemetría. Se escribe como una línea JSON en el
@@ -115,6 +117,7 @@ pub fn build_record(
     }
 }
 
+#[cfg(desktop)]
 fn secret_pattern() -> &'static regex::Regex {
     static RE: OnceLock<regex::Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -125,6 +128,7 @@ fn secret_pattern() -> &'static regex::Regex {
     })
 }
 
+#[cfg(desktop)]
 fn jwt_pattern() -> &'static regex::Regex {
     static RE: OnceLock<regex::Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -133,6 +137,7 @@ fn jwt_pattern() -> &'static regex::Regex {
     })
 }
 
+#[cfg(desktop)]
 fn document_pattern() -> &'static regex::Regex {
     static RE: OnceLock<regex::Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -140,6 +145,7 @@ fn document_pattern() -> &'static regex::Regex {
     })
 }
 
+#[cfg(desktop)]
 fn email_pattern() -> &'static regex::Regex {
     static RE: OnceLock<regex::Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -150,6 +156,7 @@ fn email_pattern() -> &'static regex::Regex {
 /// Anonimiza credenciales, tokens, correos y números de documento antes de
 /// empaquetar los logs para soporte. El archivo local conserva el detalle; el
 /// ZIP que sale del equipo no debe llevar datos sensibles.
+#[cfg(desktop)]
 pub fn sanitize_log_text(input: &str) -> String {
     // Los logs de versiones anteriores incluían el machine_uid crudo; al
     // exportar diagnóstico se reemplaza por su hash de telemetría antes de
@@ -172,6 +179,7 @@ pub fn sanitize_log_text(input: &str) -> String {
 /// Empaqueta los logs rotados en un ZIP anonimizado junto a un manifiesto del
 /// equipo. El destino lo elige el usuario mediante el diálogo nativo de guardado
 /// (abierto en Rust) para evitar escritura arbitraria por IPC.
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn export_diagnostics(app: AppHandle) -> Result<String, String> {
     let dialog_app = app.clone();
