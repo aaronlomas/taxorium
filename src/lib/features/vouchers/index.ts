@@ -1,4 +1,5 @@
 export { voucherClient } from './api';
+export * from './estadoSunat';
 export { getCompanyCertificate, type CompanyCertificateData } from './certificateHelper';
 export {
 	pluginBillingApi,

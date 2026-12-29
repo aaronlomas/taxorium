@@ -1,8 +1,22 @@
 <script lang="ts">
 	import type { EstadoCpe } from '$lib/features/reports/types';
+	import {
+		ESTADO_SUNAT,
+		estadoSunatReal,
+		estadoSunatEfectivo,
+		esEstadoAnulado,
+		estadoSunatInfo,
+		type EstadoSunatBadgeVariant
+	} from '$lib/features/vouchers/estadoSunat';
 	import { Scroll } from '$lib/components/core/primitives';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/shadcn/card';
-	import { IconShieldCheck, IconShieldX, IconClock, IconCircleCheck } from '@tabler/icons-svelte';
+	import {
+		IconShieldCheck,
+		IconShieldX,
+		IconClock,
+		IconCircleCheck,
+		IconAlertCircle
+	} from '@tabler/icons-svelte';
 
 	interface Props {
 		data: EstadoCpe[];
@@ -16,49 +30,59 @@
 	 * quedar con `estado_sunat = 2` y no deben contarse como aceptadas.
 	 */
 	function esAnulado(cpe: EstadoCpe): boolean {
-		return cpe.estado_validez === 'anulado' || cpe.estado_sunat === 4;
+		return esEstadoAnulado(cpe.estado_sunat, cpe.estado_validez);
 	}
 
 	/** Estado efectivo para pintar la etiqueta de un comprobante. */
 	function estadoVisual(cpe: EstadoCpe): number {
-		return esAnulado(cpe) ? 4 : cpe.estado_sunat;
+		return estadoSunatEfectivo(cpe.estado_sunat, cpe.estado_validez);
 	}
 
-	const resumen = $derived({
-		aceptado: data.filter((c) => !esAnulado(c) && c.estado_sunat === 2).length,
-		pendiente: data.filter((c) => !esAnulado(c) && (c.estado_sunat === 0 || c.estado_sunat === 1))
-			.length,
-		rechazado: data.filter((c) => !esAnulado(c) && c.estado_sunat === 3).length,
-		anulado: data.filter((c) => esAnulado(c)).length
+	const resumen = $derived.by(() => {
+		const activos = data.filter((c) => !esAnulado(c));
+		return {
+			aceptado: activos.filter((c) => estadoVisual(c) === ESTADO_SUNAT.ACEPTADO).length,
+			observado: activos.filter((c) => estadoVisual(c) === ESTADO_SUNAT.OBSERVADO).length,
+			pendiente: activos.filter(
+				(c) =>
+					estadoVisual(c) === ESTADO_SUNAT.PENDIENTE || estadoVisual(c) === ESTADO_SUNAT.EN_PROCESO
+			).length,
+			rechazado: activos.filter((c) => estadoVisual(c) === ESTADO_SUNAT.RECHAZADO).length,
+			anulado: data.filter((c) => esAnulado(c)).length
+		};
 	});
 
 	function getEstadoLabel(estado: number): string {
-		switch (estado) {
-			case 0:
-				return 'Pendiente';
-			case 1:
-				return 'Enviado';
-			case 2:
-				return 'Aceptado';
-			case 3:
-				return 'Rechazado';
-			case 4:
-				return 'Anulado';
-			default:
-				return 'Desconocido';
-		}
+		return estadoSunatInfo(estado).label;
 	}
 
 	function getEstadoClass(estado: number): string {
 		switch (estado) {
-			case 2:
+			case ESTADO_SUNAT.ACEPTADO:
 				return 'border-0 bg-emerald-500/10 text-emerald-400';
-			case 3:
+			case ESTADO_SUNAT.OBSERVADO:
+				return 'border-0 bg-orange-500/10 text-orange-400';
+			case ESTADO_SUNAT.RECHAZADO:
 				return 'border-0 bg-red-500/10 text-red-400';
-			case 4:
+			case ESTADO_SUNAT.ANULADO:
 				return 'border-0 bg-neutral-500/10 text-neutral-400';
+			case ESTADO_SUNAT.EN_PROCESO:
+				return 'border-0 bg-sky-500/10 text-sky-400';
 			default:
 				return 'border-0 bg-amber-500/10 text-amber-400';
+		}
+	}
+
+	function getEstadoRealClass(variant: EstadoSunatBadgeVariant): string {
+		switch (variant) {
+			case 'success':
+				return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400';
+			case 'warning':
+				return 'border-orange-500/40 bg-orange-500/10 text-orange-400';
+			case 'alert':
+				return 'border-red-500/40 bg-red-500/10 text-red-400';
+			default:
+				return 'border-brand-border bg-brand-bg-primary text-brand-text-secondary';
 		}
 	}
 
@@ -75,13 +99,20 @@
 	</CardHeader>
 	<CardContent class="pb-4">
 		<!-- Resumen en chips -->
-		<div class="mb-3 grid grid-cols-4 gap-2">
+		<div class="mb-3 grid grid-cols-5 gap-1.5">
 			<div
 				class="flex flex-col items-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-2"
 			>
 				<IconCircleCheck size={16} class="mb-1 text-emerald-400" />
 				<span class="font-mono text-lg font-bold text-emerald-400">{resumen.aceptado}</span>
 				<span class="text-[9px] text-emerald-400/70">Aceptados</span>
+			</div>
+			<div
+				class="flex flex-col items-center rounded-lg border border-orange-500/20 bg-orange-500/10 p-2"
+			>
+				<IconAlertCircle size={16} class="mb-1 text-orange-400" />
+				<span class="font-mono text-lg font-bold text-orange-400">{resumen.observado}</span>
+				<span class="text-[9px] text-orange-400/70">Observados</span>
 			</div>
 			<div
 				class="flex flex-col items-center rounded-lg border border-amber-500/20 bg-amber-500/10 p-2"
@@ -117,6 +148,7 @@
 				ariaLabel="Últimos comprobantes"
 			>
 				{#each data.slice(0, 8) as cpe (cpe.id)}
+					{@const sunatReal = estadoSunatReal(cpe.estado_sunat, cpe.codigo_cdr)}
 					<div
 						class="flex items-center gap-2 rounded-md border border-brand-border bg-brand-bg-secondary px-2.5 py-1.5"
 					>
@@ -131,11 +163,20 @@
 								{soles(cpe.total, cpe.moneda)}
 							</p>
 						</div>
-						<span
-							class={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${getEstadoClass(estadoVisual(cpe))}`}
-						>
-							{getEstadoLabel(estadoVisual(cpe))}
-						</span>
+						<div class="flex shrink-0 items-center gap-1">
+							{#if sunatReal}
+								<span
+									class={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${getEstadoRealClass(sunatReal.variant)}`}
+								>
+									{sunatReal.label}
+								</span>
+							{/if}
+							<span
+								class={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${getEstadoClass(estadoVisual(cpe))}`}
+							>
+								{getEstadoLabel(estadoVisual(cpe))}
+							</span>
+						</div>
 					</div>
 				{/each}
 			</Scroll>

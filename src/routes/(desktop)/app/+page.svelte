@@ -11,6 +11,12 @@
 	import PosLogin from '$lib/components/ui/features/auth/setups/PosLogin.svelte';
 	import { activeOption, solicitudNavegacion } from '$lib/features/navigation';
 	import GlobalToaster from '$lib/components/ui/GlobalToaster.svelte';
+	import Notifier from '$lib/components/core/primitives/feedback/Notifier.svelte';
+	import { reportsClient } from '$lib/features/reports';
+	import {
+		obtenerAlertasLimiteEnvio,
+		type AlertaLimiteEnvio
+	} from '$lib/features/dashboard/cpeAlerts';
 	import { taxorCommands } from '$lib/core/commands';
 	import { pluginCatalog } from '$lib/core/plugins';
 	import { pluginIdDelDetalle } from '$lib/core/plugins/ids';
@@ -196,6 +202,26 @@
 		vendedorRefrescado = id;
 		void sellerAuth.refresh();
 	});
+
+	let alertasLimiteEnvio = $state<AlertaLimiteEnvio[]>([]);
+	let alertaLimiteConsultada = false; // bandera no reactiva: evita repetir la consulta al re-renderizar
+
+	async function cargarAlertasLimiteEnvio() {
+		try {
+			// Rango amplio para incluir pendientes antiguos que aún generan multa.
+			const cpes = await reportsClient.getEstadoCpe('0001-01-01', '9999-12-31');
+			alertasLimiteEnvio = obtenerAlertasLimiteEnvio(cpes);
+		} catch (error) {
+			console.warn('[multa-cpe] No se pudo verificar el estado de los comprobantes:', error);
+		}
+	}
+
+	$effect(() => {
+		if (alertaLimiteConsultada) return;
+		if ($configStore.role !== 'server' || !$isAuthenticated) return;
+		alertaLimiteConsultada = true;
+		void cargarAlertasLimiteEnvio();
+	});
 </script>
 
 {#if showPosLogin}
@@ -259,6 +285,22 @@
 			</div>
 		</div>
 	</div>
+{/if}
+
+<!-- Aviso de límite de envío por comprobantes pendientes -->
+{#if alertasLimiteEnvio.length > 0}
+	<Notifier
+		isOpen={true}
+		tone="danger"
+		title={alertasLimiteEnvio[0].titulo}
+		onClose={() => (alertasLimiteEnvio = [])}
+	>
+		<div class="space-y-1">
+			{#each alertasLimiteEnvio as alerta (alerta.tipo)}
+				<p>{alerta.descripcion}</p>
+			{/each}
+		</div>
+	</Notifier>
 {/if}
 
 <!-- Bus global de notificaciones: visible en toda la app, fuera del grid -->

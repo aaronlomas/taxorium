@@ -5,6 +5,7 @@ use crate::xml_builder::{
     canonicalize_signed_info, canonicalize_xml, generate_xml, hash_xml_sha256, items_de_venta,
     remove_signature, totales_de, FacturaCuota, FacturaPayload, ItemVenta, Monto, TotalesDocumento,
 };
+use crate::sunat::EstadoSunat;
 use crate::AppState;
 use base64::{engine::general_purpose, Engine as _};
 use criptor::{parse_pkcs12, sign_hash_with_key};
@@ -654,7 +655,7 @@ fn core_create_nota_venta(
     let tx = db.transaction().map_err(|e| e.to_string())?;
 
     tx.execute(
-        "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, estado_pago, moneda, tipo_cambio, gravado, igv, total, forma_pago, monto_neto_pendiente, fecha_vencimiento, hash_cpe, xml_firmado, estado_sunat, estado_validez) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, NULL, 2, 'aceptado')",
+        "INSERT INTO comprobantes (fecha_de_emision, cliente, numero_comprobante, estado_pago, moneda, tipo_cambio, gravado, igv, total, forma_pago, monto_neto_pendiente, fecha_vencimiento, hash_cpe, xml_firmado, estado_sunat, estado_validez) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, NULL, ?14, ?15)",
         params![
             fecha_de_emision_db.clone(),
             payload.cliente,
@@ -669,6 +670,8 @@ fn core_create_nota_venta(
             monto_neto_pendiente.map(|m| m.0),
             payload.fecha_vencimiento,
             hash_cpe,
+            EstadoSunat::Aceptado.codigo(),
+            EstadoSunat::Aceptado.validez(),
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -750,7 +753,7 @@ fn core_create_nota_venta(
         fecha_de_emision: fecha_de_emision_db,
         cliente: payload.cliente,
         numero_comprobante: payload.numero_comprobante,
-        estado_validez: "aceptado".to_string(),
+        estado_validez: EstadoSunat::Aceptado.validez().to_string(),
         estado_pago,
         moneda: payload.moneda,
         tipo_cambio: payload.tipo_cambio.map(|t| t.0),
@@ -762,7 +765,7 @@ fn core_create_nota_venta(
         fecha_vencimiento: payload.fecha_vencimiento,
         estado: true,
         hash_cpe: Some(hash_cpe),
-        estado_sunat: 2,
+        estado_sunat: EstadoSunat::Aceptado.codigo(),
         codigo_cdr: None,
         descripcion_cdr: None,
     })
@@ -856,7 +859,7 @@ pub fn core_create_voucher(
             fecha_vencimiento,
             hash_b64,
             xml_firmado,
-            0
+            EstadoSunat::Pendiente.codigo()
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -939,7 +942,7 @@ pub fn core_create_voucher(
         fecha_de_emision: fecha_de_emision_db,
         cliente: payload.cliente,
         numero_comprobante: payload.numero_comprobante,
-        estado_validez: "registrado".to_string(),
+        estado_validez: EstadoSunat::Pendiente.validez().to_string(),
         estado_pago,
         moneda: payload.moneda,
         tipo_cambio: tipo_cambio.map(|t| t.0),
@@ -951,7 +954,7 @@ pub fn core_create_voucher(
         fecha_vencimiento,
         estado: true,
         hash_cpe: Some(hash_b64),
-        estado_sunat: 0,
+        estado_sunat: EstadoSunat::Pendiente.codigo(),
         codigo_cdr: None,
         descripcion_cdr: None,
     })

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
-	import Badge, { type BadgeVariant } from '$lib/components/core/primitives/feedback/Badge.svelte';
+	import Badge from '$lib/components/core/primitives/feedback/Badge.svelte';
+	import { estadoSunatInfo } from '$lib/features/vouchers/estadoSunat';
 
 	interface ColumnConfig {
 		id: string;
@@ -16,14 +17,6 @@
 	}
 
 	let { filasFiltradas, columnas, columnasVisibles }: Props = $props();
-
-	const ESTADO_SUNAT_LABEL: Record<number, { label: string; variant: BadgeVariant }> = {
-		0: { label: 'Pendiente', variant: 'warning' },
-		1: { label: 'Enviado', variant: 'info' },
-		2: { label: 'Aceptado', variant: 'success' },
-		3: { label: 'Rechazado', variant: 'alert' },
-		4: { label: 'Anulado', variant: 'basic' }
-	};
 
 	function soles(val: number) {
 		return `S/ ${val.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -80,10 +73,7 @@
 			</tr>
 		{:else}
 			{#each filasFiltradas as c (c.id)}
-				{@const estadoInfo = ESTADO_SUNAT_LABEL[c.estado_sunat] ?? {
-					label: 'Desconocido',
-					variant: 'basic' as BadgeVariant
-				}}
+				{@const estadoInfo = estadoSunatInfo(c.estado_sunat)}
 				{#snippet rowData()}
 					{#if columnas.find((col) => col.id === 'fecha_de_emision')?.checked}
 						{#snippet cFec()}

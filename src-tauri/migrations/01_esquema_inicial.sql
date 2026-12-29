@@ -209,7 +209,7 @@ CREATE TABLE IF NOT EXISTS comprobantes (
     fecha_vencimiento TEXT,
     estado BOOLEAN NOT NULL DEFAULT 1,
     hash_cpe TEXT,
-    estado_sunat INTEGER NOT NULL DEFAULT 0,  -- 0=Pendiente, 1=Enviado, 2=Aceptado, 3=Rechazado, 4=Anulado
+    estado_sunat INTEGER NOT NULL DEFAULT 0,  -- 0=Pendiente, 1=En proceso, 2=Aceptado, 3=Rechazado, 4=Anulado, 5=Observado
     codigo_cdr TEXT,
     descripcion_cdr TEXT,
     xml_cdr TEXT

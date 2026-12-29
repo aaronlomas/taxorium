@@ -31,7 +31,15 @@
 	import { invoke } from '@tauri-apps/api/core';
 	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
-	import { voucherClient, type Voucher } from '$lib/features/vouchers';
+	import {
+		voucherClient,
+		clasificarCodigoCdr,
+		esEstadoSunatValido,
+		estadoSunatInfo,
+		ESTADO_SUNAT,
+		puedeEnviarASunat,
+		type Voucher
+	} from '$lib/features/vouchers';
 	import { toIsoFecha } from '$lib/components/ui/features/vouchers/state/voucherContext';
 
 	interface ColumnConfig extends CheckItem {
@@ -51,6 +59,7 @@
 		{ id: 'cliente', key: 'cliente', label: 'Cliente', checked: true },
 		{ id: 'numero_comprobante', key: 'numero_comprobante', label: 'Número', checked: true },
 		{ id: 'estado_validez', key: 'estado_validez', label: 'Estado', checked: true },
+		{ id: 'estado_sunat', key: 'estado_sunat', label: 'Estado SUNAT', checked: true },
 		{ id: 'estado_pago', key: 'estado_pago', label: 'Estado de Pago', checked: true },
 		{ id: 'moneda', key: 'moneda', label: 'Moneda', checked: true },
 		{ id: 'gravado', key: 'gravado', label: 'Gravado', checked: true },
@@ -144,7 +153,8 @@
 			} else if (searchBy === 'estado') {
 				return (
 					v.estado_validez.toLowerCase().includes(term) ||
-					v.estado_pago.toLowerCase().includes(term)
+					v.estado_pago.toLowerCase().includes(term) ||
+					estadoSunatInfo(v.estado_sunat).label.toLowerCase().includes(term)
 				);
 			}
 
@@ -152,7 +162,8 @@
 				v.cliente.toLowerCase().includes(term) ||
 				v.numero_comprobante.toLowerCase().includes(term) ||
 				v.estado_validez.toLowerCase().includes(term) ||
-				v.estado_pago.toLowerCase().includes(term)
+				v.estado_pago.toLowerCase().includes(term) ||
+				estadoSunatInfo(v.estado_sunat).label.toLowerCase().includes(term)
 			);
 		});
 
@@ -212,8 +223,8 @@
 	}
 
 	async function handleEmitir(voucher: Voucher) {
-		if (voucher.estado_sunat !== 0) {
-			taxoLog.warn('Este comprobante ya fue emitido a SUNAT.', 'comprobantes');
+		if (!puedeEnviarASunat(voucher.estado_sunat)) {
+			taxoLog.warn('Este comprobante ya fue procesado por SUNAT.', 'comprobantes');
 			return;
 		}
 
@@ -221,16 +232,25 @@
 		taxoLog.info(`Enviando comprobante ${voucher.numero_comprobante} a SUNAT...`, 'comprobantes');
 
 		try {
-			const res = await invoke('enviar_a_sunat', {
+			const res = (await invoke('enviar_a_sunat', {
 				payload: {
 					voucher_id: voucher.id
 				}
-			});
+			})) as { codigo?: string; descripcion?: string; observado?: boolean } | null;
 
-			taxoLog.info(
-				`Comprobante aceptado por SUNAT. CDR: ${(res as any).descripcion}`,
-				'comprobantes'
-			);
+			const estado = res?.observado ? ESTADO_SUNAT.OBSERVADO : clasificarCodigoCdr(res?.codigo);
+			const descripcion = res?.descripcion ?? 'sin descripción';
+			if (estado === ESTADO_SUNAT.RECHAZADO) {
+				taxoLog.warn(
+					`SUNAT rechazó el comprobante ${voucher.numero_comprobante}. CDR: ${descripcion}`,
+					'comprobantes'
+				);
+			} else {
+				taxoLog.info(
+					`Comprobante ${estadoSunatInfo(estado).label.toLowerCase()} por SUNAT. CDR: ${descripcion}`,
+					'comprobantes'
+				);
+			}
 
 			await reloadVouchers();
 		} catch (e) {
@@ -287,6 +307,23 @@
 			case 'pagado':
 				return 'text-emerald-400';
 			case 'parcial':
+				return 'text-sky-400';
+			default:
+				return 'text-amber-400';
+		}
+	}
+
+	function estadoSunatClass(estado: number): string {
+		switch (estadoSunatInfo(estado).codigo) {
+			case ESTADO_SUNAT.ACEPTADO:
+				return 'text-emerald-400';
+			case ESTADO_SUNAT.OBSERVADO:
+				return 'text-orange-400';
+			case ESTADO_SUNAT.RECHAZADO:
+				return 'text-red-400';
+			case ESTADO_SUNAT.ANULADO:
+				return 'text-neutral-400';
+			case ESTADO_SUNAT.EN_PROCESO:
 				return 'text-sky-400';
 			default:
 				return 'text-amber-400';
@@ -403,6 +440,10 @@
 									<span class={estadoValidezClass(voucher.estado_validez)}>
 										{voucher.estado_validez}
 									</span>
+								{:else if col.key === 'estado_sunat'}
+									<span class={estadoSunatClass(voucher.estado_sunat)}>
+										{estadoSunatInfo(voucher.estado_sunat).label}
+									</span>
 								{:else if col.key === 'estado_pago'}
 									<span class={estadoPagoClass(voucher.estado_pago)}>
 										{voucher.estado_pago}
@@ -415,11 +456,16 @@
 						{/each}
 						{#snippet cellActions()}
 							<div class="flex items-center justify-center gap-1.5">
-								{#if voucher.estado_sunat === 0 && !voucher.numero_comprobante
+								{#if puedeEnviarASunat(voucher.estado_sunat) && !voucher.numero_comprobante
 										?.toUpperCase()
 										.startsWith('NV') && !voucher.numero_comprobante?.toUpperCase().startsWith('N')}
-									<!-- Emisión a SUNAT: comprobantes pendientes -->
-									<Hint text="Emitir a SUNAT" side="left">
+									<!-- Emisión a SUNAT: comprobantes pendientes o en proceso -->
+									<Hint
+										text={voucher.estado_sunat === ESTADO_SUNAT.EN_PROCESO
+											? 'Reintentar envío a SUNAT'
+											: 'Emitir a SUNAT'}
+										side="left"
+									>
 										<button
 											class="flex cursor-pointer items-center justify-center rounded-sm border border-emerald-500/40 p-1.5 text-emerald-400 transition-colors hover:bg-emerald-500/10 disabled:opacity-50"
 											onclick={() => handleEmitir(voucher)}
@@ -435,7 +481,7 @@
 											{/if}
 										</button>
 									</Hint>
-								{:else if voucher.estado_validez !== 'anulado' && (voucher.estado_sunat === 2 || voucher.numero_comprobante
+								{:else if voucher.estado_validez !== 'anulado' && (esEstadoSunatValido(voucher.estado_sunat) || voucher.numero_comprobante
 											?.toUpperCase()
 											.startsWith('NV') || voucher.numero_comprobante
 											?.toUpperCase()
@@ -451,7 +497,7 @@
 										</button>
 									</Hint>
 								{/if}
-								{#if voucher.estado_sunat === 2 && voucher.estado_validez !== 'anulado' && !voucher.numero_comprobante
+								{#if esEstadoSunatValido(voucher.estado_sunat) && voucher.estado_validez !== 'anulado' && !voucher.numero_comprobante
 										?.toUpperCase()
 										.startsWith('NV') && !voucher.numero_comprobante
 										?.toUpperCase()

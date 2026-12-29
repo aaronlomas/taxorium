@@ -32,8 +32,9 @@
 	const FILTRO_SUNAT_OPTIONS = [
 		{ value: '', label: 'Todos los Estados' },
 		{ value: '0', label: 'Pendientes' },
-		{ value: '1', label: 'Enviados' },
+		{ value: '1', label: 'En proceso' },
 		{ value: '2', label: 'Aceptados' },
+		{ value: '5', label: 'Observados' },
 		{ value: '3', label: 'Rechazados' },
 		{ value: '4', label: 'Anulados' }
 	];

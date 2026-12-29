@@ -10,12 +10,13 @@
 	} from '@tabler/icons-svelte';
 	import Modal from '$lib/components/core/primitives/feedback/Modal.svelte';
 	import Button from '$lib/components/core/primitives/actions/Button.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 	import VoucherPreviewModal from '$lib/components/core/primitives/feedback/VoucherPreviewModal.svelte';
 	import { invoke } from '@tauri-apps/api/core';
 	import { get } from 'svelte/store';
 	import { tenantStore } from '$lib/features/tenant';
 	import { taxoLog } from '$lib/features/taxoLog';
-	import { voucherClient, type Voucher } from '$lib/features/vouchers';
+	import { ESTADO_SUNAT, voucherClient, type Voucher } from '$lib/features/vouchers';
 	import type { PrintableInvoiceData } from '$lib/components/ui/features/print/invoice/invoiceTypes';
 	import { saveVoucherFile } from '../services/voucherFile';
 	import { voucherToPrintable } from '../services/voucherToPrintable';
@@ -126,8 +127,8 @@
 	 */
 	async function handleDescargarCdr() {
 		if (!voucher) return;
-		if (voucher.estado_sunat === 0 && !voucher.codigo_cdr) {
-			taxoLog.warn('Este comprobante aún no ha sido emitido a SUNAT.', 'comprobantes');
+		if (!voucher.codigo_cdr) {
+			taxoLog.warn('Este comprobante aún no tiene CDR de SUNAT.', 'comprobantes');
 			return;
 		}
 
@@ -328,14 +329,21 @@
 									<p class="mt-0.5 text-xs text-brand-text-secondary">
 										Constancia de recepción y validez del comprobante.
 									</p>
-									{#if (voucher.estado_sunat === 0 && !voucher.codigo_cdr) || (voucher.codigo_cdr && voucher.codigo_cdr !== '0')}
+									{#if !voucher.codigo_cdr || voucher.codigo_cdr !== '0'}
 										<div class="mt-1 flex items-center gap-2 text-xs">
-											{#if voucher.estado_sunat === 0 && !voucher.codigo_cdr}
+											{#if !voucher.codigo_cdr}
 												<span class="flex items-center gap-1 text-amber-400">
 													<IconAlertCircle size={13} />
-													Emisión pendiente ante SUNAT
+													{voucher.estado_sunat === ESTADO_SUNAT.EN_PROCESO
+														? 'En proceso ante SUNAT'
+														: 'Emisión pendiente ante SUNAT'}
 												</span>
-											{:else if voucher.codigo_cdr && voucher.codigo_cdr !== '0'}
+											{:else if voucher.estado_sunat === ESTADO_SUNAT.OBSERVADO}
+												<span class="text-orange-400">
+													Aceptado con observaciones — Código {voucher.codigo_cdr}
+													{voucher.descripcion_cdr ? `· ${voucher.descripcion_cdr}` : ''}
+												</span>
+											{:else}
 												<span class="text-red-400">
 													SUNAT Código {voucher.codigo_cdr}
 													{voucher.descripcion_cdr ? `— ${voucher.descripcion_cdr}` : ''}
@@ -352,25 +360,28 @@
 						</div>
 						<!-- botones -->
 						<div class="flex gap-3 p-3">
-							<button
-								type="button"
-								class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary hover:bg-brand-bg-hover disabled:cursor-not-allowed disabled:opacity-40"
-								onclick={handleDescargarCdr}
-								disabled={isDownloadingCdr || (voucher.estado_sunat === 0 && !voucher.codigo_cdr)}
-								title={voucher.estado_sunat === 0 && !voucher.codigo_cdr
+							<Hint
+								text={!voucher.codigo_cdr
 									? 'Debe emitir el comprobante a SUNAT para obtener el CDR'
 									: 'Descargar Constancia de Recepción'}
 							>
-								{#if isDownloadingCdr}
-									<span
-										class="inline-block size-3.5 animate-spin rounded-full border-2 border-emerald-400 border-t-transparent"
-									></span>
-									<span>Descargando...</span>
-								{:else}
-									<IconDownload size={15} />
-									<span>Descargar CDR (.xml)</span>
-								{/if}
-							</button>
+								<button
+									type="button"
+									class="flex cursor-pointer items-center gap-1.5 rounded-sm border border-brand-border bg-brand-bg-secondary px-3 py-1.5 text-xs font-medium text-brand-text-secondary hover:bg-brand-bg-hover disabled:cursor-not-allowed disabled:opacity-40"
+									onclick={handleDescargarCdr}
+									disabled={isDownloadingCdr || !voucher.codigo_cdr}
+								>
+									{#if isDownloadingCdr}
+										<span
+											class="inline-block size-3.5 animate-spin rounded-full border-2 border-emerald-400 border-t-transparent"
+										></span>
+										<span>Descargando...</span>
+									{:else}
+										<IconDownload size={15} />
+										<span>Descargar CDR (.xml)</span>
+									{/if}
+								</button>
+							</Hint>
 							{#if voucher.estado_validez === 'anulado'}
 								<button
 									type="button"

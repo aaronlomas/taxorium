@@ -37,7 +37,9 @@ pub struct EstadoCpe {
     pub cliente: String,
     pub total: f64,
     pub moneda: String,
+    /// 'registrado' | 'rechazado' | 'aceptado' | 'anulado' (observado conserva 'aceptado')
     pub estado_validez: String,
+    /// 0=Pendiente, 1=En proceso, 2=Aceptado, 3=Rechazado, 4=Anulado, 5=Observado
     pub estado_sunat: i64,
     pub codigo_cdr: Option<String>,
     pub descripcion_cdr: Option<String>,

@@ -1,7 +1,19 @@
 <script lang="ts">
-	import { IconShieldCheck, IconAlertTriangle, IconClock, IconX } from '@tabler/icons-svelte';
+	import {
+		IconShieldCheck,
+		IconAlertTriangle,
+		IconAlertCircle,
+		IconClock,
+		IconRefresh,
+		IconX
+	} from '@tabler/icons-svelte';
 	import { estadoCpeStore } from '$lib/features/reports';
 	import type { EstadoCpe } from '$lib/features/reports/types';
+	import {
+		ESTADO_SUNAT,
+		estadoSunatEfectivo,
+		esEstadoAnulado
+	} from '$lib/features/vouchers/estadoSunat';
 	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import type { CheckItem } from '$lib/components/core/primitives/data/TableFilter.svelte';
@@ -36,21 +48,31 @@
 
 	/** La validez manda: una anulación local no debe contarse como aceptada. */
 	function esAnulado(cpe: EstadoCpe): boolean {
-		return cpe.estado_validez === 'anulado' || cpe.estado_sunat === 4;
+		return esEstadoAnulado(cpe.estado_sunat, cpe.estado_validez);
 	}
 
 	function estadoVisual(cpe: EstadoCpe): number {
-		return esAnulado(cpe) ? 4 : cpe.estado_sunat;
+		return estadoSunatEfectivo(cpe.estado_sunat, cpe.estado_validez);
 	}
 
 	let contAceptados = $derived(
-		$estadoCpeStore.filter((c) => !esAnulado(c) && c.estado_sunat === 2).length
+		$estadoCpeStore.filter((c) => !esAnulado(c) && estadoVisual(c) === ESTADO_SUNAT.ACEPTADO).length
+	);
+	let contObservados = $derived(
+		$estadoCpeStore.filter((c) => !esAnulado(c) && estadoVisual(c) === ESTADO_SUNAT.OBSERVADO)
+			.length
 	);
 	let contPendientes = $derived(
-		$estadoCpeStore.filter((c) => !esAnulado(c) && c.estado_sunat === 0).length
+		$estadoCpeStore.filter((c) => !esAnulado(c) && estadoVisual(c) === ESTADO_SUNAT.PENDIENTE)
+			.length
+	);
+	let contEnProceso = $derived(
+		$estadoCpeStore.filter((c) => !esAnulado(c) && estadoVisual(c) === ESTADO_SUNAT.EN_PROCESO)
+			.length
 	);
 	let contRechazados = $derived(
-		$estadoCpeStore.filter((c) => !esAnulado(c) && c.estado_sunat === 3).length
+		$estadoCpeStore.filter((c) => !esAnulado(c) && estadoVisual(c) === ESTADO_SUNAT.RECHAZADO)
+			.length
 	);
 	let contAnulados = $derived($estadoCpeStore.filter((c) => esAnulado(c)).length);
 
@@ -78,7 +100,7 @@
 </script>
 
 <div class="grid h-full min-h-0 grid-rows-[auto_auto_1fr] gap-1">
-	<div class="grid grid-cols-2 gap-2 bg-brand-bg-primary p-2 md:grid-cols-4">
+	<div class="grid grid-cols-2 gap-2 bg-brand-bg-primary p-2 md:grid-cols-3 xl:grid-cols-6">
 		<div class="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3">
 			<div class="flex items-center gap-2">
 				<IconShieldCheck size={18} class="text-emerald-400" />
@@ -86,12 +108,26 @@
 			</div>
 			<p class="font-mono text-xl font-bold text-emerald-400">{contAceptados}</p>
 		</div>
+		<div class="rounded-xl border border-orange-500/20 bg-orange-500/5 p-3">
+			<div class="flex items-center gap-2">
+				<IconAlertCircle size={18} class="text-orange-400" />
+				<p class="text-xs text-orange-400">Observados</p>
+			</div>
+			<p class="font-mono text-xl font-bold text-orange-400">{contObservados}</p>
+		</div>
 		<div class="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
 			<div class="flex items-center gap-2">
 				<IconClock size={18} class="text-amber-400" />
 				<p class="text-xs text-amber-400">Pendientes de Envío</p>
 			</div>
 			<p class="font-mono text-xl font-bold text-amber-400">{contPendientes}</p>
+		</div>
+		<div class="rounded-xl border border-sky-500/20 bg-sky-500/5 p-3">
+			<div class="flex items-center gap-2">
+				<IconRefresh size={18} class="text-sky-400" />
+				<p class="text-xs text-sky-400">En proceso</p>
+			</div>
+			<p class="font-mono text-xl font-bold text-sky-400">{contEnProceso}</p>
 		</div>
 		<div class="rounded-xl border border-rose-500/20 bg-rose-500/5 p-3">
 			<div class="flex items-center gap-2">

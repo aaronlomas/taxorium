@@ -3,6 +3,7 @@ export interface Voucher {
 	fecha_de_emision: string;
 	cliente: string;
 	numero_comprobante: string;
+	/** Estado de validez tributaria; una observación de SUNAT conserva 'aceptado'. */
 	estado_validez: 'registrado' | 'rechazado' | 'aceptado' | 'anulado';
 	estado_pago: 'pendiente' | 'parcial' | 'pagado';
 	moneda: string;
@@ -15,6 +16,7 @@ export interface Voucher {
 	monto_neto_pendiente: number | null;
 	estado: boolean;
 	hash_cpe: string | null;
+	/** 0=Pendiente, 1=En proceso, 2=Aceptado, 3=Rechazado, 4=Anulado, 5=Observado */
 	estado_sunat: number;
 	codigo_cdr: string | null;
 	descripcion_cdr: string | null;

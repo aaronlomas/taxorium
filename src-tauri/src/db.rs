@@ -681,6 +681,42 @@ fn open_encrypted_db(path: &Path, key: &str) -> Result<Connection, String> {
     Ok(conn)
 }
 
+/// Normaliza estados SUNAT legados y deja consistentes los estados ampliados.
+///
+/// Estados vigentes (`comprobantes.estado_sunat`):
+/// 0 = Pendiente, 1 = En proceso, 2 = Aceptado, 3 = Rechazado,
+/// 4 = Anulado, 5 = Observado.
+///
+/// El backend antiguo grababa 1 al aceptar, 2 al rechazar y 3 al anular. Se
+/// usan `codigo_cdr` y `estado_validez` como discriminadores. Las observaciones
+/// de SUNAT (códigos desde 4000) pasan a estado 5 con validez `aceptado`.
+/// Es idempotente: el código nuevo nunca vuelve a escribir los valores antiguos
+/// que aquí se migran.
+fn normalizar_estados_sunat(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "UPDATE comprobantes SET estado_sunat = 2
+          WHERE estado_sunat = 1 AND codigo_cdr = '0';
+         UPDATE comprobantes
+            SET estado_sunat = CASE
+                    WHEN CAST(codigo_cdr AS INTEGER) >= 4000 THEN 5
+                    ELSE 3
+                END,
+                estado_validez = CASE
+                    WHEN CAST(codigo_cdr AS INTEGER) >= 4000 THEN 'aceptado'
+                    ELSE estado_validez
+                END
+          WHERE estado_sunat = 2
+            AND codigo_cdr IS NOT NULL
+            AND trim(codigo_cdr) <> ''
+            AND trim(codigo_cdr) <> '0';
+         UPDATE comprobantes SET estado_sunat = 4
+          WHERE estado_sunat = 3 AND estado_validez = 'anulado';
+         UPDATE comprobantes SET estado_sunat = 4
+          WHERE estado_validez = 'anulado' AND estado_sunat <> 4;",
+    )
+    .map_err(|e| e.to_string())
+}
+
 fn run_migrations(conn: &mut Connection, app: &AppHandle) -> Result<(), String> {
     let migraciones = obtener_migraciones();
 
@@ -816,25 +852,7 @@ fn run_migrations(conn: &mut Connection, app: &AppHandle) -> Result<(), String> 
         .map_err(|e| e.to_string())?;
     }
 
-    // Estados SUNAT legados: el backend antiguo grababa 1 al aceptar, 2 al
-    // rechazar y 3 al anular (local o por baja confirmada). El esquema vigente
-    // es 2=Aceptado, 3=Rechazado, 4=Anulado. Se normalizan los comprobantes
-    // existentes usando `codigo_cdr` como discriminador ('0' = SUNAT lo
-    // procesó sin error). Además, toda anulación local (incluidas las que
-    // procedían de una Nota de Crédito y dejaban `estado_sunat = 2`) se marca
-    // como 4 para no contarla como aceptada. Es idempotente: el código nuevo
-    // nunca vuelve a escribir los valores antiguos.
-    conn.execute_batch(
-        "UPDATE comprobantes SET estado_sunat = 2
-          WHERE estado_sunat = 1 AND codigo_cdr = '0';
-         UPDATE comprobantes SET estado_sunat = 3
-          WHERE estado_sunat = 2 AND codigo_cdr IS NOT NULL AND codigo_cdr <> '0';
-         UPDATE comprobantes SET estado_sunat = 4
-          WHERE estado_sunat = 3 AND estado_validez = 'anulado';
-         UPDATE comprobantes SET estado_sunat = 4
-          WHERE estado_validez = 'anulado' AND estado_sunat <> 4;",
-    )
-    .map_err(|e| e.to_string())?;
+    normalizar_estados_sunat(conn)?;
 
     // Asegurar catálogos y tablas SUNAT para Inventario y GRE
     conn.execute_batch(
@@ -2144,6 +2162,56 @@ mod tests {
             )
             .unwrap();
         assert_eq!(notas, 4, "deben existir 2 series de NC y 2 de ND");
+    }
+
+    #[test]
+    fn normaliza_estados_sunat_legados_y_observados() {
+        let migraciones = obtener_migraciones();
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        migraciones.to_latest(&mut conn).unwrap();
+        conn.execute(
+            "INSERT INTO tipos_pago (codigo, descripcion) VALUES ('Contado', 'Pago al contado')",
+            [],
+        )
+        .unwrap();
+
+        let insertar = |numero: &str, estado_sunat: i64, cdr: Option<&str>, validez: &str| {
+            conn.execute(
+                "INSERT INTO comprobantes (
+                    fecha_de_emision, cliente, numero_comprobante, estado_validez,
+                    estado_sunat, codigo_cdr
+                 ) VALUES ('2026-11-16', 'CLIENTE', ?1, ?2, ?3, ?4)",
+                rusqlite::params![numero, validez, estado_sunat, cdr],
+            )
+            .unwrap();
+        };
+
+        insertar("F001-00000001", 1, Some("0"), "aceptado"); // legado aceptado
+        insertar("F001-00000002", 2, Some("2335"), "rechazado"); // legado rechazado
+        insertar("F001-00000003", 2, Some("4012"), "rechazado"); // observación
+        insertar("F001-00000004", 1, None, "registrado"); // en proceso actual
+        insertar("F001-00000005", 2, None, "anulado"); // anulado local
+        insertar("F001-00000006", 0, None, "registrado"); // pendiente actual
+
+        super::normalizar_estados_sunat(&conn).unwrap();
+        // Debe ser idempotente.
+        super::normalizar_estados_sunat(&conn).unwrap();
+
+        let estado = |numero: &str| -> (i64, String) {
+            conn.query_row(
+                "SELECT estado_sunat, estado_validez FROM comprobantes WHERE numero_comprobante = ?1",
+                [numero],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap()
+        };
+
+        assert_eq!(estado("F001-00000001"), (2, "aceptado".into()));
+        assert_eq!(estado("F001-00000002"), (3, "rechazado".into()));
+        assert_eq!(estado("F001-00000003"), (5, "aceptado".into()));
+        assert_eq!(estado("F001-00000004"), (1, "registrado".into()));
+        assert_eq!(estado("F001-00000005"), (4, "anulado".into()));
+        assert_eq!(estado("F001-00000006"), (0, "registrado".into()));
     }
 
     #[test]

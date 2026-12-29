@@ -24,9 +24,9 @@ export interface EstadoCpe {
 	cliente: string;
 	total: number;
 	moneda: string;
-	/** 'registrado' | 'rechazado' | 'aceptado' | 'anulado' */
+	/** 'registrado' | 'rechazado' | 'aceptado' | 'anulado' (observado conserva 'aceptado') */
 	estado_validez: string;
-	/** 0=Pendiente, 1=Enviado, 2=Aceptado, 3=Rechazado, 4=Anulado */
+	/** 0=Pendiente, 1=En proceso, 2=Aceptado, 3=Rechazado, 4=Anulado, 5=Observado */
 	estado_sunat: number;
 	codigo_cdr: string | null;
 	descripcion_cdr: string | null;

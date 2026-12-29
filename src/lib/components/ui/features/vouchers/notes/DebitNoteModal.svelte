@@ -9,7 +9,7 @@
 	import { get } from 'svelte/store';
 	import { tenantStore } from '$lib/features/tenant';
 	import { catalogoStore, seriesOptionsPorTipo } from '$lib/features/catalogos';
-	import type { Voucher } from '$lib/features/vouchers';
+	import { clasificarCodigoCdr, ESTADO_SUNAT, type Voucher } from '$lib/features/vouchers';
 	import { formatFecha } from '../state/voucherContext';
 	import { MOTIVOS_NOTA_DEBITO, type ResumenNotaDebito } from './types';
 
@@ -103,10 +103,14 @@
 				}
 			});
 
+			const estadoCdr = clasificarCodigoCdr(res.codigo);
+			const conObservaciones = estadoCdr === ESTADO_SUNAT.OBSERVADO || Boolean(res.observado);
 			resultado = {
 				ok: true,
 				nota: res.numero_nota,
-				mensaje: `SUNAT aceptó la Nota de Débito ${res.numero_nota} (Código ${res.codigo}). ${res.descripcion}. El comprobante referenciado es ${voucher.numero_comprobante}.`
+				mensaje: conObservaciones
+					? `SUNAT aceptó la Nota de Débito ${res.numero_nota} con observaciones (Código ${res.codigo}). ${res.descripcion}. El comprobante referenciado es ${voucher.numero_comprobante}.`
+					: `SUNAT aceptó la Nota de Débito ${res.numero_nota} (Código ${res.codigo}). ${res.descripcion}. El comprobante referenciado es ${voucher.numero_comprobante}.`
 			};
 
 			onSuccess?.();

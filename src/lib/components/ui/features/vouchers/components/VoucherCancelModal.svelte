@@ -7,7 +7,12 @@
 	import { get } from 'svelte/store';
 	import { tenantStore } from '$lib/features/tenant';
 	import { taxoLog } from '$lib/features/taxoLog';
-	import type { Voucher } from '$lib/features/vouchers';
+	import {
+		clasificarCodigoCdr,
+		esEstadoSunatValido,
+		ESTADO_SUNAT,
+		type Voucher
+	} from '$lib/features/vouchers';
 
 	type AnulacionStep = 'motivo' | 'resultado';
 
@@ -30,6 +35,7 @@
 		codigo: string;
 		descripcion: string;
 		pendiente: boolean;
+		observado?: boolean;
 	}
 
 	interface ResultadoAnulacion {
@@ -185,11 +191,15 @@
 				);
 			} else {
 				bajaPendiente = null;
-				const aceptado = res.codigo === '0';
+				const estadoBaja = clasificarCodigoCdr(res.codigo);
+				const aceptado = esEstadoSunatValido(estadoBaja);
+				const conObservaciones = estadoBaja === ESTADO_SUNAT.OBSERVADO || Boolean(res.observado);
 				resultado = {
 					ok: aceptado,
 					mensaje: aceptado
-						? `SUNAT aceptó la Comunicación de Baja ${res.id_baja}. Ticket: ${res.ticket}. ${res.descripcion}`
+						? conObservaciones
+							? `SUNAT aceptó la Comunicación de Baja ${res.id_baja} con observaciones (código ${res.codigo}). Ticket: ${res.ticket}. ${res.descripcion}`
+							: `SUNAT aceptó la Comunicación de Baja ${res.id_baja}. Ticket: ${res.ticket}. ${res.descripcion}`
 						: `SUNAT procesó la baja (código ${res.codigo}): ${res.descripcion}`
 				};
 				if (aceptado) {
@@ -262,11 +272,15 @@
 				);
 			} else {
 				bajaPendiente = null;
-				const aceptado = res.codigo === '0';
+				const estadoBaja = clasificarCodigoCdr(res.codigo);
+				const aceptado = esEstadoSunatValido(estadoBaja);
+				const conObservaciones = estadoBaja === ESTADO_SUNAT.OBSERVADO || Boolean(res.observado);
 				resultado = {
 					ok: aceptado,
 					mensaje: aceptado
-						? `SUNAT confirmó la baja. ${res.descripcion}`
+						? conObservaciones
+							? `SUNAT confirmó la baja con observaciones (código ${res.codigo}). ${res.descripcion}`
+							: `SUNAT confirmó la baja. ${res.descripcion}`
 						: `SUNAT rechazó la baja (código ${res.codigo}): ${res.descripcion}`
 				};
 				if (aceptado) {

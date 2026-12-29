@@ -56,6 +56,7 @@ export interface ResumenNotaCredito {
 	ticket: string | null;
 	codigo: string;
 	descripcion: string;
+	observado?: boolean;
 }
 
 export interface ResumenNotaDebito {
@@ -64,4 +65,5 @@ export interface ResumenNotaDebito {
 	ticket: string | null;
 	codigo: string;
 	descripcion: string;
+	observado?: boolean;
 }

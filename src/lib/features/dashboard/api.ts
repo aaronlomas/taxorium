@@ -5,6 +5,7 @@ import type {
 	VentasMetodoPago,
 	EstadoCpe
 } from '$lib/features/reports/types';
+import { ESTADO_SUNAT } from '$lib/features/vouchers/estadoSunat';
 
 interface DashboardKPIs {
 	ventas_hoy: number;
@@ -117,10 +118,12 @@ class DashboardClient extends ApiClient {
 		const ventasHoyTotal = hoyData.reduce((s, r) => s + r.total, 0);
 
 		const cpePendientes = cpeData.filter(
-			(c) => c.estado_validez !== 'anulado' && (c.estado_sunat === 0 || c.estado_sunat === 1)
+			(c) =>
+				c.estado_validez !== 'anulado' &&
+				(c.estado_sunat === ESTADO_SUNAT.PENDIENTE || c.estado_sunat === ESTADO_SUNAT.EN_PROCESO)
 		).length;
 		const cpeRechazados = cpeData.filter(
-			(c) => c.estado_validez !== 'anulado' && c.estado_sunat === 3
+			(c) => c.estado_validez !== 'anulado' && c.estado_sunat === ESTADO_SUNAT.RECHAZADO
 		).length;
 
 		return {

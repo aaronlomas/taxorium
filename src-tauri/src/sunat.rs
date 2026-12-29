@@ -175,15 +175,133 @@ fn cargar_certificado_sunat(app: &AppHandle) -> Result<(Vec<u8>, String), String
     crate::models::vouchers::leer_certificado_local(app)
 }
 
+/// Estados SUNAT canónicos de un comprobante.
+///
+/// Se persisten en `comprobantes.estado_sunat` y mantienen la compatibilidad
+/// numérica histórica (0..4), agregando 5 para las observaciones de SUNAT.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i64)]
+pub enum EstadoSunat {
+    Pendiente = 0,
+    EnProceso = 1,
+    Aceptado = 2,
+    Rechazado = 3,
+    Anulado = 4,
+    Observado = 5,
+}
+
+impl EstadoSunat {
+    pub fn codigo(self) -> i64 {
+        self as i64
+    }
+
+    pub fn desde_codigo(codigo: i64) -> Option<Self> {
+        match codigo {
+            0 => Some(Self::Pendiente),
+            1 => Some(Self::EnProceso),
+            2 => Some(Self::Aceptado),
+            3 => Some(Self::Rechazado),
+            4 => Some(Self::Anulado),
+            5 => Some(Self::Observado),
+            _ => None,
+        }
+    }
+
+    pub fn etiqueta(self) -> &'static str {
+        match self {
+            Self::Pendiente => "Pendiente",
+            Self::EnProceso => "En proceso",
+            Self::Aceptado => "Aceptado",
+            Self::Rechazado => "Rechazado",
+            Self::Anulado => "Anulado",
+            Self::Observado => "Observado",
+        }
+    }
+
+    /// Valor de `comprobantes.estado_validez` que corresponde al estado SUNAT.
+    ///
+    /// Una observación de SUNAT es un comprobante aceptado con advertencias y
+    /// conserva validez tributaria, por eso su `estado_validez` es `aceptado`.
+    pub fn validez(self) -> &'static str {
+        match self {
+            Self::Pendiente | Self::EnProceso => "registrado",
+            Self::Aceptado | Self::Observado => "aceptado",
+            Self::Rechazado => "rechazado",
+            Self::Anulado => "anulado",
+        }
+    }
+
+    /// El comprobante ya fue reconocido por SUNAT (sin observaciones o con ellas).
+    pub fn es_valido(self) -> bool {
+        matches!(self, Self::Aceptado | Self::Observado)
+    }
+}
+
+/// Clasifica la respuesta de SUNAT como estado canónico.
+///
+/// Acepta tanto códigos CDR como etiquetas textuales (`ACEPTADO`, `OBSERVADO`,
+/// `EN_PROCESO`, etc.). Según el Manual del Programador de SUNAT:
+/// - `0`: aceptado.
+/// - `4000` en adelante: observación (aceptado con advertencias).
+/// - `98`: ticket aún en proceso.
+/// - Cualquier otro código: rechazo (o excepción no procesada).
+pub fn estado_desde_cdr(codigo: &str) -> EstadoSunat {
+    let valor = codigo.trim();
+    if valor.is_empty() {
+        return EstadoSunat::Pendiente;
+    }
+
+    let normalizado = valor
+        .to_uppercase()
+        .replace([' ', '-'], "_")
+        .replace("__", "_");
+    match normalizado.as_str() {
+        "PENDIENTE" => return EstadoSunat::Pendiente,
+        "EN_PROCESO" | "ENPROCESO" | "ENVIADO" | "PROCESANDO" => return EstadoSunat::EnProceso,
+        "ACEPTADO" | "ACEPTADA" => return EstadoSunat::Aceptado,
+        "OBSERVADO"
+        | "OBSERVADA"
+        | "ACEPTADO_CON_OBSERVACION"
+        | "ACEPTADO_CON_OBSERVACIONES"
+        | "ACEPTADA_CON_OBSERVACION"
+        | "ACEPTADA_CON_OBSERVACIONES" => return EstadoSunat::Observado,
+        "RECHAZADO" | "RECHAZADA" => return EstadoSunat::Rechazado,
+        "ANULADO" | "ANULADA" => return EstadoSunat::Anulado,
+        _ => {}
+    }
+
+    match valor.parse::<i64>() {
+        Ok(0) => EstadoSunat::Aceptado,
+        Ok(98) => EstadoSunat::EnProceso,
+        Ok(codigo) if codigo >= 4000 => EstadoSunat::Observado,
+        Ok(_) => EstadoSunat::Rechazado,
+        Err(_) => EstadoSunat::Rechazado,
+    }
+}
+
 /// Resultado del CDR (Constancia de Recepción) devuelto por SUNAT
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct CdrSunat {
-    /// Código de respuesta. "0" = aceptado, otro = observado/rechazado
+    /// Código de respuesta. "0" = aceptado, 4000+ = observado, otro = rechazado
     pub codigo: String,
     /// Descripción humana de la respuesta de SUNAT
     pub descripcion: String,
     /// Contenido XML del CDR (para guardarlo en BD)
     pub xml_cdr: String,
+    /// `true` si el CDR trae observaciones SUNAT (códigos 4000+ en notas o
+    /// `StatusReasonCode`) aunque su `ResponseCode` sea `0`.
+    #[serde(default)]
+    pub observado: bool,
+}
+
+/// Estado canónico resultante de un CDR, combinando su código y observaciones.
+pub fn estado_cdr(cdr: &CdrSunat) -> EstadoSunat {
+    let estado = estado_desde_cdr(&cdr.codigo);
+    if estado == EstadoSunat::Aceptado && cdr.observado {
+        EstadoSunat::Observado
+    } else {
+        estado
+    }
 }
 
 /// Envía un comprobante a SUNAT via SOAP y retorna el CDR parseado.
@@ -320,9 +438,13 @@ fn extraer_xml_de_zip(zip_bytes: &[u8]) -> Result<String, String> {
     )
 }
 
-/// Parsea el XML del CDR de SUNAT para extraer código y descripción.
-/// Busca `<cbc:ResponseCode>` y `<cbc:Description>` sin depender de un parser completo.
-/// Los códigos 2xxx son observaciones (aceptado con advertencias) y se tratan como éxito.
+/// Parsea el XML del CDR de SUNAT para extraer código, descripción y si trae
+/// observaciones. Busca `<cbc:ResponseCode>`, `<cbc:Description>`, `<cbc:Note>`
+/// y `<StatusReasonCode>` sin depender de un parser completo.
+///
+/// Un CDR aceptado con observaciones normalmente trae `ResponseCode = 0` y las
+/// observaciones (códigos 4000+) en `<cbc:Note>` o `StatusReasonCode`. Los
+/// códigos 2xxx/3xxx en `ResponseCode` son rechazos.
 pub fn parsear_cdr(cdr_xml: &str) -> Result<CdrSunat, String> {
     // El ResponseCode puede no estar si SUNAT devuelve un statusCode en su lugar
     let codigo = extraer_texto_etiqueta(cdr_xml, "ResponseCode")
@@ -337,11 +459,108 @@ pub fn parsear_cdr(cdr_xml: &str) -> Result<CdrSunat, String> {
         .trim()
         .to_string();
 
+    let estado_base = estado_desde_cdr(&codigo);
+    let observado = match estado_base {
+        EstadoSunat::Observado => true,
+        EstadoSunat::Aceptado => contiene_observacion_sunat(cdr_xml, &descripcion),
+        _ => false,
+    };
+
     Ok(CdrSunat {
         codigo,
         descripcion,
         xml_cdr: cdr_xml.to_string(),
+        observado,
     })
+}
+
+fn buscar_apertura_etiqueta(xml: &str, local_name: &str) -> Option<usize> {
+    let mut desde = 0;
+    while let Some(rel) = xml[desde..].find('<') {
+        let inicio = desde + rel;
+        let resto = &xml[inicio..];
+        if resto.starts_with("</") || resto.starts_with("<?") || resto.starts_with("<!") {
+            desde = inicio + 2;
+            continue;
+        }
+        let fin_rel = resto.find('>')?;
+        let dentro = &resto[1..fin_rel];
+        if !dentro.ends_with('/') {
+            let nombre = dentro.split_whitespace().next().unwrap_or("");
+            let nombre_local = nombre.rsplit(':').next().unwrap_or(nombre);
+            if nombre_local == local_name {
+                return Some(inicio + fin_rel + 1);
+            }
+        }
+        desde = inicio + fin_rel + 1;
+    }
+    None
+}
+
+fn buscar_cierre_etiqueta(xml: &str, local_name: &str) -> Option<(usize, usize)> {
+    let mut desde = 0;
+    while let Some(rel) = xml[desde..].find("</") {
+        let inicio = desde + rel;
+        let resto = &xml[inicio..];
+        let fin_rel = resto.find('>')?;
+        let dentro = resto[2..fin_rel].trim();
+        let nombre = dentro.split_whitespace().next().unwrap_or("");
+        let nombre_local = nombre.rsplit(':').next().unwrap_or(nombre);
+        if nombre_local == local_name {
+            return Some((inicio, inicio + fin_rel + 1));
+        }
+        desde = inicio + 1;
+    }
+    None
+}
+
+/// Extrae todos los textos de las etiquetas con `local_name` (ignorando prefijos).
+fn extraer_textos_etiqueta(xml: &str, local_name: &str) -> Vec<String> {
+    let mut textos = Vec::new();
+    let mut resto = xml;
+    while let Some(inicio_contenido) = buscar_apertura_etiqueta(resto, local_name) {
+        let tail = &resto[inicio_contenido..];
+        let Some((cierre_ini, cierre_fin)) = buscar_cierre_etiqueta(tail, local_name) else {
+            break;
+        };
+        textos.push(tail[..cierre_ini].trim().to_string());
+        resto = &tail[cierre_fin..];
+    }
+    textos
+}
+
+fn es_codigo_observacion(texto: &str) -> bool {
+    let digitos: String = texto
+        .trim()
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    digitos
+        .parse::<i64>()
+        .map(|codigo| codigo >= 4000)
+        .unwrap_or(false)
+}
+
+fn contiene_observacion_sunat(cdr_xml: &str, descripcion: &str) -> bool {
+    if extraer_textos_etiqueta(cdr_xml, "Note")
+        .iter()
+        .any(|nota| es_codigo_observacion(nota) || nota.to_lowercase().contains("observaci"))
+    {
+        return true;
+    }
+    if extraer_textos_etiqueta(cdr_xml, "StatusReasonCode")
+        .iter()
+        .any(|codigo| es_codigo_observacion(codigo))
+    {
+        return true;
+    }
+    if extraer_textos_etiqueta(cdr_xml, "StatusReason")
+        .iter()
+        .any(|motivo| !motivo.trim().is_empty())
+    {
+        return true;
+    }
+    descripcion.to_lowercase().contains("observaci")
 }
 
 /// Extrae el texto de una etiqueta XML por su nombre local, ignorando el prefijo de namespace.
@@ -383,25 +602,6 @@ pub struct EnviarSunatPayload {
     pub voucher_id: i64,
 }
 
-fn estado_sunat_por_contexto(codigo: &str, contexto: &str) -> i64 {
-    match contexto {
-        "anular" => {
-            if codigo == "0" {
-                4
-            } else {
-                3
-            }
-        }
-        _ => {
-            if codigo == "0" {
-                2
-            } else {
-                3
-            }
-        }
-    }
-}
-
 /// Comando Tauri que el frontend invoca para enviar un comprobante a SUNAT.
 /// Retorna el CDR con código, descripción y XML completo.
 #[tauri::command]
@@ -412,7 +612,7 @@ pub async fn enviar_a_sunat(
     let (creds, ambiente) = cargar_credenciales_sunat()?;
     let ruc = creds.ruc.clone();
 
-    let xml_firmado: String = {
+    let (xml_firmado, estado_actual): (String, i64) = {
         let mut db_guard = db_state
             .db
             .lock()
@@ -422,7 +622,7 @@ pub async fn enviar_a_sunat(
             .ok_or("Base de datos no inicializada".to_string())?;
 
         let mut stmt = db
-            .prepare("SELECT xml_firmado FROM comprobantes WHERE id = ?1")
+            .prepare("SELECT xml_firmado, estado_sunat FROM comprobantes WHERE id = ?1")
             .map_err(|e| e.to_string())?;
 
         let mut rows = stmt
@@ -431,9 +631,10 @@ pub async fn enviar_a_sunat(
 
         if let Some(row) = rows.next().map_err(|e| e.to_string())? {
             let xml: Option<String> = row.get(0).map_err(|e| e.to_string())?;
+            let estado: i64 = row.get(1).map_err(|e| e.to_string())?;
 
             if let Some(xml_str) = xml {
-                xml_str
+                (xml_str, estado)
             } else {
                 return Err("El comprobante no tiene XML firmado.".to_string());
             }
@@ -441,6 +642,18 @@ pub async fn enviar_a_sunat(
             return Err("Comprobante no encontrado.".to_string());
         }
     };
+
+    let estado_actual = EstadoSunat::desde_codigo(estado_actual)
+        .ok_or_else(|| format!("Estado SUNAT desconocido en base de datos: {estado_actual}"))?;
+    if !matches!(
+        estado_actual,
+        EstadoSunat::Pendiente | EstadoSunat::EnProceso
+    ) {
+        return Err(format!(
+            "El comprobante ya fue procesado por SUNAT (estado: {}).",
+            estado_actual.etiqueta()
+        ));
+    }
 
     // El nombre del ZIP sale del `cbc:ID` del propio XML y no de la columna
     // `numero_comprobante`: es lo que SUNAT contrasta contra el contenido, y ambas
@@ -455,7 +668,25 @@ pub async fn enviar_a_sunat(
         tipo_doc = "08".to_string();
     }
 
-    let cdr = enviar_comprobante_sunat(
+    // Mientras SUNAT procesa la solicitud, el comprobante queda En proceso.
+    {
+        let mut db_guard = db_state
+            .db
+            .lock()
+            .map_err(|_| "Error al bloquear la base de datos".to_string())?;
+        let db = db_guard
+            .as_mut()
+            .ok_or("Base de datos no inicializada".to_string())?;
+        db.execute(
+            "UPDATE comprobantes
+             SET estado_sunat = ?1, codigo_cdr = NULL, descripcion_cdr = NULL, xml_cdr = NULL
+             WHERE id = ?2",
+            rusqlite::params![EstadoSunat::EnProceso.codigo(), payload.voucher_id],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    let cdr = match enviar_comprobante_sunat(
         &creds,
         ambiente,
         &ruc,
@@ -464,9 +695,29 @@ pub async fn enviar_a_sunat(
         &correlativo,
         &xml_firmado,
     )
-    .await?;
+    .await
+    {
+        Ok(cdr) => cdr,
+        Err(error) => {
+            // Sin CDR no hubo respuesta definitiva: vuelve a Pendiente para
+            // permitir el reintento desde la interfaz.
+            if let Ok(mut db_guard) = db_state.db.lock() {
+                if let Some(db) = db_guard.as_mut() {
+                    let _ = db.execute(
+                        "UPDATE comprobantes SET estado_sunat = ?1 WHERE id = ?2 AND estado_sunat = ?3",
+                        rusqlite::params![
+                            EstadoSunat::Pendiente.codigo(),
+                            payload.voucher_id,
+                            EstadoSunat::EnProceso.codigo()
+                        ],
+                    );
+                }
+            }
+            return Err(error);
+        }
+    };
 
-    // Actualizamos la base de datos con el resultado
+    // Actualizamos la base de datos con el resultado del CDR.
     {
         let mut db_guard = db_state
             .db
@@ -476,16 +727,17 @@ pub async fn enviar_a_sunat(
             .as_mut()
             .ok_or("Base de datos no inicializada".to_string())?;
 
-        let estado_validez = if cdr.codigo == "0" {
-            "aceptado"
-        } else {
-            "rechazado"
-        };
-        let estado_sunat = estado_sunat_por_contexto(&cdr.codigo, "emitir");
-
+        let estado = estado_cdr(&cdr);
         db.execute(
             "UPDATE comprobantes SET estado_validez = ?1, estado_sunat = ?2, codigo_cdr = ?3, descripcion_cdr = ?4, xml_cdr = ?5 WHERE id = ?6",
-            rusqlite::params![estado_validez, estado_sunat, cdr.codigo, cdr.descripcion, cdr.xml_cdr, payload.voucher_id],
+            rusqlite::params![
+                estado.validez(),
+                estado.codigo(),
+                cdr.codigo,
+                cdr.descripcion,
+                cdr.xml_cdr,
+                payload.voucher_id
+            ],
         )
         .map_err(|e| e.to_string())?;
     }
@@ -701,6 +953,9 @@ pub struct ResultadoBaja {
     pub descripcion: String,
     /// `true` si SUNAT aún no confirma (ticket vigente, reintentar la consulta luego).
     pub pendiente: bool,
+    /// `true` si la baja fue aceptada con observaciones SUNAT.
+    #[serde(default)]
+    pub observado: bool,
 }
 
 /// Payload para el comando `consultar_baja_sunat`.
@@ -1014,6 +1269,7 @@ async fn consultar_ticket_sunat(
                 "SUNAT devolvió el estado {status_code} sin CDR adjunto. Revise la baja en SOL."
             ),
             xml_cdr: resp_xml.clone(),
+            observado: false,
         });
     }
 
@@ -1025,6 +1281,7 @@ async fn consultar_ticket_sunat(
             status_code
         ),
         xml_cdr: resp_xml.clone(),
+        observado: false,
     })
 }
 
@@ -1092,11 +1349,11 @@ fn aplicar_cdr_baja(
     ticket: &str,
     cdr: &CdrSunat,
 ) -> Result<(), String> {
-    if cdr.codigo == "0" {
-        // estado_sunat: 4 = anulado
+    // Una baja aceptada con observaciones también anula el comprobante original.
+    if estado_cdr(cdr).es_valido() {
         db.execute(
-            "UPDATE comprobantes SET estado_validez = 'anulado', estado_sunat = 4 WHERE id = ?1",
-            [voucher_id],
+            "UPDATE comprobantes SET estado_validez = 'anulado', estado_sunat = ?1 WHERE id = ?2",
+            rusqlite::params![EstadoSunat::Anulado.codigo(), voucher_id],
         )
         .map_err(|e| e.to_string())?;
     }
@@ -1173,6 +1430,7 @@ async fn esperar_cdr_baja(
                 ultimo_error
             },
             pendiente: true,
+            observado: false,
         });
     };
 
@@ -1187,12 +1445,14 @@ async fn esperar_cdr_baja(
         aplicar_cdr_baja(db, voucher_id, ticket, &cdr)?;
     }
 
+    let observado = estado_cdr(&cdr) == EstadoSunat::Observado;
     Ok(ResultadoBaja {
         ticket: ticket.to_string(),
         id_baja: id_baja.to_string(),
         codigo: cdr.codigo,
         descripcion: cdr.descripcion,
         pendiente: false,
+        observado,
     })
 }
 
@@ -1275,7 +1535,7 @@ pub async fn enviar_baja_sunat(
             .prepare(
                 "SELECT numero_comprobante, fecha_de_emision
                  FROM comprobantes
-                 WHERE id = ?1 AND (estado_sunat = 2 OR (estado_sunat = 4 AND EXISTS (SELECT 1 FROM anulaciones WHERE comprobante_id = ?1 AND tipo = 'local')))",
+                 WHERE id = ?1 AND (estado_sunat IN (2, 5) OR (estado_sunat = 4 AND EXISTS (SELECT 1 FROM anulaciones WHERE comprobante_id = ?1 AND tipo = 'local')))",
             )
             .map_err(|e| e.to_string())?;
 
@@ -1495,7 +1755,7 @@ pub fn anular_voucher(
 
     let rows_affected = db
         .execute(
-            "UPDATE comprobantes SET estado_validez = 'anulado', estado_sunat = 4 WHERE id = ?1 AND (estado_sunat = 2 OR estado_sunat = 0)",
+            "UPDATE comprobantes SET estado_validez = 'anulado', estado_sunat = 4 WHERE id = ?1 AND estado_sunat IN (0, 2, 5)",
             rusqlite::params![payload.voucher_id],
         )
         .map_err(|e| e.to_string())?;
@@ -1686,6 +1946,7 @@ pub struct ResumenNotaCredito {
     pub ticket: Option<String>,
     pub codigo: String,
     pub descripcion: String,
+    pub observado: bool,
 }
 
 /// Emite una Nota de Crédito electrónica (UBL 2.1) ante SUNAT para anular un comprobante (Factura o Boleta).
@@ -1869,7 +2130,8 @@ pub async fn emitir_nota_credito_anulacion(
     )
     .await?;
 
-    if cdr.codigo != "0" {
+    let estado_resultado = estado_cdr(&cdr);
+    if !estado_resultado.es_valido() {
         return Err(format!(
             "SUNAT rechazó la Nota de Crédito (código {}): {}",
             cdr.codigo, cdr.descripcion
@@ -1894,7 +2156,7 @@ pub async fn emitir_nota_credito_anulacion(
                 estado_pago, moneda, tipo_cambio, gravado, igv, total,
                 forma_pago, monto_neto_pendiente, hash_cpe, xml_firmado,
                 estado_sunat, codigo_cdr, descripcion_cdr, xml_cdr
-            ) VALUES (?1, ?2, ?3, 'aceptado', 'pagado', ?4, ?5, ?6, ?7, ?8, 'Contado', 0, ?9, ?10, 2, ?11, ?12, ?13)",
+            ) VALUES (?1, ?2, ?3, ?13, 'pagado', ?4, ?5, ?6, ?7, ?8, 'Contado', 0, ?9, ?10, ?14, ?11, ?12, ?15)",
             rusqlite::params![
                 hoy,
                 datos_xml.cliente_nombre,
@@ -1908,6 +2170,8 @@ pub async fn emitir_nota_credito_anulacion(
                 xml_firmado,
                 cdr.codigo,
                 cdr.descripcion,
+                estado_resultado.validez(),
+                estado_resultado.codigo(),
                 cdr.xml_cdr
             ],
         )
@@ -1915,9 +2179,9 @@ pub async fn emitir_nota_credito_anulacion(
 
         tx.execute(
             "UPDATE comprobantes
-             SET estado_validez = 'anulado', estado_sunat = 4
-             WHERE id = ?1",
-            rusqlite::params![payload.voucher_id],
+             SET estado_validez = 'anulado', estado_sunat = ?1
+             WHERE id = ?2",
+            rusqlite::params![EstadoSunat::Anulado.codigo(), payload.voucher_id],
         )
         .map_err(|e| format!("Error actualizando estado del comprobante original: {e}"))?;
 
@@ -1952,6 +2216,7 @@ pub async fn emitir_nota_credito_anulacion(
         ticket: None,
         codigo: cdr.codigo,
         descripcion: cdr.descripcion,
+        observado: estado_resultado == EstadoSunat::Observado,
     })
 }
 
@@ -1973,6 +2238,7 @@ pub struct ResumenNotaDebito {
     pub ticket: Option<String>,
     pub codigo: String,
     pub descripcion: String,
+    pub observado: bool,
 }
 
 /// Emite una Nota de Débito electrónica (UBL 2.1) ante SUNAT para incrementar
@@ -2178,7 +2444,8 @@ pub async fn emitir_nota_debito(
     )
     .await?;
 
-    if cdr.codigo != "0" {
+    let estado_resultado = estado_cdr(&cdr);
+    if !estado_resultado.es_valido() {
         return Err(format!(
             "SUNAT rechazó la Nota de Débito (código {}): {}",
             cdr.codigo, cdr.descripcion
@@ -2203,7 +2470,7 @@ pub async fn emitir_nota_debito(
                 estado_pago, moneda, tipo_cambio, gravado, igv, total,
                 forma_pago, monto_neto_pendiente, hash_cpe, xml_firmado,
                 estado_sunat, codigo_cdr, descripcion_cdr, xml_cdr
-            ) VALUES (?1, ?2, ?3, 'aceptado', 'pagado', ?4, ?5, ?6, ?7, ?8, 'Contado', 0, ?9, ?10, 2, ?11, ?12, ?13)",
+            ) VALUES (?1, ?2, ?3, ?13, 'pagado', ?4, ?5, ?6, ?7, ?8, 'Contado', 0, ?9, ?10, ?14, ?11, ?12, ?15)",
             rusqlite::params![
                 hoy,
                 datos_xml.cliente_nombre,
@@ -2217,6 +2484,8 @@ pub async fn emitir_nota_debito(
                 xml_firmado,
                 cdr.codigo,
                 cdr.descripcion,
+                estado_resultado.validez(),
+                estado_resultado.codigo(),
                 cdr.xml_cdr
             ],
         )
@@ -2237,6 +2506,7 @@ pub async fn emitir_nota_debito(
         ticket: None,
         codigo: cdr.codigo,
         descripcion: cdr.descripcion,
+        observado: estado_resultado == EstadoSunat::Observado,
     })
 }
 
@@ -2371,11 +2641,41 @@ mod tests {
     }
 
     #[test]
-    fn mapea_estado_sunat_según_la_respuesta_de_sunat() {
-        assert_eq!(estado_sunat_por_contexto("0", "emitir"), 2);
-        assert_eq!(estado_sunat_por_contexto("2335", "emitir"), 3);
-        assert_eq!(estado_sunat_por_contexto("0", "anular"), 4);
-        assert_eq!(estado_sunat_por_contexto("2335", "anular"), 3);
+    fn mapea_estado_sunat_segun_la_respuesta_de_sunat() {
+        assert_eq!(estado_desde_cdr("0"), EstadoSunat::Aceptado);
+        assert_eq!(estado_desde_cdr("2335"), EstadoSunat::Rechazado);
+        assert_eq!(estado_desde_cdr("4012"), EstadoSunat::Observado);
+        assert_eq!(estado_desde_cdr("4000"), EstadoSunat::Observado);
+        assert_eq!(estado_desde_cdr("98"), EstadoSunat::EnProceso);
+        assert_eq!(estado_desde_cdr(""), EstadoSunat::Pendiente);
+
+        assert_eq!(estado_desde_cdr("ACEPTADO"), EstadoSunat::Aceptado);
+        assert_eq!(estado_desde_cdr("aceptada"), EstadoSunat::Aceptado);
+        assert_eq!(estado_desde_cdr("EN_PROCESO"), EstadoSunat::EnProceso);
+        assert_eq!(estado_desde_cdr("en proceso"), EstadoSunat::EnProceso);
+        assert_eq!(estado_desde_cdr("OBSERVADO"), EstadoSunat::Observado);
+        assert_eq!(estado_desde_cdr("RECHAZADO"), EstadoSunat::Rechazado);
+        assert_eq!(estado_desde_cdr("PENDIENTE"), EstadoSunat::Pendiente);
+        assert_eq!(estado_desde_cdr("ANULADO"), EstadoSunat::Anulado);
+    }
+
+    #[test]
+    fn observado_es_valido_y_conserva_estado_propio() {
+        let observado = estado_desde_cdr("4012");
+        assert_eq!(observado.codigo(), 5);
+        assert_eq!(observado.validez(), "aceptado");
+        assert!(observado.es_valido());
+
+        let rechazado = estado_desde_cdr("2335");
+        assert_eq!(rechazado.codigo(), 3);
+        assert_eq!(rechazado.validez(), "rechazado");
+        assert!(!rechazado.es_valido());
+
+        let en_proceso = EstadoSunat::desde_codigo(1).unwrap();
+        assert_eq!(en_proceso, EstadoSunat::EnProceso);
+        assert_eq!(en_proceso.validez(), "registrado");
+        assert_eq!(EstadoSunat::Observado.codigo(), 5);
+        assert!(EstadoSunat::desde_codigo(6).is_none());
     }
 
     #[test]
@@ -2389,6 +2689,38 @@ mod tests {
         let cdr = parsear_cdr(cdr_xml).unwrap();
         assert_eq!(cdr.codigo, "0");
         assert!(cdr.descripcion.contains("aceptada"));
+        assert!(!cdr.observado);
+        assert_eq!(estado_cdr(&cdr), EstadoSunat::Aceptado);
+    }
+
+    #[test]
+    fn test_parsear_cdr_aceptado_con_observaciones_en_notas() {
+        let cdr_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+        <ApplicationResponse xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+            <cbc:ResponseCode>0</cbc:ResponseCode>
+            <cbc:Description>La Factura numero F001-00000001, ha sido aceptada</cbc:Description>
+            <cbc:Note>4000: El comprobante fue registrado con observaciones tributarias</cbc:Note>
+            <cbc:Note>4012: El ubigeo indicado no coincide con el registrado</cbc:Note>
+        </ApplicationResponse>"#;
+
+        let cdr = parsear_cdr(cdr_xml).unwrap();
+        assert_eq!(cdr.codigo, "0");
+        assert!(cdr.observado);
+        assert_eq!(estado_cdr(&cdr), EstadoSunat::Observado);
+        assert_eq!(estado_cdr(&cdr).validez(), "aceptado");
+    }
+
+    #[test]
+    fn test_parsear_cdr_observacion_en_status_reason_code() {
+        let cdr_xml = r#"<ApplicationResponse>
+            <cbc:ResponseCode>0</cbc:ResponseCode>
+            <cbc:Description>Aceptada</cbc:Description>
+            <cac:Status><cbc:StatusReasonCode>4093</cbc:StatusReasonCode><cbc:StatusReason>Observacion</cbc:StatusReason></cac:Status>
+        </ApplicationResponse>"#;
+
+        let cdr = parsear_cdr(cdr_xml).unwrap();
+        assert!(cdr.observado);
+        assert_eq!(estado_cdr(&cdr), EstadoSunat::Observado);
     }
 
     #[test]
@@ -2507,6 +2839,7 @@ mod tests {
             codigo: "0".to_string(),
             descripcion: "Aceptada".to_string(),
             xml_cdr: "<cdr/>".to_string(),
+            observado: false,
         };
         aplicar_cdr_baja(&conn, 1, "TICKET-1", &cdr).unwrap();
 
@@ -2540,6 +2873,7 @@ mod tests {
             codigo: "2335".to_string(),
             descripcion: "La firma digital no es válida".to_string(),
             xml_cdr: "<cdr/>".to_string(),
+            observado: false,
         };
         aplicar_cdr_baja(&conn, 1, "T-2", &cdr).unwrap();
 
@@ -2561,5 +2895,30 @@ mod tests {
             )
             .unwrap();
         assert_eq!(codigo, "2335");
+    }
+
+    /// Una baja aceptada con observaciones también anula el comprobante.
+    #[test]
+    fn una_baja_con_observaciones_anula_el_comprobante() {
+        let conn = db_de_prueba();
+        persistir_baja_pendiente(&conn, 1, "motivo", "RA-20261116-1", "T-3", "<baja/>").unwrap();
+
+        let cdr = CdrSunat {
+            codigo: "4012".to_string(),
+            descripcion: "Aceptada con observaciones".to_string(),
+            xml_cdr: "<cdr/>".to_string(),
+            observado: true,
+        };
+        aplicar_cdr_baja(&conn, 1, "T-3", &cdr).unwrap();
+
+        let (validez, estado_sunat): (String, i64) = conn
+            .query_row(
+                "SELECT estado_validez, estado_sunat FROM comprobantes WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(validez, "anulado");
+        assert_eq!(estado_sunat, 4);
     }
 }

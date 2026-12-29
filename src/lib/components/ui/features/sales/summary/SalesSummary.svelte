@@ -9,11 +9,18 @@
 	import Search from '$lib/components/core/primitives/data/Search.svelte';
 	import InputDate from '$lib/components/core/primitives/forms/InputDate.svelte';
 	import Table, { row, cell, headCell } from '$lib/components/core/primitives/data/Table.svelte';
+	import Hint from '$lib/components/core/primitives/feedback/Hint.svelte';
 
 	import { exportData } from '$lib/utilities/formats/export';
 	import { taxoLog } from '$lib/features/taxoLog';
 	import { toIsoFecha } from '$lib/components/ui/features/vouchers/state/voucherContext';
-	import { voucherClient, type Voucher } from '$lib/features/vouchers';
+	import {
+		clasificarCodigoCdr,
+		ESTADO_SUNAT,
+		estadoSunatInfo,
+		voucherClient,
+		type Voucher
+	} from '$lib/features/vouchers';
 	import { invoke } from '@tauri-apps/api/core';
 	import { save } from '@tauri-apps/plugin-dialog';
 	import { writeFile } from '@tauri-apps/plugin-fs';
@@ -26,6 +33,7 @@
 		{ id: 'fecha_de_emision', key: 'fecha_de_emision', label: 'Fecha Emisión', checked: true },
 		{ id: 'numero_comprobante', key: 'numero_comprobante', label: 'Comprobante', checked: true },
 		{ id: 'cliente', key: 'cliente', label: 'Cliente', checked: true },
+		{ id: 'estado_sunat', key: 'estado_sunat', label: 'Estado SUNAT', checked: true },
 		{ id: 'codigo_cdr', key: 'codigo_cdr', label: 'Código CDR', checked: true }
 	]);
 
@@ -75,13 +83,17 @@
 			} else if (searchBy === 'cliente') {
 				return v.cliente.toLowerCase().includes(term);
 			} else if (searchBy === 'estado') {
-				return v.estado_validez.toLowerCase().includes(term);
+				return (
+					v.estado_validez.toLowerCase().includes(term) ||
+					estadoSunatInfo(v.estado_sunat).label.toLowerCase().includes(term)
+				);
 			}
 
 			return (
 				v.numero_comprobante.toLowerCase().includes(term) ||
 				v.cliente.toLowerCase().includes(term) ||
-				v.estado_validez.toLowerCase().includes(term)
+				v.estado_validez.toLowerCase().includes(term) ||
+				estadoSunatInfo(v.estado_sunat).label.toLowerCase().includes(term)
 			);
 		});
 
@@ -125,19 +137,29 @@
 		if (key === 'fecha_de_emision') {
 			return toIsoFecha(String(val)) || String(val);
 		}
+		if (key === 'estado_sunat') {
+			return estadoSunatInfo(doc.estado_sunat).label;
+		}
 		if (key === 'codigo_cdr') {
-			const code = String(val);
-			if (code === '0') return 'Aceptado';
-			if (parseInt(code) > 0) return `Error (${code})`;
-			return '-';
+			const code = String(val).trim();
+			if (!code) return '-';
+			const estado = clasificarCodigoCdr(code);
+			if (estado === ESTADO_SUNAT.ACEPTADO) return 'Aceptado';
+			if (estado === ESTADO_SUNAT.OBSERVADO) return `Observado (${code})`;
+			if (estado === ESTADO_SUNAT.EN_PROCESO) return 'En proceso';
+			if (estado === ESTADO_SUNAT.RECHAZADO) return `Rechazado (${code})`;
+			return code;
 		}
 		return String(val);
 	}
 
 	function cdrClass(codigo: string | null): string {
-		if (codigo === '0') return 'text-emerald-400';
-		if (codigo && parseInt(codigo) > 0) return 'text-red-400';
-		return 'text-neutral-500';
+		if (!codigo) return 'text-neutral-500';
+		const estado = clasificarCodigoCdr(codigo);
+		if (estado === ESTADO_SUNAT.ACEPTADO) return 'text-emerald-400';
+		if (estado === ESTADO_SUNAT.OBSERVADO) return 'text-orange-400';
+		if (estado === ESTADO_SUNAT.EN_PROCESO) return 'text-sky-400';
+		return 'text-red-400';
 	}
 </script>
 
@@ -249,23 +271,25 @@
 						{/each}
 						{#snippet cellDownload()}
 							<div class="flex items-center justify-center gap-2">
-								<button
-									class="flex cursor-pointer items-center gap-1 rounded-sm border border-blue-500/40 px-2 py-0.5 text-blue-400 transition-colors hover:bg-blue-500/10"
-									onclick={() => handleDescargar(doc, 'XML')}
-									title="Descargar XML"
-								>
-									<IconDownload size={14} />
-									XML
-								</button>
-								<button
-									class="flex cursor-pointer items-center gap-1 rounded-sm border border-blue-500/40 px-2 py-0.5 text-blue-400 transition-colors hover:bg-blue-500/10 disabled:opacity-50"
-									onclick={() => handleDescargar(doc, 'CDR')}
-									title="Descargar CDR"
-									disabled={!doc.codigo_cdr}
-								>
-									<IconDownload size={14} />
-									CDR
-								</button>
+								<Hint text="Descargar XML">
+									<button
+										class="flex cursor-pointer items-center gap-1 rounded-sm border border-blue-500/40 px-2 py-0.5 text-blue-400 transition-colors hover:bg-blue-500/10"
+										onclick={() => handleDescargar(doc, 'XML')}
+									>
+										<IconDownload size={14} />
+										XML
+									</button>
+								</Hint>
+								<Hint text="Descargar CDR">
+									<button
+										class="flex cursor-pointer items-center gap-1 rounded-sm border border-blue-500/40 px-2 py-0.5 text-blue-400 transition-colors hover:bg-blue-500/10 disabled:opacity-50"
+										onclick={() => handleDescargar(doc, 'CDR')}
+										disabled={!doc.codigo_cdr}
+									>
+										<IconDownload size={14} />
+										CDR
+									</button>
+								</Hint>
 							</div>
 						{/snippet}
 						{@render cell({ children: cellDownload })}
